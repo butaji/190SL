@@ -1,0 +1,415 @@
+// The south of France: a coast road (corniche) above the Mediterranean,
+// a perched village, lavender on the plateau and hairpins back down.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clamp, lerp, smooth, noise, fbm, rng, canvasTex } from './util.js';
+
+const SIZE = 3800, N = 720, CELL = SIZE / N, HALF = SIZE / 2;
+
+export const coastZ = (x) => 360 + 95 * Math.sin(x / 310 + 1) + 45 * Math.sin(x / 127 + 2) + 35 * noise(x / 230, 7.3);
+const beachiness = (x) => smooth(0.25, 0.6, noise(x / 260, 3.1));
+
+function rawHeight(x, z) {
+  const d = coastZ(x) - z;
+  if (d < 0) return Math.max(-45, -1.5 + d * (0.12 - 0.08 * beachiness(x)));
+  const beach = beachiness(x);
+  const cliff = (14 + 16 * (0.5 + 0.5 * noise(x / 150, z / 150))) * smooth(0, lerp(30, 140, beach), d) * lerp(1, 0.5, beach);
+  const hills = (150 + 120 * smooth(400, 1900, d)) * smooth(60, 1300, d) * (0.55 + 0.45 * fbm(x / 650, z / 650, 4));
+  const detail = 14 * fbm(x / 170 + 9, z / 170, 4) * smooth(10, 120, d);
+  return cliff + hills + detail + 0.6 * smooth(0, 6, d);
+}
+
+const ROAD_W = 3.6; // lane width; road half width = ROAD_W
+export const PLACES = [
+  { name: 'Port-Bleu', x: -330, z: 0, kind: 'coast' },
+  { name: 'Saint-Amour-des-Lavandes', x: 620, z: -700, kind: 'village' },
+  { name: 'Cap Soleil', x: 1330, z: 0, kind: 'cape' },
+  { name: 'Col des Cigales', x: -1230, z: -260, kind: 'pass' },
+];
+
+export class World {
+  constructor(scene, opts = {}) {
+    this.scene = scene;
+    this.group = new THREE.Group();
+    scene.add(this.group);
+    this.obstacles = new Map();
+    this.nightMats = [];
+    this.progress = opts.progress || (() => {});
+    this.buildRoad();
+    this.buildTerrain();
+    this.buildSea();
+    this.buildRoadMesh();
+    this.buildFar();
+  }
+
+  // ---------------------------------------------------------------- road
+  buildRoad() {
+    const coastPt = (x, off = 52) => [x, coastZ(x) - off];
+    const ctrl = [
+      coastPt(-1450, 60), coastPt(-1150), coastPt(-850, 48), coastPt(-560), coastPt(-330, 40), coastPt(-60), coastPt(240, 46), coastPt(540), coastPt(820, 46), coastPt(1080), coastPt(1300, 70),
+      [1520, 130], [1480, -130], [1260, -330], [980, -420], [760, -560], [600, -700], [380, -820], [80, -760], [-220, -880], [-560, -840], [-880, -700],
+      [-1130, -520], [-1000, -350], [-1260, -240], [-1060, -120], [-1380, -10], [-1560, 140], [-1580, 270],
+    ];
+    const curve = new THREE.CatmullRomCurve3(ctrl.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
+    const len = curve.getLength();
+    const n = Math.floor(len / 2);
+    const pts = curve.getSpacedPoints(n);
+    pts.pop();
+    const H = pts.map((p) => rawHeight(p.x, p.z));
+    // smooth the vertical profile so gradients stay drivable
+    let h = H.slice();
+    for (let pass = 0; pass < 4; pass++) {
+      const out = new Array(h.length);
+      const R = 30;
+      for (let i = 0; i < h.length; i++) {
+        let s = 0;
+        for (let k = -R; k <= R; k++) s += h[(i + k + h.length) % h.length];
+        out[i] = s / (2 * R + 1);
+      }
+      h = out;
+    }
+    for (let i = 0; i < h.length; i++) h[i] = Math.max(h[i], 7 + 2 * Math.sin(i * 0.01));
+    this.road = pts.map((p, i) => ({ x: p.x, z: p.z, y: h[i] }));
+    this.roadLen = n * 2;
+    // tangents + seaward wall flags
+    const R = this.road;
+    for (let i = 0; i < R.length; i++) {
+      const a = R[(i - 1 + R.length) % R.length], b = R[(i + 1) % R.length];
+      const tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz);
+      R[i].tx = tx / l; R[i].tz = tz / l;
+    }
+    for (const r of R) {
+      // left = (tz, -tx) in xz... define side normal n = (-tz, tx)
+      r.nx = -r.tz; r.nz = r.tx;
+      const hl = rawHeight(r.x + r.nx * 14, r.z + r.nz * 14), hr = rawHeight(r.x - r.nx * 14, r.z - r.nz * 14);
+      const coastal = coastZ(r.x) - r.z < 320;
+      r.wallL = coastal && hl < r.y - 3.5; r.wallR = coastal && hr < r.y - 3.5;
+    }
+    // segment hash for nearest-road queries
+    this.segHash = new Map();
+    const C = 24;
+    for (let i = 0; i < R.length; i++) {
+      const a = R[i], b = R[(i + 1) % R.length];
+      const x0 = Math.floor(Math.min(a.x, b.x) / C) - 1, x1 = Math.floor(Math.max(a.x, b.x) / C) + 1;
+      const z0 = Math.floor(Math.min(a.z, b.z) / C) - 1, z1 = Math.floor(Math.max(a.z, b.z) / C) + 1;
+      for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
+        const k = gx * 100000 + gz;
+        let arr = this.segHash.get(k);
+        if (!arr) this.segHash.set(k, (arr = []));
+        arr.push(i);
+      }
+    }
+  }
+
+  // nearest point on the road: {d, y, i, t, side}
+  roadQuery(x, z) {
+    const C = 24, k = Math.floor(x / C) * 100000 + Math.floor(z / C);
+    const arr = this.segHash.get(k);
+    const R = this.road;
+    let best = null;
+    if (!arr) return { d: 1e9, y: 0, i: -1 };
+    for (const i of arr) {
+      const a = R[i], b = R[(i + 1) % R.length];
+      const ex = b.x - a.x, ez = b.z - a.z;
+      const t = clamp(((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez), 0, 1);
+      const px = a.x + ex * t, pz = a.z + ez * t;
+      const d = Math.hypot(x - px, z - pz);
+      if (!best || d < best.d) {
+        const side = (x - px) * a.nx + (z - pz) * a.nz;
+        best = { d, y: lerp(a.y, b.y, t), i, t, side, tx: a.tx, tz: a.tz };
+      }
+    }
+    return best;
+  }
+
+  // ---------------------------------------------------------------- terrain
+  buildTerrain() {
+    const V = N + 1;
+    const hgt = new Float32Array(V * V);
+    const rd = new Float32Array(V * V).fill(1e9);
+    const ry = new Float32Array(V * V);
+    for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) hgt[j * V + i] = rawHeight(-HALF + i * CELL, -HALF + j * CELL);
+    // rasterise road distance
+    const R = this.road, REACH = 40;
+    for (let s = 0; s < R.length; s++) {
+      const a = R[s], b = R[(s + 1) % R.length];
+      const ex = b.x - a.x, ez = b.z - a.z, el = ex * ex + ez * ez;
+      const i0 = Math.max(0, Math.floor((Math.min(a.x, b.x) - REACH + HALF) / CELL)), i1 = Math.min(N, Math.ceil((Math.max(a.x, b.x) + REACH + HALF) / CELL));
+      const j0 = Math.max(0, Math.floor((Math.min(a.z, b.z) - REACH + HALF) / CELL)), j1 = Math.min(N, Math.ceil((Math.max(a.z, b.z) + REACH + HALF) / CELL));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const x = -HALF + i * CELL, z = -HALF + j * CELL;
+        const t = clamp(((x - a.x) * ex + (z - a.z) * ez) / el, 0, 1);
+        const d = Math.hypot(x - a.x - ex * t, z - a.z - ez * t);
+        const k = j * V + i;
+        if (d < rd[k]) { rd[k] = d; ry[k] = lerp(a.y, b.y, t); }
+      }
+    }
+    for (let k = 0; k < V * V; k++) {
+      if (rd[k] < REACH) {
+        const w = 1 - smooth(ROAD_W + 3.5, REACH - 2, rd[k]);
+        hgt[k] = lerp(hgt[k], ry[k] - 0.18, w);
+      }
+    }
+    this.hgt = hgt; this.roadDist = rd;
+
+    const geo = new THREE.PlaneGeometry(SIZE, SIZE, N, N);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position.array, col = new Float32Array(V * V * 3), uv = geo.attributes.uv.array;
+    const c = new THREE.Color();
+    const sand = new THREE.Color(0xd9c7a0), rock = new THREE.Color(0xb7a68c), red = new THREE.Color(0xa45a3c), dry = new THREE.Color(0xa69a5c), green = new THREE.Color(0x66733a), dark = new THREE.Color(0x4c5a2c), dust = new THREE.Color(0xb3a585), straw = new THREE.Color(0xc4aa6a);
+    for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
+      const k = j * V + i, x = -HALF + i * CELL, z = -HALF + j * CELL, y = hgt[k];
+      pos[k * 3 + 1] = y;
+      uv[k * 2] = x / 9; uv[k * 2 + 1] = z / 9;
+      const hx = hgt[j * V + Math.min(N, i + 1)] - hgt[j * V + Math.max(0, i - 1)];
+      const hz = hgt[Math.min(N, j + 1) * V + i] - hgt[Math.max(0, j - 1) * V + i];
+      const slope = Math.hypot(hx, hz) / (2 * CELL);
+      const n1 = fbm(x / 90, z / 90, 3), n2 = noise(x / 23, z / 23);
+      c.copy(green).lerp(dry, clamp(0.5 + n1 * 1.4, 0, 1)).lerp(dark, clamp(n2 * 0.6, 0, 0.5)).lerp(straw, clamp(-n1 * 2 - 0.2, 0, 0.6));
+      const coastD = coastZ(x) - z;
+      const rockAmt = smooth(0.55, 0.95, slope);
+      c.lerp(coastD < 260 && noise(x / 400, 1) > -0.2 ? red : rock, rockAmt);
+      if (y < 2.6) c.copy(sand).lerp(rock, smooth(0.3, 0.7, slope));
+      if (y < 0.2) c.multiplyScalar(0.8);
+      if (rd[k] < ROAD_W + 4) c.lerp(dust, 1 - smooth(ROAD_W + 1, ROAD_W + 4, rd[k]));
+      col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    const detail = canvasTex(256, 256, (x, w, h) => {
+      const img = x.createImageData(w, h);
+      for (let i = 0; i < w * h; i++) {
+        const px = i % w, py = (i / w) | 0;
+        const v = 200 + 30 * noise(px / 9, py / 9) + 22 * noise(px / 2.5, py / 2.5) + (Math.random() - 0.5) * 30;
+        img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = clamp(v, 0, 255); img.data[i * 4 + 3] = 255;
+      }
+      x.putImageData(img, 0, 0);
+    });
+    const dt = new THREE.CanvasTexture(detail);
+    dt.wrapS = dt.wrapT = THREE.RepeatWrapping; dt.anisotropy = 8; dt.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: dt, roughness: 0.95 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    this.group.add(mesh);
+    this.terrain = mesh;
+  }
+
+  heightRaw(x, z) {
+    const fx = (x + HALF) / CELL, fz = (z + HALF) / CELL;
+    if (fx < 0 || fz < 0 || fx >= N || fz >= N) return rawHeight(x, z);
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, V = N + 1, H = this.hgt;
+    // match the triangle split used by PlaneGeometry (a-b-d / b-c-d)
+    const h00 = H[j * V + i], h10 = H[j * V + i + 1], h01 = H[(j + 1) * V + i], h11 = H[(j + 1) * V + i + 1];
+    if (u + v < 1) return h00 + (h10 - h00) * u + (h01 - h00) * v;
+    return h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
+  }
+  // height the car drives on (road surface when on the road)
+  heightAt(x, z, q) {
+    q = q || this.roadQuery(x, z);
+    const th = this.heightRaw(x, z);
+    if (q.d < ROAD_W + 1.2) return q.y + 0.04;
+    if (q.d < ROAD_W + 3) return lerp(q.y + 0.04, Math.max(th, q.y - 0.4), smooth(ROAD_W + 1.2, ROAD_W + 3, q.d));
+    return th;
+  }
+
+  // ---------------------------------------------------------------- road mesh
+  buildRoadMesh() {
+    const R = this.road, n = R.length;
+    const tex = canvasTex(256, 1024, (x, w, h) => {
+      x.fillStyle = '#5d5a55'; x.fillRect(0, 0, w, h);
+      const img = x.getImageData(0, 0, w, h);
+      for (let i = 0; i < w * h; i++) { const v = (Math.random() - 0.5) * 34; img.data[i * 4] += v; img.data[i * 4 + 1] += v; img.data[i * 4 + 2] += v; }
+      x.putImageData(img, 0, 0);
+      // tar patches
+      for (let i = 0; i < 18; i++) { x.fillStyle = `rgba(30,28,26,${0.05 + Math.random() * 0.08})`; x.beginPath(); x.ellipse(Math.random() * w, Math.random() * h, 10 + Math.random() * 40, 20 + Math.random() * 80, 0, 0, 7); x.fill(); }
+      // shoulders
+      const sh = w * 0.09;
+      x.fillStyle = '#a79a7c'; x.fillRect(0, 0, sh, h); x.fillRect(w - sh, 0, sh, h);
+      x.fillStyle = '#e9e4d6'; x.fillRect(sh + 4, 0, 6, h); x.fillRect(w - sh - 10, 0, 6, h);
+      x.fillRect(w / 2 - 3, 0, 6, h * 0.42);
+      x.fillStyle = 'rgba(40,36,30,0.25)'; x.fillRect(w * 0.22, 0, w * 0.1, h); x.fillRect(w * 0.68, 0, w * 0.1, h);
+    });
+    const t = new THREE.CanvasTexture(tex);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; t.colorSpace = THREE.SRGBColorSpace;
+    const pos = [], uv = [], idx = [];
+    const half = ROAD_W + 0.9;
+    for (let i = 0; i <= n; i++) {
+      const r = R[i % n];
+      for (const s of [-1, 1]) {
+        pos.push(r.x + r.nx * half * s, r.y + 0.03, r.z + r.nz * half * s);
+        uv.push(s < 0 ? 0 : 1, (i * 2) / 16);
+      }
+    }
+    for (let i = 0; i < n; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    // make sure normals face up
+    const nm = g.attributes.normal;
+    if (nm.getY(0) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; g.setIndex(idx); g.computeVertexNormals(); }
+    const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, roughness: 0.88, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    mesh.receiveShadow = true;
+    this.group.add(mesh);
+  }
+
+  // ---------------------------------------------------------------- sea
+  buildSea() {
+    // depth texture for shallow-water colour and shore foam
+    const D = 512;
+    const data = new Uint8Array(D * D * 4);
+    for (let j = 0; j < D; j++) for (let i = 0; i < D; i++) {
+      const x = -HALF + (i / (D - 1)) * SIZE, z = -HALF + (j / (D - 1)) * SIZE;
+      const h = this.heightRaw(x, z);
+      const k = (j * D + i) * 4;
+      data[k] = clamp(((h + 30) / 40) * 255, 0, 255);
+      data[k + 3] = 255;
+    }
+    const depthTex = new THREE.DataTexture(data, D, D);
+    depthTex.magFilter = depthTex.minFilter = THREE.LinearFilter;
+    depthTex.needsUpdate = true;
+    this.seaUniforms = {
+      time: { value: 0 }, depthTex: { value: depthTex }, worldHalf: { value: HALF },
+      lightDir: { value: new THREE.Vector3(0, 1, 0) }, lightCol: { value: new THREE.Color(1, 1, 1) },
+      skyCol: { value: new THREE.Color(0.5, 0.7, 1) }, horizonCol: { value: new THREE.Color(0.8, 0.85, 0.9) },
+      fogCol: { value: new THREE.Color() }, fogDensity: { value: 0.0003 }, ambient: { value: 1 },
+    };
+    const mat = new THREE.ShaderMaterial({
+      uniforms: this.seaUniforms,
+      vertexShader: /* glsl */`
+        varying vec3 vW;
+        void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: /* glsl */`
+        uniform float time, worldHalf, fogDensity, ambient;
+        uniform sampler2D depthTex;
+        uniform vec3 lightDir, lightCol, skyCol, horizonCol, fogCol;
+        varying vec3 vW;
+        float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+        float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+          return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
+        vec2 waveGrad(vec2 p){
+          vec2 g = vec2(0.0);
+          vec2 dirs[5]; dirs[0]=vec2(0.8,0.6); dirs[1]=vec2(-0.5,0.86); dirs[2]=vec2(0.2,-0.98); dirs[3]=vec2(-0.9,-0.3); dirs[4]=vec2(0.6,-0.8);
+          float fr[5]; fr[0]=0.21; fr[1]=0.37; fr[2]=0.71; fr[3]=1.3; fr[4]=2.3;
+          for(int i=0;i<5;i++){ float ph = dot(dirs[i], p) * fr[i] + time * sqrt(9.8*fr[i]) + vn(p*0.02 + float(i)*7.0)*6.0; g += dirs[i] * cos(ph) * (0.16 / (1.0 + float(i)*0.9)); }
+          float e = 0.5;
+          vec2 q = p*0.8 + time*vec2(0.4,0.25);
+          g += vec2(vn(q+vec2(e,0.0))-vn(q-vec2(e,0.0)), vn(q+vec2(0.0,e))-vn(q-vec2(0.0,e))) * 0.5;
+          vec2 q2 = p*2.3 - time*vec2(0.3,0.5);
+          g += vec2(vn(q2+vec2(e,0.0))-vn(q2-vec2(e,0.0)), vn(q2+vec2(0.0,e))-vn(q2-vec2(0.0,e))) * 0.3;
+          return g;
+        }
+        void main(){
+          vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
+          float fade = clamp(1.0 - dist/1800.0, 0.15, 1.0);
+          vec2 g = waveGrad(vW.xz) * fade;
+          vec3 N = normalize(vec3(-g.x*0.35, 1.0, -g.y*0.35));
+          vec2 uv = (vW.xz + worldHalf) / (2.0*worldHalf);
+          float ground = (uv.x>0.0&&uv.x<1.0&&uv.y>0.0&&uv.y<1.0) ? texture2D(depthTex, uv).r * 40.0 - 30.0 : -40.0;
+          float depth = max(0.0, -ground);
+          float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+          vec3 R = reflect(-V, N);
+          vec3 refl = mix(horizonCol, skyCol, smoothstep(0.0, 0.5, R.y));
+          vec3 deep = vec3(0.01, 0.07, 0.16), mid = vec3(0.02, 0.24, 0.36), shallow = vec3(0.12, 0.62, 0.62);
+          vec3 water = mix(shallow, mid, smoothstep(0.5, 6.0, depth));
+          water = mix(water, deep, smoothstep(6.0, 30.0, depth));
+          vec3 sand = vec3(0.75, 0.68, 0.52);
+          water = mix(sand*0.8, water, smoothstep(0.0, 1.6, depth));
+          float sunAmt = max(lightDir.y, 0.0);
+          vec3 lit = water * (lightCol * (0.25 + 0.75*sunAmt) * 0.9 + skyCol * 0.35) * ambient;
+          vec3 col = mix(lit, refl, fres);
+          vec3 H = normalize(lightDir + V);
+          float spec = pow(max(dot(N, H), 0.0), 420.0) * 22.0 + pow(max(dot(N, H), 0.0), 60.0) * 0.5;
+          col += lightCol * spec * step(0.0, lightDir.y + 0.03);
+          float foamBand = smoothstep(1.4, 0.15, depth) * (0.55 + 0.45*sin(time*1.6 - depth*4.0 + vn(vW.xz*0.3)*6.0));
+          float foamTex = vn(vW.xz*2.0 + time*0.3) * vn(vW.xz*0.7 - time*0.2);
+          col = mix(col, vec3(0.95) * (lightCol*0.6 + skyCol*0.4) * ambient, clamp(foamBand * (0.4 + foamTex*1.4), 0.0, 0.9) * step(0.02, depth));
+          float f = 1.0 - exp(-pow(fogDensity * dist, 2.0));
+          col = mix(col, fogCol, f);
+          gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000, 1, 1).rotateX(-Math.PI / 2), mat);
+    sea.position.y = 0;
+    this.group.add(sea);
+    this.sea = sea;
+  }
+
+  // distant hills (Alpes-Maritimes) so the land doesn't stop at the edge
+  buildFar() {
+    const S = 16000, M = 128;
+    const g = new THREE.PlaneGeometry(S, S, M, M).rotateX(-Math.PI / 2);
+    const p = g.attributes.position.array, col = [];
+    const c = new THREE.Color(), a = new THREE.Color(0x6e7448), b = new THREE.Color(0x8b8575);
+    for (let i = 0; i < p.length; i += 3) {
+      const x = p[i], z = p[i + 2];
+      const inside = Math.abs(x) < HALF - 30 && Math.abs(z) < HALF - 30;
+      let h = rawHeight(x, z);
+      const d = coastZ(x) - z;
+      if (d > 0) h += 700 * smooth(1800, 6000, d) * (0.6 + 0.4 * noise(x / 1500, z / 1500));
+      if (inside) h = -60;
+      p[i + 1] = h;
+      c.copy(a).lerp(b, clamp(h / 900, 0, 1));
+      col.push(c.r, c.g, c.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    m.position.y = -0.3;
+    this.group.add(m);
+  }
+
+  // ---------------------------------------------------------------- obstacles
+  addObstacle(o) {
+    const C = 20;
+    const r = o.r || Math.hypot(o.hw, o.hd);
+    for (let gx = Math.floor((o.x - r) / C); gx <= Math.floor((o.x + r) / C); gx++)
+      for (let gz = Math.floor((o.z - r) / C); gz <= Math.floor((o.z + r) / C); gz++) {
+        const k = gx * 100000 + gz;
+        let arr = this.obstacles.get(k);
+        if (!arr) this.obstacles.set(k, (arr = []));
+        arr.push(o);
+      }
+  }
+  // push a circle out of obstacles; returns normal of the last hit or null
+  collide(x, z, r) {
+    const C = 20, arr = this.obstacles.get(Math.floor(x / C) * 100000 + Math.floor(z / C));
+    if (!arr) return null;
+    let hit = null;
+    for (const o of arr) {
+      if (o.r) {
+        const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), m = o.r + r;
+        if (d < m && d > 1e-4) { hit = { nx: dx / d, nz: dz / d, pen: m - d }; }
+      } else {
+        const c = Math.cos(o.rot), s = Math.sin(o.rot);
+        const lx = (x - o.x) * c - (z - o.z) * s, lz = (x - o.x) * s + (z - o.z) * c;
+        const qx = clamp(lx, -o.hw, o.hw), qz = clamp(lz, -o.hd, o.hd);
+        const dx = lx - qx, dz = lz - qz, d = Math.hypot(dx, dz);
+        if (d < r) {
+          let nx, nz, pen;
+          if (d > 1e-4) { nx = dx / d; nz = dz / d; pen = r - d; } else { nx = Math.sign(lx) || 1; nz = 0; pen = r; }
+          hit = { nx: nx * c + nz * s, nz: -nx * s + nz * c, pen };
+        }
+      }
+    }
+    return hit;
+  }
+
+  update(dt, env) {
+    const u = this.seaUniforms;
+    u.time.value += dt;
+    u.lightDir.value.copy(env.lightDir);
+    u.lightCol.value.copy(env.lightCol);
+    u.skyCol.value.copy(env.skyCol);
+    u.horizonCol.value.copy(env.fogCol);
+    u.fogCol.value.copy(env.fogCol);
+    u.fogDensity.value = env.fogDensity;
+    u.ambient.value = env.ambient;
+    for (const f of this.nightMats) f(env.night, dt);
+  }
+}
+
+export { rawHeight, ROAD_W, HALF };

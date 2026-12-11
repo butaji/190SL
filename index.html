@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>190 SL · La Route du Soleil</title>
+<meta name="claude:search" content="A browser driving game where you drive a 1950s Mercedes-Benz 190 SL roadster along an invented Côte d'Azur coast road, through a hill village and lavender fields. Choose factory paint, leather, soft top or hardtop, raise or lower the roof, and watch the day pass from golden hour to starry night with an original procedural French jazz radio. Warm bohemian travel-poster styling; a 3D open-road cruiser in the spirit of classic car touring games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,800;1,9..144,400;1,9..144,600&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="loading">
+  <div class="poster">
+    <div class="sun"></div>
+    <div class="hills"></div>
+    <div class="sea"></div>
+    <div class="cypress c1"></div><div class="cypress c2"></div><div class="cypress c3"></div>
+  </div>
+  <div class="poster-text">
+    <p class="kicker">Mercedes-Benz 190 SL · Côte d'Azur · été 1957</p>
+    <h1>La Route du Soleil</h1>
+    <p class="hand" id="load-step">Unfolding the road map…</p>
+  </div>
+</div>
+
+<aside id="garage">
+  <div class="kilim"></div>
+  <header>
+    <div class="stamp"><span>190</span><small>SL</small></div>
+    <h2>L'Atelier</h2>
+    <p class="hand">Choose her colours, then take the coast road.</p>
+  </header>
+  <section>
+    <h3>Carrosserie <em>body paint</em></h3>
+    <p class="note" id="paint-name"></p>
+    <div class="chips" id="paints"></div>
+  </section>
+  <section>
+    <h3>Intérieur <em>leather</em></h3>
+    <div class="chips" id="leathers"></div>
+  </section>
+  <section>
+    <h3>Le toit <em>roof</em></h3>
+    <div class="seg">
+      <button data-roof="open">Open</button><button data-roof="soft">Soft top</button><button data-roof="hard">Hardtop</button>
+    </div>
+    <h4>Soft top</h4>
+    <div class="chips small" id="tops"></div>
+    <h4>Hardtop</h4>
+    <div class="chips small" id="hards"></div>
+  </section>
+  <section>
+    <h3>Détails</h3>
+    <label class="toggle"><input type="checkbox" id="ww"><span>Whitewall tyres</span></label>
+    <h4>Favourite combinations</h4>
+    <div class="presets" id="presets"></div>
+  </section>
+  <section>
+    <h3>L'heure <em>time of day</em></h3>
+    <label class="range"><span>Departure <b id="start-out"></b></span><input type="range" id="start" min="5" max="23.5" step="0.25"></label>
+    <h4>A full day lasts</h4>
+    <div class="seg"><button data-day="6">6 min</button><button data-day="12">12 min</button><button data-day="24">24 min</button><button data-day="48">48 min</button><button data-day="0">Still</button></div>
+  </section>
+  <button id="go">En route <span>↵</span></button>
+  <p class="keys">Drive <b>WASD</b>/<b>ZQSD</b>/arrows · handbrake <b>Space</b> · roof <b>R</b> · camera <b>C</b> · lights <b>L</b> · time speed <b>T</b> · hour <b>[ ]</b> · radio <b>N</b> next, <b>M</b> mute · gears <b>X</b> auto/manual, <b>E</b>/<b>F</b> · back to road <b>B</b> · hide UI <b>H</b> · atelier <b>G</b></p>
+  <p class="credit">Paint and leather from period 190 SL charts. Music is original and generated live.</p>
+  <div class="fringe"></div>
+</aside>
+
+<div id="hud">
+  <div class="card clockcard">
+    <i id="sunmoon" class="sun"></i>
+    <div><b id="clock">17:00</b><small>Côte d'Azur</small></div>
+    <button id="atelier-btn" title="Atelier (G)">Atelier</button>
+  </div>
+  <div class="card radio">
+    <div class="dial"><span></span></div>
+    <div class="rt"><small>Radio Riviera · FM 95,7</small><b id="track">—</b><em id="style"></em></div>
+    <div class="rb"><button id="rnext" title="Next track (N)">Next</button><button id="rmute" title="Mute (M)">Mute</button></div>
+  </div>
+  <div class="gaugewrap"><canvas id="gauge" width="230" height="230"></canvas><span id="kmh">0</span></div>
+  <div class="card mapcard"><canvas id="map" width="200" height="200"></canvas></div>
+  <div class="touchpad">
+    <button data-touch="left">◀</button><button data-touch="right">▶</button>
+    <button id="t-roof">Roof</button><button id="t-cam">Cam</button>
+    <button data-touch="brake">Brake</button><button data-touch="gas">Gas</button>
+  </div>
+</div>
+<div id="toast"></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
