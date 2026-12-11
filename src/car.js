@@ -5,118 +5,12 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { table, smooth, clamp, lerp, gauss, canvasTex, noise } from './util.js';
+import { bodyGeometry, LAMP, AXLE_F, AXLE_R } from './body.js';
 
 export const DIM = {
-  front: 2.145, rear: -2.145, axleF: 1.18, axleR: -1.22, wheelR: 0.315,
+  front: 2.145, rear: -2.145, axleF: AXLE_F, axleR: AXLE_R, wheelR: 0.315,
   trackF: 0.715, trackR: 0.737, wheelbase: 2.4,
 };
-
-const W = table([[-2.145, 0.74], [-1.9, 0.81], [-1.5, 0.85], [-1.2, 0.865], [-0.6, 0.862], [0.3, 0.858], [1.2, 0.868], [1.7, 0.855], [1.95, 0.82], [2.145, 0.76]]);
-const YT = table([[-2.145, 0.70], [-1.95, 0.80], [-1.6, 0.885], [-1.2, 0.925], [-0.9, 0.935], [-0.3, 0.94], [0.3, 0.94], [1.0, 0.95], [1.5, 0.95], [1.85, 0.925], [2.145, 0.85]]);
-const YB = table([[-2.145, 0.42], [-1.85, 0.30], [-1.5, 0.23], [1.5, 0.23], [1.85, 0.30], [2.145, 0.36]]);
-const CROWN = table([[-2.145, 0.04], [-1.1, 0.06], [-0.9, 0.02], [0.3, 0.02], [1.0, 0.03], [2.145, 0.03]]);
-const DIP = table([[0.15, 0], [0.5, 0.035], [1.6, 0.04], [1.95, 0.05], [2.145, 0.07]]);
-
-function topOffset(xn, z) {
-  const dip = z > 0.15 ? DIP(z) : 0;
-  const bulge = 0.03 * smooth(0.45, 0.7, z) * (1 - smooth(1.5, 1.8, z));
-  const fin = 0.035 * gauss((xn - 0.78) / 0.12) * smooth(-1.4, -2.0, z); // rear fender pods
-  return CROWN(z) * (1 - xn * xn) - dip * (1 - smooth(0.38, 0.72, xn)) + bulge * gauss(xn / 0.17) + fin;
-}
-
-// Right half section, bottom centre -> top centre, evenly spaced along arc length.
-function section(z, N) {
-  const w = W(z), yb = YB(z), yt = YT(z), rb = 0.1, rs = 0.17;
-  const segs = [
-    (t) => [t * (w - rb), yb],
-    (t) => { const a = -Math.PI / 2 + t * Math.PI / 2; return [w - rb + rb * Math.cos(a), yb + rb + rb * Math.sin(a)]; },
-    (t) => [w, yb + rb + t * (yt - rs - yb - rb)],
-    (t) => { const a = t * Math.PI / 2; return [w - rs + rs * Math.cos(a), yt - rs + rs * Math.sin(a)]; },
-    (t) => [w - rs - t * (w - rs), yt],
-  ];
-  const lens = [w - rb, rb * Math.PI / 2, Math.max(0.01, yt - rs - yb - rb), rs * Math.PI / 2, w - rs];
-  const total = lens.reduce((a, b) => a + b, 0);
-  const pts = [];
-  for (let i = 0; i <= N; i++) {
-    let d = (i / N) * total, k = 0;
-    while (k < 4 && d > lens[k]) { d -= lens[k]; k++; }
-    const [x, y] = segs[k](clamp(d / lens[k], 0, 1));
-    pts.push([x, y]);
-  }
-  return { pts, w, yb, yt };
-}
-
-function bodyGeometry() {
-  const NH = 110, NZ = 170, CAP = 9;
-  const ring = 2 * NH;
-  const rows = [];
-  const cockpit = (z) => smooth(-1.05, -0.9, z) * (1 - smooth(0.2, 0.32, z));
-  const buildRow = (z0, capK, capSide) => {
-    const { pts, w, yb, yt } = section(z0, NH);
-    const cy = (yt + yb) / 2;
-    const row = [];
-    for (let j = 0; j <= NH; j++) {
-      let [x, y] = pts[j];
-      const xn = x / w;
-      // sculpt the top
-      y += topOffset(xn, z0) * smooth(yt - 0.3, yt, y);
-      let shade = 1;
-      // cockpit tub
-      const D = cockpit(z0);
-      if (D > 0 && y > yt - 0.2) {
-        const wi = w - 0.11;
-        const k = smooth(wi, wi - 0.045, x);
-        y = lerp(y, 0.33, D * k);
-        if (D * k > 0.25) shade = 0.55;
-      }
-      // wheel arches with the 190 SL "eyebrows"
-      for (const [ax, ra] of [[DIM.axleF, 0.44], [DIM.axleR, 0.43]]) {
-        const d = Math.hypot(z0 - ax, y - DIM.wheelR);
-        if (d < ra && x > 0.45) { x = Math.min(x, 0.6); shade = 0.03; }
-        else if (d < ra + 0.07 && y > DIM.wheelR - 0.12 && x > 0.6) x += 0.016 * Math.sin(Math.PI * (d - ra) / 0.07);
-      }
-      let z = z0;
-      if (capK > 0) {
-        const phi = (capK / CAP) * Math.PI / 2;
-        const c = Math.cos(phi);
-        x *= c;
-        y = cy + (y - cy) * Math.pow(c, 0.6);
-        z += capSide * (capSide > 0 ? 0.11 : 0.09) * Math.sin(phi);
-      }
-      // rounded plan view at nose and tail
-      const xr = Math.pow(Math.abs(xn), 2.2);
-      z -= 0.24 * xr * smooth(1.55, 2.145, z0);
-      z += 0.13 * xr * smooth(-1.55, -2.145, z0);
-      row.push([x, y, z, shade]);
-    }
-    return row;
-  };
-  for (let k = CAP; k >= 1; k--) rows.push(buildRow(DIM.rear, k, -1));
-  for (let i = 0; i <= NZ; i++) rows.push(buildRow(lerp(DIM.rear, DIM.front, i / NZ), 0, 0));
-  for (let k = 1; k <= CAP; k++) rows.push(buildRow(DIM.front, k, 1));
-
-  const pos = [], col = [], idx = [];
-  for (const row of rows) {
-    for (let j = 0; j < ring; j++) {
-      const src = j <= NH ? row[j] : row[2 * NH - j];
-      const x = j <= NH ? src[0] : -src[0];
-      pos.push(x, src[1], src[2]);
-      col.push(src[3], src[3], src[3]);
-    }
-  }
-  for (let r = 0; r < rows.length - 1; r++) {
-    for (let j = 0; j < ring; j++) {
-      const a = r * ring + j, b = r * ring + ((j + 1) % ring), c = a + ring, d = b + ring;
-      idx.push(a, b, c, b, d, c);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
 
 // Sweep a closed 2D profile along a 3D path.
 export function sweep(path, profile, closedPath = false) {
@@ -314,7 +208,7 @@ export class Car {
     this.body = new THREE.Group();      // pitch / roll (suspension)
     this.root.add(this.body);
     this.mats = {
-      paint: new THREE.MeshPhysicalMaterial({ color: 0x0a0b0d, roughness: 0.2, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, vertexColors: true }),
+      paint: new THREE.MeshPhysicalMaterial({ color: 0x0a0b0d, roughness: 0.2, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03 }),
       paintPlain: new THREE.MeshPhysicalMaterial({ color: 0x0a0b0d, roughness: 0.2, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, side: THREE.DoubleSide }),
       chrome: new THREE.MeshStandardMaterial({ color: 0xf2f2f2, metalness: 1, roughness: 0.07, side: THREE.DoubleSide }),
       darkChrome: new THREE.MeshStandardMaterial({ color: 0x8a8d92, metalness: 1, roughness: 0.25 }),
@@ -326,8 +220,8 @@ export class Car {
       carpet: new THREE.MeshStandardMaterial({ color: 0x3a3a38, roughness: 1 }),
       ivory: new THREE.MeshPhysicalMaterial({ color: 0xede3c8, roughness: 0.25, clearcoat: 0.6 }),
       glass: new THREE.MeshPhysicalMaterial({ color: 0x9fb5b8, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
-      head: new THREE.MeshStandardMaterial({ color: 0xf6f1e4, roughness: 0.1, metalness: 0.2, emissive: 0xfff1d0, emissiveIntensity: 0 }),
-      amber: new THREE.MeshStandardMaterial({ color: 0xf0e8d8, roughness: 0.15, emissive: 0xffb040, emissiveIntensity: 0 }),
+      head: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.12, metalness: 1, emissive: 0xfff1d0, emissiveIntensity: 0 }),
+      amber: new THREE.MeshStandardMaterial({ color: 0xf3d9a8, roughness: 0.15, metalness: 0.6, emissive: 0xffb040, emissiveIntensity: 0 }),
       tail: new THREE.MeshStandardMaterial({ color: 0x8a0d0d, roughness: 0.2, emissive: 0xff1a0a, emissiveIntensity: 0 }),
       soft: new THREE.MeshStandardMaterial({ color: 0xb9a582, roughness: 0.95, side: THREE.DoubleSide }),
       hard: new THREE.MeshPhysicalMaterial({ color: 0x0a0b0d, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.03, side: THREE.DoubleSide, alphaTest: 0.5 }),
@@ -361,65 +255,90 @@ export class Car {
     const xS = (y, z) => hit(new THREE.Vector3(5, y, z), new THREE.Vector3(-1, 0, 0), { x: 0.86 }).x;
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
+    // surface point + outward normal along a ray
+    const hitN = (o, d) => { rc.set(o, d); const h = rc.intersectObject(probe)[0]; return h ? { p: h.point, n: h.face.normal.clone() } : null; };
+    const mount = (grp, x, y, front) => {
+      const h = hitN(V(x, y, front ? 5 : -5), V(0, 0, front ? -1 : 1));
+      grp.position.copy(h.p); grp.lookAt(h.p.clone().add(h.n)); b.add(grp); return h;
+    };
+
     // ---------- grille ----------
-    const gy = 0.575, ga = 0.40, gb = 0.165;
-    const gz = (x, y) => zF(x, y) + 0.004;
-    const ell = [];
-    for (let i = 0; i < 64; i++) {
-      const a = (i / 64) * Math.PI * 2;
-      const x = Math.cos(a) * ga, y = gy + Math.sin(a) * gb;
-      ell.push(V(x, y, gz(x, y)));
+    const G = LAMP.grille;
+    const se = (a, k = 1) => { const c = Math.cos(a), s2 = Math.sin(a); return [Math.sign(c) * Math.sqrt(Math.abs(c)) * G.a * k, G.y + Math.sign(s2) * Math.sqrt(Math.abs(s2)) * G.b * k]; };
+    const grim = [];
+    for (let i = 0; i < 96; i++) {
+      const a = (i / 96) * Math.PI * 2;
+      const [x, y] = se(a, 1.0);
+      const [xo, yo] = se(a, 1.09);
+      grim.push(V(x, y, zF(xo, yo) - 0.006));
     }
-    add(sweep(ell, rrect(0.03, 0.026, 10), true), m.chrome);
+    add(sweep(grim, rrect(0.026, 0.03, 10), true), m.chrome);
     const back = new THREE.Shape();
-    back.absellipse(0, 0, ga, gb, 0, Math.PI * 2);
-    const bg = add(new THREE.ShapeGeometry(back, 40), m.black, b, false);
-    bg.position.set(0, gy, gz(0, gy) - 0.05);
-    for (let i = -13; i <= 13; i++) {
-      const x = (i / 13.5) * ga;
-      const hh = gb * Math.sqrt(Math.max(0, 1 - (x / ga) ** 2)) * 2;
-      const bar = add(new THREE.BoxGeometry(0.006, hh, 0.02), m.darkChrome, b, false);
-      bar.position.set(x, gy, gz(x, gy) - 0.03);
+    for (let i = 0; i <= 64; i++) { const [x, y] = se((i / 64) * Math.PI * 2, 1.0); if (i === 0) back.moveTo(x, y - G.y); else back.lineTo(x, y - G.y); }
+    const bg = add(new THREE.ShapeGeometry(back), m.black, b, false);
+    bg.position.set(0, G.y, 1.992);
+    // fine vertical teeth and a light horizontal grid
+    const teeth = [];
+    const NT = 34;
+    for (let i = -NT; i <= NT; i++) {
+      const x = (i / (NT + 0.6)) * G.a;
+      const hh = G.b * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(x) / G.a, 4)), 0.25) * 2 - 0.01;
+      const g = new THREE.BoxGeometry(0.004, hh, 0.028); g.translate(x, G.y, 2.012); teeth.push(g);
     }
+    for (const yy of [-0.08, -0.04, 0.04, 0.08]) {
+      const hw = G.a * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(yy) / G.b, 4)), 0.25) - 0.005;
+      const g = new THREE.BoxGeometry(hw * 2, 0.003, 0.02); g.translate(0, G.y + yy, 2.02); teeth.push(g);
+    }
+    add(mergeGeometries(teeth), m.darkChrome, b, false);
+    // centre bar carrying the big star
     const hbar = [];
-    for (let i = 0; i <= 24; i++) { const x = (i / 24 - 0.5) * 2 * ga * 0.99; hbar.push(V(x, gy, gz(x, gy) + 0.012)); }
-    add(sweep(hbar, rrect(0.045, 0.02, 10)), m.chrome);
-    const star = starMesh(0.12, m.chrome, 0.012);
-    star.position.set(0, gy, gz(0, gy) + 0.025);
+    for (let i = 0; i <= 24; i++) { const x = (i / 24 - 0.5) * 2 * G.a * 1.0; hbar.push(V(x, G.y, Math.min(zF(x * 0.98, G.y + 0.04), 2.2) - 0.012)); }
+    add(sweep(hbar, rrect(0.05, 0.022, 10)), m.chrome);
+    const star = starMesh(0.105, m.chrome, 0.012);
+    star.position.set(0, G.y, hbar[12].z + 0.018);
     b.add(star);
 
-    // ---------- headlamps & lamps ----------
+    // ---------- lamps ----------
+    const fluted = canvasTex(128, 128, (x, w, h) => {
+      x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
+      x.strokeStyle = 'rgba(120,130,140,0.55)'; x.lineWidth = 2;
+      for (let i = 0; i < w; i += 9) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, h); x.stroke(); }
+      for (let j = 0; j < h; j += 18) { x.beginPath(); x.moveTo(0, j); x.lineTo(w, j); x.stroke(); }
+    });
+    const lensMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: new THREE.CanvasTexture(fluted), roughness: 0.05, transparent: true, opacity: 0.16, clearcoat: 1, depthWrite: false });
+    const lamp = (R, reflMat, x, y, out = 0.06) => {
+      // the lamp sits proud of the fender face in a short chrome cup
+      let zf = zF(x, y);
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; zf = Math.max(zf, zF(x + Math.cos(a) * (R + 0.012), y + Math.sin(a) * (R + 0.012))); }
+      const g = new THREE.Group();
+      g.position.set(x, y, zf + 0.004); g.rotation.y = Math.sign(x) * out; b.add(g);
+      const cup = new THREE.CylinderGeometry(R + 0.012, R + 0.014, 0.12, 40, 1, true); cup.rotateX(Math.PI / 2); cup.translate(0, 0, -0.06);
+      add(cup, m.chrome, g, false);
+      const pr = []; for (let i = 0; i <= 10; i++) { const r = (i / 10) * R; pr.push(new THREE.Vector2(r, -0.05 + 0.05 * (r / R) ** 2)); }
+      const refl = new THREE.LatheGeometry(pr, 40); refl.rotateX(-Math.PI / 2);
+      add(refl, reflMat, g, false).position.z = -0.008;
+      const bulb = add(new THREE.SphereGeometry(R * 0.16, 12, 8), reflMat, g, false); bulb.position.z = -0.035;
+      const D = 0.012, SR = (R * R + D * D) / (2 * D);
+      const lens = add(new THREE.SphereGeometry(SR, 40, 6, 0, Math.PI * 2, 0, Math.asin(R / SR)), lensMat, g, false);
+      lens.rotation.x = Math.PI / 2; lens.position.z = D - SR - 0.006; lens.renderOrder = 3;
+      const bez = add(new THREE.TorusGeometry(R + 0.006, 0.011, 10, 48), m.chrome, g);
+      bez.scale.z = 1.4;
+      return g;
+    };
     this.lampFront = [];
     for (const s of [-1, 1]) {
-      const x = 0.585 * s, y = 0.74, z = zF(x, y);
-      const g = new THREE.Group();
-      g.position.set(x, y, z - 0.02);
-      g.rotation.y = s * 0.12;
-      b.add(g);
-      add(new THREE.TorusGeometry(0.098, 0.016, 10, 40), m.chrome, g);
-      const lens = add(new THREE.SphereGeometry(0.095, 32, 12, 0, Math.PI * 2, 0, 0.5), m.head, g, false);
-      lens.rotation.x = Math.PI / 2;
-      lens.position.z = -0.075;
-      const lens2 = add(new THREE.CircleGeometry(0.088, 32), m.head, g, false);
-      lens2.position.z = 0.005;
-      this.lampFront.push(g);
-      // small lamp below
-      const y2 = 0.565, z2 = zF(x * 0.98, y2);
-      const g2 = new THREE.Group();
-      g2.position.set(x * 0.98, y2, z2 - 0.01);
-      g2.rotation.y = s * 0.15;
-      b.add(g2);
-      add(new THREE.TorusGeometry(0.052, 0.011, 8, 32), m.chrome, g2);
-      const l2 = add(new THREE.SphereGeometry(0.05, 24, 8, 0, Math.PI * 2, 0, 0.7), m.amber, g2, false);
-      l2.rotation.x = Math.PI / 2; l2.position.z = -0.03;
-      // tail light
-      const ty = 0.72, tx = 0.71 * s, tz = zR(tx, ty);
-      const t = add(new THREE.CapsuleGeometry(0.042, 0.11, 6, 16), m.tail, b, false);
-      t.scale.set(1, 1, 0.6);
-      t.position.set(tx, ty, tz + 0.012);
-      const tb = add(new THREE.CapsuleGeometry(0.05, 0.12, 6, 16), m.chrome, b, false);
-      tb.scale.set(1, 1, 0.3);
-      tb.position.set(tx, ty, tz + 0.02);
+      const H = LAMP.head, T = LAMP.turn;
+      this.lampFront.push(lamp(H.r - 0.004, m.head, H.x * s, H.y));
+      lamp(T.r - 0.004, m.amber, T.x * s, T.y, 0.15);
+      // tail lamp: a tall chrome housing on the end of each rear fender
+      const tg = new THREE.Group();
+      mount(tg, 0.62 * s, 0.665, false);
+      const hous = add(new THREE.CapsuleGeometry(0.052, 0.13, 8, 20), m.chrome, tg);
+      hous.scale.set(1, 1, 0.32); hous.position.z = 0.004;
+      const red = add(new THREE.CapsuleGeometry(0.042, 0.075, 8, 20), m.tail, tg, false);
+      red.scale.set(1, 1, 0.3); red.position.set(0, 0.03, 0.014);
+      const amb = add(new THREE.SphereGeometry(0.036, 16, 10), m.amber, tg, false);
+      amb.scale.set(1, 0.75, 0.3); amb.position.set(0, -0.07, 0.014);
     }
 
     // ---------- bumpers ----------
@@ -431,14 +350,14 @@ export class Car {
         const x = t * 0.82;
         const ax = Math.abs(t);
         const base = zz(Math.min(Math.abs(x), 0.74) * Math.sign(x), y);
-        const off = (front ? 1 : -1) * (0.075 - 0.2 * Math.max(0, ax - 0.85) / 0.15 * 0.5);
+        const off = (front ? 1 : -1) * (0.065 - 0.2 * Math.max(0, ax - 0.85) / 0.15 * 0.5);
         pts.push(V(x, y, base + off));
       }
-      add(sweep(pts, rrect(0.05, 0.1, 14)), m.chrome);
+      add(sweep(pts, rrect(0.045, 0.085, 16)), m.chrome);
       for (const s of [-1, 1]) {
         const x = 0.34 * s, zb = zz(x, y) + (front ? 0.11 : -0.11);
-        const o = add(new THREE.CapsuleGeometry(0.036, front ? 0.26 : 0.3, 6, 12), m.chrome);
-        o.scale.set(1, 1, 1.3);
+        const o = add(new THREE.CapsuleGeometry(0.03, front ? 0.27 : 0.3, 8, 14), m.chrome);
+        o.scale.set(1, 1, 1.5);
         o.position.set(x, y + 0.06, zb);
         const r = add(new THREE.BoxGeometry(0.02, front ? 0.24 : 0.28, 0.012), m.rubber, b, false);
         r.position.set(x, y + 0.06, zb + (front ? 0.045 : -0.045));
@@ -477,19 +396,6 @@ export class Car {
       const h = add(new THREE.CapsuleGeometry(0.012, 0.11, 4, 8), m.chrome, b, false);
       h.rotation.x = Math.PI / 2; h.position.set(s * (hx + 0.012), 0.86, -0.58);
     }
-    // wheel-arch eyebrows (hide the grid steps and give the 190 SL its brow)
-    for (const [ax, ra] of [[DIM.axleF, 0.44], [DIM.axleR, 0.43]]) {
-      for (const s of [-1, 1]) {
-        const pts = [];
-        for (let i = 0; i <= 40; i++) {
-          const a = -0.12 + (i / 40) * (Math.PI + 0.24);
-          const z = ax + Math.cos(a) * (ra + 0.004), y = DIM.wheelR + Math.sin(a) * (ra + 0.004);
-          const xo = xS(DIM.wheelR + Math.sin(a) * (ra + 0.04), ax + Math.cos(a) * (ra + 0.04));
-          pts.push(V(s * (xo - 0.012), y, z));
-        }
-        add(sweep(pts, rrect(0.05, 0.034, 12)), m.paintPlain);
-      }
-    }
     // hood front & trunk cross lines
     const xl = (z0, w0) => { const p = []; for (let i = 0; i <= 20; i++) { const x = lerp(-w0, w0, i / 20); p.push(V(x, yT(x, z0) + 0.0015, z0)); } line(p); };
     xl(0.42, 0.44); xl(-1.25, 0.5);
@@ -504,7 +410,7 @@ export class Car {
     mh.rotation.x = Math.PI / 2; mh.scale.set(1, 1, 0.5); mh.position.set(0, 0.03, 0.01);
     // exhaust
     const ex = add(new THREE.CylinderGeometry(0.025, 0.025, 0.2, 12), m.darkChrome, b, false);
-    ex.rotation.x = Math.PI / 2; ex.position.set(-0.45, 0.24, DIM.rear + 0.02);
+    ex.rotation.x = Math.PI / 2; ex.position.set(-0.42, 0.25, DIM.rear + 0.12);
 
     // ---------- windscreen ----------
     const wsGeo = new THREE.BufferGeometry();
@@ -524,8 +430,8 @@ export class Car {
     for (let j = NV; j >= 0; j--) frame.push(wsPt(1, j / NV));
     const fr2 = [];
     for (let j = 0; j <= NV; j++) fr2.push(wsPt(-1, j / NV));
-    add(sweep(frame, circle(0.013, 8)), m.chrome);
-    add(sweep(fr2, circle(0.013, 8)), m.chrome);
+    add(sweep(frame, rrect(0.024, 0.03, 10)), m.chrome);
+    add(sweep(fr2, rrect(0.024, 0.03, 10)), m.chrome);
     const base = [];
     for (let i = 0; i <= NU; i++) { const p = wsPt((i / NU) * 2 - 1, 0); base.push(V(p.x, p.y + 0.005, p.z)); }
     add(sweep(base, rrect(0.03, 0.012, 8)), m.chrome);
@@ -554,8 +460,8 @@ export class Car {
     const floor = add(new THREE.BoxGeometry(1.4, 0.02, 1.2), m.carpet, b, false);
     floor.position.set(0, 0.345, -0.36);
     for (const s of [-1, 1]) {
-      const dp = add(new RoundedBoxGeometry(0.04, 0.5, 1.0, 2, 0.015), m.leather, b, false);
-      dp.position.set(s * 0.735, 0.66, -0.33);
+      const dp = add(new RoundedBoxGeometry(0.04, 0.5, 0.78, 2, 0.015), m.leather, b, false);
+      dp.position.set(s * 0.72, 0.66, -0.34);
       const pocket = add(new RoundedBoxGeometry(0.02, 0.12, 0.55, 2, 0.008), m.leatherDark, b, false);
       pocket.position.set(s * 0.71, 0.52, -0.33);
       const arm = add(new RoundedBoxGeometry(0.06, 0.05, 0.3, 2, 0.02), m.leather, b, false);
@@ -653,6 +559,26 @@ export class Car {
       this.wheels.push({ pivot, spin, front, x });
     }
 
+    // dark wheel-house liners so the arches read as deep openings
+    const linerMat = new THREE.MeshStandardMaterial({ color: 0x0b0b0b, roughness: 0.95, side: THREE.DoubleSide });
+    for (const [az, ra] of [[DIM.axleF, 0.4], [DIM.axleR, 0.395]]) {
+      const N = 36, pos = [], idx = [], wy = DIM.wheelR + 0.012;
+      for (let i = 0; i <= N; i++) {
+        const th = -0.3 + (i / N) * (Math.PI + 0.6);
+        const z = az + Math.cos(th) * ra, y = wy + Math.sin(th) * ra;
+        pos.push(0.43, y, z, 0.83, y, z);
+      }
+      for (let i = 0; i < N; i++) { const a0 = i * 2; idx.push(a0, a0 + 1, a0 + 2, a0 + 1, a0 + 3, a0 + 2); }
+      // inner wall
+      const c0 = pos.length / 3; pos.push(0.43, wy, az);
+      for (let i = 0; i < N; i++) idx.push(c0, i * 2, i * 2 + 2);
+      for (const s of [-1, 1]) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos.map((v, k) => (k % 3 === 0 ? v * s : v)), 3));
+        g.setIndex(idx); g.computeVertexNormals();
+        add(g, linerMat, b, false);
+      }
+    }
     // ---------- tops ----------
     const softGeo = roofGeometry(SOFT);
     this.mats.soft.map = canvasWeave([0.22, 0.78, 0.14, 0.38]);
