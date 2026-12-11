@@ -36,6 +36,17 @@ Any static host works too (GitHub Pages, Netlify…).
 
 On phones and tablets, on-screen buttons appear. Drag with the mouse to look around.
 
+The instruments can be used directly: drag the knob of the 24-hour dial to set the hour, click the
+quarter dial in the bottom-right corner to change the day length, and use the radio's ivory
+push-buttons for the roof, camera, headlights and music.
+
+## Interface
+
+The interface is styled like a period instrument panel: guilloché paper, condensed type and
+engraved bezel dials with a lever needle. Its materials come from the 190 SL's cabin: ivory hubs
+and push-buttons like the steering wheel, chrome trim, and accent arcs in the leather colour you
+pick in the Atelier.
+
 ## Colours
 
 The Atelier offers the factory colours documented for the 190 SL. Paint is listed with DB codes.
@@ -76,7 +87,9 @@ clarinet or guitar lead. No recordings or existing compositions are used.
 - `src/scenery.js`: vegetation, villages, lavender, lighthouse, boats
 - `src/sky.js`: sun and moon path, lighting keys, stars
 - `src/audio.js`: engine sound and soundtrack
-- `src/main.js`: renderer, post-processing, cameras, HUD and Atelier UI
+- `src/main.js`: renderer, post-processing, cameras, input and Atelier UI
+- `src/hud.js`: instrument dials (speedometer, 24-hour dial), round map
+- `src/body.js`: the sculpted body shell
 - `src/palette.js`: the colour data
 
 three.js is MIT licensed (`vendor/three/LICENSE`).

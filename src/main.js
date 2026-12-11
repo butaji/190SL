@@ -12,10 +12,25 @@ import { Vehicle } from './vehicle.js';
 import { Audio, TRACKS } from './audio.js';
 import { PAINTS, LEATHERS, SOFTTOPS, HARDTOPS, PRESETS } from './palette.js';
 import { clamp, lerp, smooth } from './util.js';
+import { Dial, Speedo, DayDial, RoundMap, setTheme, theme, airTemp, beaufort } from './hud.js';
 
 const $ = (s) => document.querySelector(s);
 const wait = () => new Promise((r) => setTimeout(r, 16));
-const status = (t) => { $('#load-step').textContent = t; };
+// loading dial: the lever sweeps as each step completes
+const loadDial = new Dial($('#load-dial'), { min: 0, max: 100, a0: -Math.PI * 0.75, sweep: Math.PI * 1.5, major: 20, minor: 10, labelSize: 0.09, label: (v) => String(v) });
+let loadP = 0, loadShown = 0;
+(function loadAnim() {
+  if ($('#loading').classList.contains('done')) return;
+  loadShown += (loadP - loadShown) * 0.12;
+  if (loadDial.begin()) {
+    loadDial.arc(loadDial.ang(0), loadDial.ang(loadShown), '#6cc6ee');
+    loadDial.blob(0.9, 'rgba(108,198,238,0.45)', performance.now() * 0.0015, 9);
+    loadDial.lever(loadDial.ang(loadShown));
+    loadDial.hub('PRÉPARATION', `${Math.round(loadShown)}%`);
+  }
+  requestAnimationFrame(loadAnim);
+})();
+const status = (t) => { $('#load-step').textContent = t; loadP = Math.min(100, loadP + 17); };
 
 // ------------------------------------------------------------------ renderer
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -68,6 +83,7 @@ let mode = 'loading'; // loading | garage | drive | paused
 let camMode = 'chase';
 const CAMS = ['chase', 'cockpit', 'cinema', 'far'];
 let lightsMode = 'auto';
+let speedo, dayDial, roundMap, dayIdx = 0;
 let hideUI = false;
 
 async function init() {
@@ -90,7 +106,10 @@ async function init() {
   vehicle.placeOnRoad(startIdx);
   audio = new Audio();
   audio.onTrack = (t) => { $('#track').textContent = t.title; $('#style').textContent = t.style; };
-  drawMap();
+  speedo = new Speedo($('#speedo'));
+  dayDial = new DayDial($('#daydial'), sky, (t) => { sky.time = t; });
+  roundMap = new RoundMap($('#map'), world, PLACES, HALF);
+  syncRotary();
   buildGarageUI();
   status('Prêt.');
   // warm-up render
@@ -117,6 +136,10 @@ function applyConfig() {
   car.setSoftTop(SOFTTOPS.find((t) => t.name === cfg.top) || SOFTTOPS[0]);
   car.setHardtop(HARDTOPS.find((h) => h.name === cfg.hard) || HARDTOPS[0]);
   car.setWhitewall(cfg.whitewall);
+  const L = (LEATHERS.find((l) => l.name === cfg.leather) || LEATHERS[0]).hex, P = (PAINTS.find((p) => p.code === cfg.paint) || PAINTS[0]).hex;
+  setTheme({ leather: L, paint: P });
+  document.documentElement.style.setProperty('--leather', L);
+  document.documentElement.style.setProperty('--paint', P);
   save();
 }
 
@@ -131,7 +154,7 @@ function buildGarageUI() {
   $('#leathers').innerHTML = sw(LEATHERS, 'leather', 'name', (l) => `${l.name}<small>leather ${l.code}</small>`);
   $('#tops').innerHTML = sw(SOFTTOPS, 'top', 'name', (t) => t.name);
   $('#hards').innerHTML = sw(HARDTOPS, 'hard', 'name', (h) => h.name);
-  $('#presets').innerHTML = PRESETS.map((p, i) => `<button class="preset" data-i="${i}" style="--c:${PAINTS.find((x) => x.code === p.paint).hex};--l:${LEATHERS.find((x) => x.name === p.leather).hex}"><i></i>${p.name}</button>`).join('');
+  $('#presets').innerHTML = PRESETS.map((p, i) => `<button class="preset key" data-i="${i}" style="--c:${PAINTS.find((x) => x.code === p.paint).hex};--l:${LEATHERS.find((x) => x.name === p.leather).hex}"><i></i>${p.name}</button>`).join('');
   syncControls();
 }
 function syncControls() {
@@ -141,6 +164,7 @@ function syncControls() {
   $('#start').value = cfg.start;
   $('#start-out').textContent = fmtTime(cfg.start);
   document.querySelectorAll('[data-day]').forEach((b) => b.classList.toggle('on', +b.dataset.day === cfg.day));
+  if (speedo) syncRotary();
   const p = PAINTS.find((x) => x.code === cfg.paint);
   $('#paint-name').textContent = `${p.name} · ${p.de} · ${p.code}`;
   $('#hards').closest('section').style.opacity = 1;
@@ -160,6 +184,27 @@ $('#start').addEventListener('input', (e) => { cfg.start = +e.target.value; sky.
 $('#go').addEventListener('click', () => startDriving());
 $('#atelier-btn').addEventListener('click', () => openGarage());
 $('#rnext').addEventListener('click', () => audio.next());
+document.querySelectorAll('.keysrow button, .seg button, .touchpad button').forEach((b) => b.classList.add('key'));
+$('#k-roof').addEventListener('click', () => setRoof(car.cycleRoof()));
+$('#k-cam').addEventListener('click', () => cycleCam());
+$('#k-lights').addEventListener('click', () => cycleLights());
+$('#help-btn').addEventListener('click', () => $('#help').classList.toggle('on'));
+$('#help').addEventListener('click', () => $('#help').classList.remove('on'));
+$('#rotary').addEventListener('click', () => cycleDay());
+const DAYOPTS = [6, 12, 24, 48, 0];
+function cycleDay() { cfg.day = DAYOPTS[(DAYOPTS.indexOf(cfg.day) + 1) % DAYOPTS.length]; save(); syncControls(); toast(cfg.day ? `A day lasts ${cfg.day} min` : 'Time stands still'); }
+function syncRotary() {
+  const items = [...document.querySelectorAll('#rotary .face i')];
+  const k = Math.max(0, DAYOPTS.indexOf(cfg.day)), step = 24;
+  items.forEach((el, i) => {
+    const deg = -45 + (i - k) * step, a = deg * Math.PI / 180, r = 0.37;
+    el.style.left = `${50 + Math.sin(a) * r * 100}%`; el.style.top = `${50 - Math.cos(a) * r * 100}%`;
+    el.style.rotate = `${deg}deg`;
+    el.classList.toggle('on', i === k);
+  });
+}
+function cycleCam() { camMode = CAMS[(CAMS.indexOf(camMode) + 1) % CAMS.length]; cineCam = null; toast({ chase: 'Chase camera', cockpit: 'Cockpit', cinema: 'Cinéma — roadside cameras', far: 'Wide chase' }[camMode]); }
+function cycleLights() { lightsMode = { auto: 'on', on: 'off', off: 'auto' }[lightsMode]; $('#k-lights').classList.toggle('on', lightsMode === 'on'); toast(`Headlights: ${lightsMode}`); }
 $('#rmute').addEventListener('click', () => toggleMusic());
 
 function setRoof(m) {
@@ -182,7 +227,7 @@ function openGarage() {
 }
 function toggleMusic() {
   audio.setMusic(!audio.musicOn);
-  $('#rmute').textContent = audio.musicOn ? 'Mute' : 'Play';
+  $('#rmute').classList.toggle('on', !audio.musicOn);
   toast(audio.musicOn ? 'Radio on' : 'Radio off');
 }
 
@@ -205,9 +250,9 @@ addEventListener('keydown', (e) => {
   if (k === 'g' || k === 'escape') { if (mode === 'drive') openGarage(); else if (mode === 'garage' && k === 'g') startDriving(); return; }
   if (e.repeat) return;
   if (k === 'r') setRoof(car.cycleRoof());
-  if (k === 'c') { camMode = CAMS[(CAMS.indexOf(camMode) + 1) % CAMS.length]; toast({ chase: 'Chase camera', cockpit: 'Cockpit', cinema: 'Cinéma — roadside cameras', far: 'Wide chase' }[camMode]); cineCam = null; }
-  if (k === 'l') { lightsMode = { auto: 'on', on: 'off', off: 'auto' }[lightsMode]; toast(`Headlights: ${lightsMode}`); }
-  if (k === 't') { const opts = [6, 12, 24, 48, 0]; cfg.day = opts[(opts.indexOf(cfg.day) + 1) % opts.length]; save(); syncControls(); toast(cfg.day ? `A day lasts ${cfg.day} min` : 'Time stands still'); }
+  if (k === 'c') cycleCam();
+  if (k === 'l') cycleLights();
+  if (k === 't') cycleDay();
   if (k === 'n') audio.next();
   if (k === 'm') toggleMusic();
   if (k === 'h') { hideUI = !hideUI; document.body.classList.toggle('photo', hideUI); }
@@ -228,8 +273,6 @@ document.querySelectorAll('[data-touch]').forEach((b) => {
   b.addEventListener('pointerdown', on(1)); b.addEventListener('pointerup', on(0)); b.addEventListener('pointerleave', on(0)); b.addEventListener('pointercancel', on(0));
 });
 if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
-$('#t-roof').addEventListener('click', () => setRoof(car.cycleRoof()));
-$('#t-cam').addEventListener('click', () => { camMode = CAMS[(CAMS.indexOf(camMode) + 1) % CAMS.length]; cineCam = null; });
 // look around with the mouse
 let drag = null, look = { yaw: 0, pitch: 0 };
 renderer.domElement.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, yaw: look.yaw, pitch: look.pitch }; });
@@ -319,73 +362,25 @@ function updateCamera(dt, snap) {
 }
 
 // ------------------------------------------------------------------ HUD
-const gauge = $('#gauge'), gx = gauge.getContext('2d');
-function drawGauge() {
-  const w = gauge.width, h = gauge.height, r = w / 2, kmh = Math.abs(vehicle.kmh);
-  gx.clearRect(0, 0, w, h);
-  const grd = gx.createRadialGradient(r, r * 0.8, 10, r, r, r);
-  grd.addColorStop(0, '#f6eed8'); grd.addColorStop(1, '#dccca4');
-  gx.fillStyle = grd; gx.beginPath(); gx.arc(r, r, r - 10, 0, 7); gx.fill();
-  gx.lineWidth = 9; gx.strokeStyle = '#b9b3a6'; gx.beginPath(); gx.arc(r, r, r - 6, 0, 7); gx.stroke();
-  gx.lineWidth = 2; gx.strokeStyle = '#7f7a70'; gx.beginPath(); gx.arc(r, r, r - 11, 0, 7); gx.stroke();
-  gx.fillStyle = '#2a211b'; gx.strokeStyle = '#2a211b';
-  gx.textAlign = 'center'; gx.textBaseline = 'middle';
-  for (let v = 0; v <= 200; v += 10) {
-    const a = Math.PI * 0.75 + (v / 200) * Math.PI * 1.5, major = v % 20 === 0;
-    gx.lineWidth = major ? 3 : 1.5;
-    gx.beginPath(); gx.moveTo(r + Math.cos(a) * (r - 18), r + Math.sin(a) * (r - 18)); gx.lineTo(r + Math.cos(a) * (r - (major ? 32 : 25)), r + Math.sin(a) * (r - (major ? 32 : 25))); gx.stroke();
-    if (major) { gx.font = '600 15px Fraunces, Georgia, serif'; gx.fillText(v, r + Math.cos(a) * (r - 48), r + Math.sin(a) * (r - 48)); }
-  }
-  // rpm arc
-  const rf = clamp(vehicle.rpm / 6500, 0, 1);
-  gx.lineWidth = 5; gx.strokeStyle = vehicle.rpm > 5600 ? '#b3261e' : '#c8553d';
-  gx.beginPath(); gx.arc(r, r, r - 62, Math.PI * 0.75, Math.PI * 0.75 + rf * Math.PI * 1.5); gx.stroke();
-  gx.font = 'italic 13px Fraunces, Georgia, serif'; gx.fillStyle = '#5b5045';
-  gx.fillText('km/h', r, r + 38);
-  gx.font = '700 22px Fraunces, Georgia, serif'; gx.fillStyle = '#2a211b';
-  gx.fillText(vehicle.gear === 0 ? 'R' : String(vehicle.gear), r, r + 62);
-  gx.font = '600 10px Jost, sans-serif'; gx.fillStyle = '#7a6e62';
-  gx.fillText(vehicle.auto ? 'AUTO' : 'MANUEL', r, r + 80);
-  const a = Math.PI * 0.75 + (Math.min(kmh, 210) / 200) * Math.PI * 1.5;
-  gx.strokeStyle = '#b3261e'; gx.lineWidth = 3.5; gx.lineCap = 'round';
-  gx.beginPath(); gx.moveTo(r - Math.cos(a) * 14, r - Math.sin(a) * 14); gx.lineTo(r + Math.cos(a) * (r - 26), r + Math.sin(a) * (r - 26)); gx.stroke();
-  gx.fillStyle = '#c9c2b2'; gx.beginPath(); gx.arc(r, r, 9, 0, 7); gx.fill();
-  $('#kmh').textContent = Math.round(kmh);
+const ROOFN = { open: ['#i-open', 'OUVERT'], soft: ['#i-soft', 'CAPOTE'], hard: ['#i-hard', 'HARDTOP'] };
+function updateHeader() {
+  let best = null, bd = 520;
+  for (const p of PLACES) { const d = Math.hypot(p.x - vehicle.x, p.z - vehicle.z); if (d < bd) { bd = d; best = p; } }
+  const name = best ? best.name : vehicle.y > 120 ? 'Route des Crêtes' : coastZ(vehicle.x) - vehicle.z < 420 ? 'Corniche du Soleil' : 'Arrière-pays';
+  setText('#place', name.toUpperCase());
+  const t = sky.time;
+  setText('#temp', `${Math.round(airTemp(t))}°`);
+  setText('#tmax', `${Math.round(airTemp(15.5))}°`); setText('#tmin', `${Math.round(airTemp(3.5))}°`);
+  const open = car.state.fold > 0.9 && car.state.hard > 0.9;
+  setText('#bft', String(beaufort(Math.abs(vehicle.vx) * (open ? 0.5 : 0.05) + 1.2)));
+  const rn = ROOFN[car.target.roof];
+  $('#roof-ic').setAttribute('href', rn[0]); setText('#roof-name', rn[1]);
+  const e = sky.env.elev;
+  const sk = e > 6 ? ['#i-sun', 'SOLEIL'] : e > -6 ? ['#i-dusk', t < 12 ? 'AUBE' : 'CRÉPUSCULE'] : ['#i-moon', 'ÉTOILES'];
+  $('#sky-ic').setAttribute('href', sk[0]); setText('#sky-name', sk[1]);
 }
-
-const mapC = $('#map'), mx = mapC.getContext('2d');
-let mapImg;
-function drawMap() {
-  const S = 360, c = document.createElement('canvas'); c.width = c.height = S;
-  const x = c.getContext('2d');
-  const toPx = (wx) => ((wx + HALF) / (2 * HALF)) * S;
-  const img = x.createImageData(S, S);
-  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-    const wx = -HALF + (i / S) * 2 * HALF, wz = -HALF + (j / S) * 2 * HALF, h = world.heightRaw(wx, wz);
-    let r, g, b;
-    if (h < 0.2) { const d = clamp(-h / 25, 0, 1); r = lerp(150, 92, d); g = lerp(205, 160, d); b = lerp(214, 196, d); }
-    else { const t = clamp(h / 300, 0, 1); r = lerp(244, 214, t); g = lerp(232, 205, t); b = lerp(196, 168, t); if (((i + j) % 5 === 0) && t > 0.4) { r -= 12; g -= 12; } }
-    const k = (j * S + i) * 4; img.data[k] = r; img.data[k + 1] = g; img.data[k + 2] = b; img.data[k + 3] = 255;
-  }
-  x.putImageData(img, 0, 0);
-  const path = () => { x.beginPath(); world.road.forEach((p, i) => (i ? x.lineTo : x.moveTo).call(x, toPx(p.x), toPx(p.z))); x.closePath(); };
-  path(); x.strokeStyle = '#7a1d14'; x.lineWidth = 6; x.stroke();
-  path(); x.strokeStyle = '#f2c230'; x.lineWidth = 3.5; x.stroke();
-  x.font = 'italic 600 13px Fraunces, Georgia, serif'; x.fillStyle = '#3a2a22'; x.textAlign = 'center';
-  for (const p of PLACES) { const px = toPx(p.x), pz = toPx(p.z); x.fillStyle = '#b3261e'; x.beginPath(); x.arc(px, pz, 4, 0, 7); x.fill(); x.fillStyle = '#2b2019'; x.fillText(p.name, clamp(px, 70, S - 70), pz + (p.kind === 'coast' ? -10 : 16)); }
-  x.font = 'italic 16px Fraunces, Georgia, serif'; x.fillStyle = '#3e6f86'; x.fillText('Mer Méditerranée', S / 2, S - 18);
-  mapImg = c;
-}
-function updateMap() {
-  const w = mapC.width;
-  mx.clearRect(0, 0, w, w);
-  mx.drawImage(mapImg, 0, 0, w, w);
-  const px = ((vehicle.x + HALF) / (2 * HALF)) * w, pz = ((vehicle.z + HALF) / (2 * HALF)) * w;
-  mx.save(); mx.translate(px, pz); mx.rotate(-vehicle.yaw + Math.PI);
-  mx.fillStyle = '#1d2a4a'; mx.strokeStyle = '#fff'; mx.lineWidth = 2;
-  mx.beginPath(); mx.moveTo(0, -9); mx.lineTo(6, 7); mx.lineTo(0, 3); mx.lineTo(-6, 7); mx.closePath(); mx.fill(); mx.stroke();
-  mx.restore();
-}
+const textCache = new Map();
+function setText(sel, v) { if (textCache.get(sel) !== v) { textCache.set(sel, v); $(sel).textContent = v; } }
 
 let lastPlace = null;
 function checkPlaces() {
@@ -404,7 +399,9 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (mode === 'drive') vehicle.update(dt, readInput());
   else vehicle.update(dt, { throttle: 0, brake: 0, steer: 0, hand: true });
+  const prevT = sky.time;
   if (cfg.day > 0) sky.time = (sky.time + dt * (24 / (cfg.day * 60))) % 24;
+  if (sky.time < prevT - 12) dayIdx++; else if (sky.time > prevT + 12) dayIdx = (dayIdx + 6) % 7;
   const focus = new THREE.Vector3(vehicle.x, vehicle.y, vehicle.z);
   sky.update(dt, focus);
   const lightsOn = lightsMode === 'on' || (lightsMode === 'auto' && sky.env.elev < 5);
@@ -423,9 +420,7 @@ function frame() {
   hudT += dt;
   if (mode === 'drive' && hudT > 0.05) {
     hudT = 0;
-    drawGauge(); updateMap(); checkPlaces();
-    $('#clock').textContent = fmtTime(sky.time);
-    $('#sunmoon').className = sky.env.elev > -2 ? 'sun' : 'moon';
+    speedo.draw(vehicle); dayDial.draw(dayIdx); roundMap.draw(vehicle, theme); updateHeader(); checkPlaces();
   }
   // adaptive resolution
   fpsAcc += dt; fpsN++;
