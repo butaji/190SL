@@ -13,7 +13,9 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-sock" viewBox="0 0 32 24"><path d="M3 3v19" stroke-width="2"/><path d="M4 5l24 4-1 6L4 13z" fill="none"/><path d="M10 6v8M16 7v7M22 8v6" /></symbol>
+  <symbol id="i-odo" viewBox="0 0 32 24"><rect x="2" y="5" width="28" height="14" rx="2"/><path d="M9 5v14M16 5v14M23 5v14"/></symbol>
+  <symbol id="i-lamp" viewBox="0 0 32 32"><path d="M14 8c-5 0-8 3.5-8 8s3 8 8 8c2 0 3-3.5 3-8s-1-8-3-8z" fill="none"/><path d="M20 10h9M20 16h10M20 22h9"/></symbol>
+  <symbol id="i-lampoff" viewBox="0 0 32 32"><path d="M14 8c-5 0-8 3.5-8 8s3 8 8 8c2 0 3-3.5 3-8s-1-8-3-8z" fill="none"/><path d="M4 28L28 4" /></symbol>
   <symbol id="i-open" viewBox="0 0 40 24"><path d="M3 17c0-3 2-5 6-5l6-1 3-4h2l1 4h10c4 0 6 2 6 6" fill="none"/><path d="M2 17h36"/><circle cx="10" cy="18" r="3.2"/><circle cx="30" cy="18" r="3.2"/></symbol>
   <symbol id="i-soft" viewBox="0 0 40 24"><path d="M3 17c0-3 2-5 6-5l4-1c2-5 5-7 9-7 4 0 6 3 7 7h2c4 0 6 2 6 6" fill="none"/><path d="M2 17h36"/><circle cx="10" cy="18" r="3.2"/><circle cx="30" cy="18" r="3.2"/></symbol>
   <symbol id="i-hard" viewBox="0 0 40 24"><path d="M3 17c0-3 2-5 6-5l4-1c1-4 4-6 8-6h3c3 0 5 3 6 6h2c4 0 6 2 6 6" fill="none"/><path d="M15 11h14" /><path d="M2 17h36"/><circle cx="10" cy="18" r="3.2"/><circle cx="30" cy="18" r="3.2"/></symbol>
@@ -81,15 +83,15 @@
   <header class="plaque">
     <button class="emb" id="help-btn" title="Keys">i</button>
     <h2 id="place">CORNICHE</h2>
-    <div class="temp"><b id="temp">24°</b><span><i id="tmax">28°</i><i id="tmin">15°</i></span></div>
+    <div class="temp" title="Speed"><b id="kmh">0</b><span><i>KM/H</i><i id="gearbox">AUTO</i></span></div>
     <div class="stats">
-      <div title="Wind in the cockpit (Beaufort)"><b id="bft">0</b><span>BFT<svg><use href="#i-sock"/></svg></span></div>
+      <div title="Distance driven"><b id="odo">0,0</b><span>KM<svg><use href="#i-odo"/></svg></span></div>
       <div title="Roof (R)"><svg class="big"><use id="roof-ic" href="#i-open"/></svg><span id="roof-name">OUVERT</span></div>
-      <div title="Sky"><svg class="big sq"><use id="sky-ic" href="#i-sun"/></svg><span id="sky-name">SOLEIL</span></div>
+      <div title="Headlights (L)"><svg class="big sq"><use id="lamp-ic" href="#i-lamp"/></svg><span id="lamp-name">PHARES AUTO</span></div>
     </div>
     <button class="emb" id="atelier-btn" title="Atelier (G)"><svg><use href="#i-gear"/></svg></button>
   </header>
-  <div class="dial speedo"><canvas id="speedo"></canvas></div>
+  <div class="dial speedo" title="Rev counter"><canvas id="speedo"></canvas></div>
   <div class="dial daydial" title="Drag the knob to change the hour"><canvas id="daydial"></canvas></div>
   <div class="dial mapdial"><canvas id="map"></canvas></div>
   <div class="radio">

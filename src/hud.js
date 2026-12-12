@@ -137,25 +137,30 @@ export class Dial {
   }
 }
 
-// ---------------------------------------------------------------- speedometer
-export class Speedo extends Dial {
+// ---------------------------------------------------------------- tachometer
+// Like the 190 SL's own rev counter: 0-7 x1000 rpm, red from 5800.
+export class Tacho extends Dial {
   constructor(c) {
-    super(c, { min: 0, max: 200, a0: -Math.PI * 0.75, sweep: Math.PI * 1.5, major: 20, minor: 10, labelSize: 0.085, label: (v) => String(v) });
+    super(c, { min: 0, max: 7, a0: -Math.PI * 0.75, sweep: Math.PI * 1.5, major: 1, minor: 0.5, labelSize: 0.1, label: (v) => String(v) });
   }
   draw(v) {
     if (!this.begin()) return;
-    const kmh = Math.abs(v.kmh), a = this.ang(Math.min(kmh, 205));
-    this.arc(this.ang(0), this.ang(200), 'rgba(70,70,68,0.12)');
+    const k = clamp(v.rpm / 1000, 0, 7.1), a = this.ang(k);
+    this.arc(this.ang(0), this.ang(7), 'rgba(70,70,68,0.12)');
+    this.arc(this.ang(5.8), this.ang(7), 'rgba(178,38,30,0.75)');
     const grd = this.x.createConicGradient(-Math.PI / 2 + this.ang(0), 0, 0);
     const span = Math.max(0.001, (a - this.ang(0)) / TAU);
     grd.addColorStop(0, rgba(theme.leather, 0.25)); grd.addColorStop(span, mix(theme.leather, '#ffffff', 0.12)); grd.addColorStop(Math.min(1, span + 0.001), 'rgba(0,0,0,0)');
-    this.arc(this.ang(0), a, grd);
-    // red zone of the M121 tachometer echoed on the speed ring
+    this.arc(this.ang(0), Math.min(a, this.ang(5.8)), grd);
     const rf = clamp(v.rpm / 6000, 0, 1.1);
     this.blob(0.55 + 0.55 * rf, rgba(theme.leather, 0.38), performance.now() * 0.002 * (0.4 + rf), 8);
     this.lever(a);
-    const gear = v.gear === 0 ? 'R' : v.gear === -1 ? 'N' : `${v.gear}e`;
-    this.hub(`${gear} · ${v.auto ? 'AUTO' : 'MANUEL'}`, String(Math.round(kmh)), 'KM/H', 0.34);
+    const gear = v.gear === 0 ? 'R' : String(v.gear);
+    this.hub('RAPPORT', gear, `${Math.round(v.rpm / 50) * 50} TR/MIN`, 0.34);
+    // tiny engraved legend, as on the real dial
+    const x = this.x, R = this.R;
+    x.fillStyle = '#8a877e'; x.font = `500 ${Math.round(R * 0.065)}px ${FONT}`; x.textAlign = 'center';
+    x.fillText('U/MIN × 1000', 0, R * 0.52);
   }
 }
 
@@ -276,5 +281,3 @@ export class RoundMap {
 }
 
 // ---------------------------------------------------------------- header data
-export function airTemp(t) { return 21 + 6.5 * Math.cos(((t - 15.5) / 24) * TAU); }
-export function beaufort(ms) { return clamp(Math.round(Math.pow(ms / 0.836, 2 / 3)), 0, 12); }

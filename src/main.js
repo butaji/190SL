@@ -12,7 +12,7 @@ import { Vehicle } from './vehicle.js';
 import { Audio, TRACKS } from './audio.js';
 import { PAINTS, LEATHERS, SOFTTOPS, HARDTOPS, PRESETS } from './palette.js';
 import { clamp, lerp, smooth } from './util.js';
-import { Dial, Speedo, DayDial, RoundMap, setTheme, theme, airTemp, beaufort } from './hud.js';
+import { Dial, Tacho, DayDial, RoundMap, setTheme, theme } from './hud.js';
 
 const $ = (s) => document.querySelector(s);
 const wait = () => new Promise((r) => setTimeout(r, 16));
@@ -83,7 +83,7 @@ let mode = 'loading'; // loading | garage | drive | paused
 let camMode = 'chase';
 const CAMS = ['chase', 'cockpit', 'cinema', 'far'];
 let lightsMode = 'auto';
-let speedo, dayDial, roundMap, dayIdx = 0;
+let speedo, dayDial, roundMap, dayIdx = 0, odo = 0;
 let hideUI = false;
 
 async function init() {
@@ -106,7 +106,7 @@ async function init() {
   vehicle.placeOnRoad(startIdx);
   audio = new Audio();
   audio.onTrack = (t) => { $('#track').textContent = t.title; $('#style').textContent = t.style; };
-  speedo = new Speedo($('#speedo'));
+  speedo = new Tacho($('#speedo'));
   dayDial = new DayDial($('#daydial'), sky, (t) => { sky.time = t; });
   roundMap = new RoundMap($('#map'), world, PLACES, HALF);
   syncRotary();
@@ -368,16 +368,14 @@ function updateHeader() {
   for (const p of PLACES) { const d = Math.hypot(p.x - vehicle.x, p.z - vehicle.z); if (d < bd) { bd = d; best = p; } }
   const name = best ? best.name : vehicle.y > 120 ? 'Route des Crêtes' : coastZ(vehicle.x) - vehicle.z < 420 ? 'Corniche du Soleil' : 'Arrière-pays';
   setText('#place', name.toUpperCase());
-  const t = sky.time;
-  setText('#temp', `${Math.round(airTemp(t))}°`);
-  setText('#tmax', `${Math.round(airTemp(15.5))}°`); setText('#tmin', `${Math.round(airTemp(3.5))}°`);
-  const open = car.state.fold > 0.9 && car.state.hard > 0.9;
-  setText('#bft', String(beaufort(Math.abs(vehicle.vx) * (open ? 0.5 : 0.05) + 1.2)));
+  setText('#kmh', String(Math.round(Math.abs(vehicle.kmh))));
+  setText('#gearbox', vehicle.auto ? 'AUTO' : 'MANUEL');
+  setText('#odo', (odo / 1000).toFixed(1).replace('.', ','));
   const rn = ROOFN[car.target.roof];
   $('#roof-ic').setAttribute('href', rn[0]); setText('#roof-name', rn[1]);
-  const e = sky.env.elev;
-  const sk = e > 6 ? ['#i-sun', 'SOLEIL'] : e > -6 ? ['#i-dusk', t < 12 ? 'AUBE' : 'CRÉPUSCULE'] : ['#i-moon', 'ÉTOILES'];
-  $('#sky-ic').setAttribute('href', sk[0]); setText('#sky-name', sk[1]);
+  const lit = lightsMode === 'on' || (lightsMode === 'auto' && sky.env.elev < 5);
+  $('#lamp-ic').setAttribute('href', lit ? '#i-lamp' : '#i-lampoff');
+  setText('#lamp-name', lightsMode === 'auto' ? `AUTO · ${lit ? 'ON' : 'OFF'}` : lightsMode === 'on' ? 'ALLUMÉS' : 'ÉTEINTS');
 }
 const textCache = new Map();
 function setText(sel, v) { if (textCache.get(sel) !== v) { textCache.set(sel, v); $(sel).textContent = v; } }
@@ -397,7 +395,7 @@ function frame() {
   requestAnimationFrame(frame);
   if (mode === 'loading') return;
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (mode === 'drive') vehicle.update(dt, readInput());
+  if (mode === 'drive') { vehicle.update(dt, readInput()); odo += Math.abs(vehicle.vx) * dt; }
   else vehicle.update(dt, { throttle: 0, brake: 0, steer: 0, hand: true });
   const prevT = sky.time;
   if (cfg.day > 0) sky.time = (sky.time + dt * (24 / (cfg.day * 60))) % 24;

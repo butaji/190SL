@@ -493,7 +493,7 @@ export class Car {
     // tunnel + rear transverse seat / shelf
     const tun = add(new RoundedBoxGeometry(0.2, 0.16, 1.0, 2, 0.05), m.carpet, b, false);
     tun.position.set(0, 0.4, -0.2);
-    const shelf = add(new RoundedBoxGeometry(1.14, 0.22, 0.3, 3, 0.05), m.leather, b, false);
+    const shelf = add(new RoundedBoxGeometry(0.82, 0.22, 0.3, 3, 0.05), m.leather, b, false);
     shelf.position.set(0, 0.5, -0.95);
     // dashboard (painted, like the real car) with padded top roll
     const dash = add(new RoundedBoxGeometry(1.42, 0.24, 0.14, 3, 0.04), m.paintPlain, b, false);
