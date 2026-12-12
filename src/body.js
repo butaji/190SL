@@ -35,24 +35,26 @@ const look = (arr, z) => { const f = clamp((z - Z0) / DZ, 0, ZN - 1.001); const 
 
 // ---- profiles (metres; z forward, y up, x to the side) ----
 // central hull: hood, scuttle, rear deck
-const T_TOP = bake([[-2.2, 0.45], [-2.12, 0.56], [-2.0, 0.655], [-1.8, 0.745], [-1.5, 0.815], [-1.2, 0.86], [-0.95, 0.878], [0.0, 0.905], [0.45, 0.92], [0.62, 0.928], [0.9, 0.918], [1.3, 0.892], [1.65, 0.86], [1.85, 0.825], [2.0, 0.775], [2.1, 0.715], [2.2, 0.6]]);
-const T_W = bake([[-2.2, 0.4], [-2.05, 0.56], [-1.85, 0.7], [-1.55, 0.82], [-1.2, 0.858], [-0.6, 0.862], [0.6, 0.858], [1.1, 0.852], [1.45, 0.81], [1.7, 0.72], [1.9, 0.62], [2.2, 0.5]]);
-const T_BOT = bake([[-2.2, 0.47], [-2.05, 0.36], [-1.8, 0.28], [-1.45, 0.215], [1.7, 0.215], [1.92, 0.27], [2.08, 0.33], [2.2, 0.4]]);
+// fitted to the CC BY 4.0 four-view drawing from getoutlines.com, scaled to
+// the 2.40 m wheelbase (and 1.74 m overall width)
+const T_TOP = bake([[-2.1, 0.45], [-2.02, 0.56], [-1.9, 0.64], [-1.75, 0.72], [-1.5, 0.8], [-1.2, 0.85], [-0.95, 0.875], [-0.5, 0.905], [0.0, 0.915], [0.45, 0.94], [0.68, 0.95], [0.9, 0.945], [1.3, 0.91], [1.65, 0.875], [1.85, 0.84], [2.0, 0.795], [2.12, 0.77], [2.2, 0.7]]);
+const T_W = bake([[-2.1, 0.4], [-1.95, 0.6], [-1.7, 0.7], [-1.4, 0.76], [-1.0, 0.78], [-0.6, 0.785], [0.0, 0.79], [0.6, 0.8], [1.1, 0.8], [1.45, 0.78], [1.7, 0.72], [1.9, 0.62], [2.2, 0.5]]);
+const T_BOT = bake([[-2.1, 0.34], [-2.0, 0.27], [-1.85, 0.235], [-1.6, 0.22], [1.7, 0.2], [1.95, 0.22], [2.08, 0.27], [2.2, 0.34]]);
 // front fender pod: centre y, vertical radius, lateral radius
-const F_YC = bake([[-0.5, 0.55], [0.6, 0.56], [1.6, 0.565], [2.2, 0.565]]);
-const F_RY = bake([[-0.5, 0.2], [0.0, 0.3], [0.6, 0.33], [1.4, 0.315], [1.8, 0.305], [2.2, 0.3]]);
-const F_RX = bake([[-0.5, 0.2], [0.0, 0.27], [0.6, 0.275], [1.5, 0.272], [1.9, 0.262], [2.2, 0.255]]);
-// rear fender pod
-const R_YC = bake([[-2.3, 0.58], [-1.3, 0.585], [-0.3, 0.57]]);
-const R_RY = bake([[-2.3, 0.3], [-1.7, 0.315], [-1.2, 0.32], [-0.6, 0.31], [-0.25, 0.22]]);
-const R_RX = bake([[-2.3, 0.25], [-1.7, 0.272], [-1.0, 0.275], [-0.5, 0.26], [-0.25, 0.2]]);
+const F_YC = bake([[-0.5, 0.55], [0.6, 0.56], [1.6, 0.56], [2.2, 0.55]]);
+const F_RY = bake([[-0.5, 0.2], [0.0, 0.3], [0.6, 0.33], [1.4, 0.32], [1.8, 0.315], [2.2, 0.315]]);
+const F_RX = bake([[-0.2, 0.18], [0.1, 0.22], [0.5, 0.24], [0.9, 0.255], [1.3, 0.262], [1.7, 0.255], [2.2, 0.245]]);
+// rear fender pod: falls away towards the tail lamps
+const R_YC = bake([[-2.1, 0.55], [-1.8, 0.565], [-1.3, 0.585], [-0.3, 0.57]]);
+const R_RY = bake([[-2.1, 0.2], [-1.85, 0.2], [-1.65, 0.24], [-1.45, 0.27], [-1.25, 0.31], [-0.6, 0.31], [-0.25, 0.22]]);
+const R_RX = bake([[-2.1, 0.17], [-1.9, 0.2], [-1.6, 0.225], [-1.3, 0.26], [-1.1, 0.27], [-0.8, 0.25], [-0.4, 0.22], [-0.25, 0.18]]);
 
-const F_X = 0.6, R_X = 0.6;
-const F_END = 2.075, F_CAP = 0.2;    // front pod nose (headlamp face)
-const R_END = -2.13, R_CAP = 0.45;   // rear pod tail (tail lamp)
+export const F_X = 0.575, R_X = 0.575;
+const F_END = 2.11, F_CAP = 0.2;    // front pod nose (headlamp face)
+export const R_END = -2.0; const R_CAP = 0.3;   // rear pod tail (tail lamp)
 const F_START = -0.2, R_START = -0.25;
 
-export const LAMP = { head: { x: 0.585, y: 0.695, r: 0.098 }, turn: { x: 0.565, y: 0.49, r: 0.048 }, grille: { y: 0.56, a: 0.35, b: 0.15 } };
+export const LAMP = { head: { x: 0.575, y: 0.695, r: 0.098 }, turn: { x: 0.565, y: 0.49, r: 0.048 }, grille: { y: 0.56, a: 0.35, b: 0.15 } };
 
 function pod(x, y, z, xc, yc, rx, ry, zEnd, cap, zStart, front) {
   // elongated superellipse tube with blunt rounded ends
@@ -80,8 +82,8 @@ function hull(ax, y, z) {
   let d = smax(ax - we, y - yt, 0.16);
   d = smax(d, bot - y, 0.12);
   // nose and tail in plan / elevation
-  const zf = 2.175 - 0.24 * Math.pow(ax / 0.5, 2) - 0.11 * smooth(0.42, 0.24, y) - 0.06 * smooth(0.7, 0.85, y);
-  const zr = -2.165 + 0.22 * Math.pow(ax / 0.48, 2) + 0.12 * smooth(0.46, 0.26, y);
+  const zf = 2.215 - 0.24 * Math.pow(ax / 0.5, 2) - 0.11 * smooth(0.42, 0.24, y) - 0.06 * smooth(0.7, 0.85, y);
+  const zr = -2.06 + 0.22 * Math.pow(ax / 0.48, 2) + 0.12 * smooth(0.46, 0.26, y);
   d = smax(d, z - zf, 0.12);
   d = smax(d, zr - z, 0.14);
   return d;
@@ -169,7 +171,7 @@ export function sdf(x, y, z) {
   {
     const g = LAMP.grille;
     const n = Math.pow(Math.pow(ax / g.a, 4) + Math.pow(Math.abs(y - g.y) / g.b, 4), 0.25);
-    const cut = smax((n - 1) * g.b, 1.985 - z, 0.01);
+    const cut = smax((n - 1) * g.b, 2.02 - z, 0.01);
     d = smax(d, -cut, 0.012);
   }
   return d;

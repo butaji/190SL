@@ -16,7 +16,7 @@ export const SHIFT = -(AXLE_F - 1.17);
 const CAB = COWL_Z - 0.31;
 
 export const DIM = {
-  front: 2.145 + SHIFT, rear: -2.145 + SHIFT, axleF: AXLE_F + SHIFT, axleR: AXLE_R + SHIFT, wheelR: 0.315,
+  front: 2.2 + SHIFT, rear: -2.045 + SHIFT, axleF: AXLE_F + SHIFT, axleR: AXLE_R + SHIFT, wheelR: 0.315,
   trackF: 0.715, trackR: 0.737, wheelbase: 2.4,
 };
 
@@ -282,7 +282,7 @@ export class Car {
     };
     const hit = (o, d, fb) => trace(o, d) || fb;
     const zF = (x, y) => hit(new THREE.Vector3(x, y, 5), new THREE.Vector3(0, 0, -1), { z: 2.145 }).z;
-    const zR = (x, y) => hit(new THREE.Vector3(x, y, -5), new THREE.Vector3(0, 0, 1), { z: -2.145 }).z;
+    const zR = (x, y) => hit(new THREE.Vector3(x, y, -5), new THREE.Vector3(0, 0, 1), { z: -2.0 }).z;
     const yT = (x, z) => hit(new THREE.Vector3(x, 5, z), new THREE.Vector3(0, -1, 0), { y: 0.9 }).y;
     const xS = (y, z) => hit(new THREE.Vector3(5, y, z), new THREE.Vector3(-1, 0, 0), { x: 0.86 }).x;
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -381,7 +381,7 @@ export class Car {
         const t = i / 40 * 2 - 1;
         const x = t * 0.82;
         const ax = Math.abs(t);
-        const base = zz(Math.min(Math.abs(x), 0.74) * Math.sign(x), y);
+        const base = zz(Math.min(Math.abs(x), front ? 0.72 : 0.62) * Math.sign(x), y);
         const off = (front ? 1 : -1) * (0.065 - 0.2 * Math.max(0, ax - 0.85) / 0.15 * 0.5);
         pts.push(V(x, y, base + off));
       }
@@ -415,7 +415,7 @@ export class Car {
       line(hp);
       // trunk
       const tp = [];
-      for (let i = 0; i <= 24; i++) { const z = lerp(-1.12, -2.0, i / 24); const x = s * lerp(0.5, 0.42, smooth(-1.8, -2.0, z)); tp.push(V(x, yT(x, z) + 0.0015, z)); }
+      for (let i = 0; i <= 24; i++) { const z = lerp(-1.12, -1.9, i / 24); const x = s * lerp(0.5, 0.42, smooth(-1.7, -1.9, z)); tp.push(V(x, yT(x, z) + 0.0015, z)); }
       line(tp);
       // doors
       for (const z of [0.8, -0.33]) {
@@ -433,7 +433,7 @@ export class Car {
     xl(0.66, 0.44); xl(-1.12, 0.5);
     // trunk handle + badge
     const th = add(new THREE.CapsuleGeometry(0.015, 0.14, 4, 8), m.chrome, b, false);
-    th.rotation.z = Math.PI / 2; th.position.set(0, yT(0, -1.95) + 0.01, -1.95);
+    th.rotation.z = Math.PI / 2; th.position.set(0, yT(0, -1.84) + 0.01, -1.84);
     // side mirror
     const mir = new THREE.Group();
     mir.position.set(xS(0.92, 0.5) + 0.02, 0.96, 0.5); b.add(mir);
@@ -442,7 +442,7 @@ export class Car {
     mh.rotation.x = Math.PI / 2; mh.scale.set(1, 1, 0.5); mh.position.set(0, 0.03, 0.01);
     // exhaust
     const ex = add(new THREE.CylinderGeometry(0.025, 0.025, 0.2, 12), m.darkChrome, b, false);
-    ex.rotation.x = Math.PI / 2; ex.position.set(0.42, 0.25, -2.145 + 0.12);
+    ex.rotation.x = Math.PI / 2; ex.position.set(0.42, 0.25, zR(0.42, 0.3) + 0.03);
 
     // chrome sill strip between the arches, and stone guards ahead of the rear wheels
     for (const s of [-1, 1]) {

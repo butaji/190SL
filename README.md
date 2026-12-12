@@ -126,6 +126,12 @@ overlaid on orthographic renders of the model:
 
 (Commons category *Mercedes-Benz W121 BII*.)
 
+The outline was then fitted to the side, top, front and rear views of the
+*Mercedes-Benz 190 SL (1960)* four-view drawing from getoutlines.com
+(CC BY 4.0), calibrated to the 2.40 m wheelbase and 1.74 m width. A script
+measures the model's silhouette against the drawing; the fit error went from
+18 cm to 4 cm on the side profile and from 6.6 cm to 1.9 cm on the plan width.
+
 The instruments and dashboard follow these Commons photos:
 
 - `Mercedes_190_SL_1957_dashboard.jpg` (Palauenc05, CC BY-SA 4.0)
