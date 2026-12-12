@@ -6,7 +6,11 @@
 import * as THREE from 'three';
 import { clamp, smooth } from './util.js';
 
-export const AXLE_F = 1.25, AXLE_R = -1.15, WHEEL_R = 0.315;
+// Axle positions measured from side photos scaled to the 2.40 m wheelbase:
+// a short front overhang and a long tail, as on the real car.
+export const AXLE_F = 1.47, AXLE_R = -0.93, WHEEL_R = 0.315;
+// windscreen base and cockpit / top-well extent (body space)
+export const COWL_Z = 0.68, COCKPIT_REAR = -1.0;
 
 // smooth min / max (polynomial)
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
@@ -31,24 +35,24 @@ const look = (arr, z) => { const f = clamp((z - Z0) / DZ, 0, ZN - 1.001); const 
 
 // ---- profiles (metres; z forward, y up, x to the side) ----
 // central hull: hood, scuttle, rear deck
-const T_TOP = bake([[-2.2, 0.45], [-2.12, 0.56], [-2.0, 0.66], [-1.8, 0.75], [-1.5, 0.82], [-1.15, 0.865], [-0.95, 0.882], [0.0, 0.92], [0.3, 0.935], [0.6, 0.92], [1.0, 0.895], [1.4, 0.865], [1.7, 0.832], [1.9, 0.79], [2.05, 0.73], [2.2, 0.62]]);
-const T_W = bake([[-2.2, 0.4], [-2.05, 0.56], [-1.85, 0.7], [-1.55, 0.82], [-1.2, 0.858], [-0.6, 0.862], [0.4, 0.858], [0.9, 0.852], [1.3, 0.81], [1.6, 0.7], [1.85, 0.6], [2.2, 0.5]]);
-const T_BOT = bake([[-2.2, 0.47], [-2.05, 0.35], [-1.8, 0.27], [-1.5, 0.235], [1.55, 0.235], [1.85, 0.27], [2.05, 0.33], [2.2, 0.4]]);
+const T_TOP = bake([[-2.2, 0.45], [-2.12, 0.56], [-2.0, 0.655], [-1.8, 0.745], [-1.5, 0.815], [-1.2, 0.86], [-0.95, 0.878], [0.0, 0.905], [0.45, 0.92], [0.62, 0.928], [0.9, 0.918], [1.3, 0.892], [1.65, 0.86], [1.85, 0.825], [2.0, 0.775], [2.1, 0.715], [2.2, 0.6]]);
+const T_W = bake([[-2.2, 0.4], [-2.05, 0.56], [-1.85, 0.7], [-1.55, 0.82], [-1.2, 0.858], [-0.6, 0.862], [0.6, 0.858], [1.1, 0.852], [1.45, 0.81], [1.7, 0.72], [1.9, 0.62], [2.2, 0.5]]);
+const T_BOT = bake([[-2.2, 0.47], [-2.05, 0.36], [-1.8, 0.28], [-1.45, 0.215], [1.7, 0.215], [1.92, 0.27], [2.08, 0.33], [2.2, 0.4]]);
 // front fender pod: centre y, vertical radius, lateral radius
-const F_YC = bake([[-0.5, 0.56], [0.5, 0.57], [1.6, 0.585], [2.2, 0.585]]);
-const F_RY = bake([[-0.5, 0.2], [-0.1, 0.3], [0.4, 0.325], [1.2, 0.31], [1.75, 0.3], [2.2, 0.295]]);
-const F_RX = bake([[-0.5, 0.2], [-0.1, 0.27], [0.5, 0.275], [1.4, 0.272], [1.9, 0.262], [2.2, 0.255]]);
+const F_YC = bake([[-0.5, 0.55], [0.6, 0.56], [1.6, 0.565], [2.2, 0.565]]);
+const F_RY = bake([[-0.5, 0.2], [0.0, 0.3], [0.6, 0.33], [1.4, 0.315], [1.8, 0.305], [2.2, 0.3]]);
+const F_RX = bake([[-0.5, 0.2], [0.0, 0.27], [0.6, 0.275], [1.5, 0.272], [1.9, 0.262], [2.2, 0.255]]);
 // rear fender pod
-const R_YC = bake([[-2.3, 0.6], [-1.3, 0.6], [-0.5, 0.58]]);
-const R_RY = bake([[-2.3, 0.3], [-1.6, 0.318], [-1.2, 0.32], [-0.8, 0.31], [-0.45, 0.22]]);
-const R_RX = bake([[-2.3, 0.25], [-1.6, 0.272], [-1.0, 0.275], [-0.6, 0.26], [-0.45, 0.2]]);
+const R_YC = bake([[-2.3, 0.58], [-1.3, 0.585], [-0.3, 0.57]]);
+const R_RY = bake([[-2.3, 0.3], [-1.7, 0.315], [-1.2, 0.32], [-0.6, 0.31], [-0.25, 0.22]]);
+const R_RX = bake([[-2.3, 0.25], [-1.7, 0.272], [-1.0, 0.275], [-0.5, 0.26], [-0.25, 0.2]]);
 
 const F_X = 0.6, R_X = 0.6;
 const F_END = 2.075, F_CAP = 0.2;    // front pod nose (headlamp face)
-const R_END = -2.13, R_CAP = 0.42;   // rear pod tail (tail lamp)
-const F_START = -0.45, R_START = -0.45;
+const R_END = -2.13, R_CAP = 0.45;   // rear pod tail (tail lamp)
+const F_START = -0.2, R_START = -0.25;
 
-export const LAMP = { head: { x: 0.585, y: 0.73, r: 0.098 }, turn: { x: 0.575, y: 0.515, r: 0.05 }, grille: { y: 0.575, a: 0.35, b: 0.15 } };
+export const LAMP = { head: { x: 0.585, y: 0.695, r: 0.098 }, turn: { x: 0.565, y: 0.49, r: 0.048 }, grille: { y: 0.56, a: 0.35, b: 0.15 } };
 
 function pod(x, y, z, xc, yc, rx, ry, zEnd, cap, zStart, front) {
   // elongated superellipse tube with blunt rounded ends
@@ -71,7 +75,7 @@ function hull(ax, y, z) {
   const we = w - 0.055 * smooth(0.6, 0.95, y) - 0.06 * smooth(0.42, 0.22, y);
   // crown, and the 190 SL hood power bulge
   let yt = top - 0.05 * xn * xn;
-  const bz = smooth(0.42, 0.62, z) * (1 - smooth(1.52, 1.6, z));
+  const bz = smooth(0.7, 0.95, z) * (1 - smooth(1.7, 1.8, z));
   yt += 0.034 * bz * Math.exp(-Math.pow(ax / 0.205, 4));
   let d = smax(ax - we, y - yt, 0.16);
   d = smax(d, bot - y, 0.12);
@@ -92,7 +96,8 @@ function base(x, y, z) {
   d = smin(d, rf, 0.11);
   // cockpit tub (rounded in plan, rolled edge)
   {
-    const qx = ax - 0.6, qz = Math.abs(z + 0.335) - 0.52, qy = 0.37 - y;
+    const zc = (COWL_Z + COCKPIT_REAR) / 2, hl = (COWL_Z - COCKPIT_REAR) / 2 - 0.13;
+    const qx = ax - 0.6, qz = Math.abs(z - zc) - hl, qy = 0.37 - y;
     const ox = Math.max(qx, 0), oz = Math.max(qz, 0);
     const box = Math.hypot(ox, oz) + Math.min(Math.max(qx, qz), 0) - 0.13;
     d = smax(d, -smax(box, qy, 0.02), 0.045);
@@ -104,41 +109,56 @@ function base(x, y, z) {
   }
   return d;
 }
-const ARCH = [[AXLE_F, 0.405], [AXLE_R, 0.4]];
+const ARCH = [[AXLE_F, 0.39], [AXLE_R, 0.38]];
 
-// surface x of the body (without eyebrows) along each arch, for the brows
-const BROW = ARCH.map(([axl, ra]) => {
-  const N = 64, xs = new Float32Array(N + 1);
+// The 190 SL "eyebrows": long horizontal blades over each wheel, tangent to
+// the top of the arch, with a rounded start and a pointed tail.
+// Each is a path of [z, y] points; thickness follows a taper.
+const BROW_PATHS = [
+  { pts: [[2.0, 0.655], [1.85, 0.7], [1.6, 0.722], [1.3, 0.724], [1.0, 0.715], [0.84, 0.708]], pointed: 'end' },
+  { pts: [[-0.38, 0.676], [-0.6, 0.69], [-0.9, 0.7], [-1.3, 0.7], [-1.65, 0.69], [-1.92, 0.672]], pointed: 'start' },
+];
+export const BROWS = BROW_PATHS.map((b) => {
+  const N = 80, P = [];
+  const pt = (u) => {
+    const f = u * (b.pts.length - 1), i = Math.min(b.pts.length - 2, f | 0), t = f - i;
+    const p0 = b.pts[Math.max(0, i - 1)], p1 = b.pts[i], p2 = b.pts[i + 1], p3 = b.pts[Math.min(b.pts.length - 1, i + 2)];
+    const cr = (a, b2, c, d) => 0.5 * (2 * b2 + (-a + c) * t + (2 * a - 5 * b2 + 4 * c - d) * t * t + (-a + 3 * b2 - 3 * c + d) * t * t * t);
+    return [cr(p0[0], p1[0], p2[0], p3[0]), cr(p0[1], p1[1], p2[1], p3[1])];
+  };
   for (let i = 0; i <= N; i++) {
-    const th = -0.3 + (i / N) * (Math.PI + 0.6);
-    const R = ra + 0.03;
-    const y = WHEEL_R + 0.012 + Math.sin(th) * R, z = axl + Math.cos(th) * R;
-    let lo = 0.45, hi = 1.0;
+    const u = i / N, [z, y] = pt(u);
+    let lo = 0.4, hi = 1.0;
     for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (base(m, y, z) < 0) lo = m; else hi = m; }
-    xs[i] = lo;
+    // taper: rounded at one end, a long point at the other
+    const blunt = b.pointed === 'end' ? u : 1 - u, sharp = 1 - blunt;
+    const r = 0.038 * Math.sqrt(Math.min(1, blunt / 0.04)) * Math.min(1, Math.pow(sharp / 0.35, 0.8));
+    P.push({ z, y, x: lo, r });
   }
-  return { axl, ra, xs, N };
+  const zs = P.map((p) => p.z);
+  return { P, zmin: Math.min(...zs) - 0.06, zmax: Math.max(...zs) + 0.06 };
 });
 
 export function sdf(x, y, z) {
   let d = base(x, y, z);
   const ax = Math.abs(x);
-  // eyebrows: a rounded lip that stands proud of the arch
-  for (const b of BROW) {
-    const dz = z - b.axl, dy = y - WHEEL_R - 0.012;
-    const rho = Math.hypot(dz, dy);
-    if (Math.abs(rho - b.ra - 0.03) > 0.12) continue;
-    let th = Math.atan2(dy, dz);
-    if (th < -Math.PI / 2) th += Math.PI * 2;
-    const u = (th + 0.3) / (Math.PI + 0.6);
-    if (u < 0 || u > 1) continue;
-    const f = u * b.N, i = Math.min(b.N - 1, f | 0);
-    const xs = b.xs[i] + (b.xs[i + 1] - b.xs[i]) * (f - i);
-    const taper = smooth(0, 0.12, u) * smooth(1, 0.88, u);
-    const r = 0.04 * taper;
-    if (r < 0.002) continue;
-    const e = Math.hypot(ax - (xs - 0.004), (rho - b.ra - 0.032) * 0.8) - r;
-    d = smin(d, e, 0.018);
+  // eyebrows: a crisp lip that stands proud of the side, with a shadow under it
+  for (const b of BROWS) {
+    if (z < b.zmin || z > b.zmax || ax < 0.6) continue;
+    let best = 1;
+    const P = b.P;
+    for (let i = 0; i < P.length - 1; i++) {
+      const p = P[i], q = P[i + 1];
+      const dz = q.z - p.z, dy = q.y - p.y, L2 = dz * dz + dy * dy;
+      const t = clamp(((z - p.z) * dz + (y - p.y) * dy) / L2, 0, 1);
+      const cz = p.z + dz * t, cy = p.y + dy * t, cx = p.x + (q.x - p.x) * t, r = p.r + (q.r - p.r) * t;
+      if (r < 0.001) continue;
+      // flattened section: wide vertically on top, undercut below
+      const ex = ax - (cx + 0.004), ey = (y - cy) * (y > cy ? 0.85 : 1.0);
+      const e = Math.hypot(ex, ey, z - cz) - r;
+      if (e < best) best = e;
+    }
+    d = smin(d, best, 0.016);
   }
   // grille mouth
   {

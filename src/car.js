@@ -5,10 +5,17 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { table, smooth, clamp, lerp, gauss, canvasTex, noise } from './util.js';
-import { bodyGeometry, LAMP, AXLE_F, AXLE_R } from './body.js';
+import { bodyGeometry, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
+
+// The body is modelled around its own origin; physics wants the centre of
+// mass (1.17 m behind the front axle) at the origin, so the body is shifted.
+export const SHIFT = -(AXLE_F - 1.17);
+// The cabin parts (screen, dash, seats, tops) were laid out for a scuttle at
+// z 0.31; the real scuttle sits further forward.
+const CAB = COWL_Z - 0.31;
 
 export const DIM = {
-  front: 2.145, rear: -2.145, axleF: AXLE_F, axleR: AXLE_R, wheelR: 0.315,
+  front: 2.145 + SHIFT, rear: -2.145 + SHIFT, axleF: AXLE_F + SHIFT, axleR: AXLE_R + SHIFT, wheelR: 0.315,
   trackF: 0.715, trackR: 0.737, wheelbase: 2.4,
 };
 
@@ -235,7 +242,11 @@ export class Car {
   }
 
   build() {
-    const m = this.mats, b = this.body;
+    const m = this.mats;
+    const fr = new THREE.Group(); fr.position.z = SHIFT; this.body.add(fr);
+    const cab = new THREE.Group(); cab.position.z = CAB; fr.add(cab);
+    this.frame = fr; this.cab = cab;
+    let b = fr;
     const add = (g, mat, parent = b, shadow = true) => {
       const mesh = new THREE.Mesh(g, mat);
       mesh.castShadow = shadow; mesh.receiveShadow = true;
@@ -249,8 +260,8 @@ export class Car {
     const probe = new THREE.Mesh(shell.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
     const rc = new THREE.Raycaster();
     const hit = (o, d, fb) => { rc.set(o, d); const h = rc.intersectObject(probe)[0]; return h ? h.point : fb; };
-    const zF = (x, y) => hit(new THREE.Vector3(x, y, 5), new THREE.Vector3(0, 0, -1), { z: DIM.front }).z;
-    const zR = (x, y) => hit(new THREE.Vector3(x, y, -5), new THREE.Vector3(0, 0, 1), { z: DIM.rear }).z;
+    const zF = (x, y) => hit(new THREE.Vector3(x, y, 5), new THREE.Vector3(0, 0, -1), { z: 2.145 }).z;
+    const zR = (x, y) => hit(new THREE.Vector3(x, y, -5), new THREE.Vector3(0, 0, 1), { z: -2.145 }).z;
     const yT = (x, z) => hit(new THREE.Vector3(x, 5, z), new THREE.Vector3(0, -1, 0), { y: 0.9 }).y;
     const xS = (y, z) => hit(new THREE.Vector3(5, y, z), new THREE.Vector3(-1, 0, 0), { x: 0.86 }).x;
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -379,38 +390,55 @@ export class Car {
     for (const s of [-1, 1]) {
       // hood edges
       const hp = [];
-      for (let i = 0; i <= 30; i++) { const z = lerp(0.42, 2.0, i / 30); const x = s * lerp(0.44, 0.38, smooth(1.6, 2.0, z)); hp.push(V(x, yT(x, z) + 0.0015, z)); }
+      for (let i = 0; i <= 30; i++) { const z = lerp(0.66, 2.0, i / 30); const x = s * lerp(0.44, 0.38, smooth(1.6, 2.0, z)); hp.push(V(x, yT(x, z) + 0.0015, z)); }
       line(hp);
       // trunk
       const tp = [];
-      for (let i = 0; i <= 24; i++) { const z = lerp(-1.25, -2.0, i / 24); const x = s * lerp(0.5, 0.42, smooth(-1.8, -2.0, z)); tp.push(V(x, yT(x, z) + 0.0015, z)); }
+      for (let i = 0; i <= 24; i++) { const z = lerp(-1.12, -2.0, i / 24); const x = s * lerp(0.5, 0.42, smooth(-1.8, -2.0, z)); tp.push(V(x, yT(x, z) + 0.0015, z)); }
       line(tp);
       // doors
-      for (const z of [0.4, -0.7]) {
+      for (const z of [0.8, -0.33]) {
         const dp = [];
         for (let i = 0; i <= 16; i++) { const y = lerp(0.3, 0.9, i / 16); dp.push(V(s * (xS(y, z) + 0.0015), y, z)); }
         line(dp.map((p) => (s < 0 ? V(-Math.abs(p.x), p.y, p.z) : p)));
       }
       // door handle
-      const hx = xS(0.86, -0.58);
+      const hx = xS(0.86, -0.25);
       const h = add(new THREE.CapsuleGeometry(0.012, 0.11, 4, 8), m.chrome, b, false);
-      h.rotation.x = Math.PI / 2; h.position.set(s * (hx + 0.012), 0.86, -0.58);
+      h.rotation.x = Math.PI / 2; h.position.set(s * (hx + 0.012), 0.86, -0.25);
     }
     // hood front & trunk cross lines
     const xl = (z0, w0) => { const p = []; for (let i = 0; i <= 20; i++) { const x = lerp(-w0, w0, i / 20); p.push(V(x, yT(x, z0) + 0.0015, z0)); } line(p); };
-    xl(0.42, 0.44); xl(-1.25, 0.5);
+    xl(0.66, 0.44); xl(-1.12, 0.5);
     // trunk handle + badge
     const th = add(new THREE.CapsuleGeometry(0.015, 0.14, 4, 8), m.chrome, b, false);
     th.rotation.z = Math.PI / 2; th.position.set(0, yT(0, -1.95) + 0.01, -1.95);
     // side mirror
     const mir = new THREE.Group();
-    mir.position.set(xS(0.95, 0.15) + 0.02, 0.98, 0.15); b.add(mir);
+    mir.position.set(xS(0.92, 0.5) + 0.02, 0.96, 0.5); b.add(mir);
     add(new THREE.CylinderGeometry(0.008, 0.012, 0.09), m.chrome, mir).position.y = -0.03;
     const mh = add(new THREE.SphereGeometry(0.05, 16, 8, 0, Math.PI * 2, 0, 1.2), m.chrome, mir);
     mh.rotation.x = Math.PI / 2; mh.scale.set(1, 1, 0.5); mh.position.set(0, 0.03, 0.01);
     // exhaust
     const ex = add(new THREE.CylinderGeometry(0.025, 0.025, 0.2, 12), m.darkChrome, b, false);
-    ex.rotation.x = Math.PI / 2; ex.position.set(-0.42, 0.25, DIM.rear + 0.12);
+    ex.rotation.x = Math.PI / 2; ex.position.set(0.42, 0.25, -2.145 + 0.12);
+
+    // chrome sill strip between the arches, and stone guards ahead of the rear wheels
+    for (const s of [-1, 1]) {
+      const sp = [];
+      for (let i = 0; i <= 24; i++) { const z = lerp(AXLE_F - 0.42, AXLE_R + 0.41, i / 24); sp.push(V(s * (xS(0.27, z) + 0.004), 0.27, z)); }
+      add(sweep(sp, rrect(0.004, 0.011, 6)), m.chrome, b, false);
+      const sg = [];
+      for (let i = 0; i <= 10; i++) { const y = lerp(0.24, 0.47, i / 10); sg.push(V(s * (xS(y, AXLE_R + 0.47) + 0.003), y, AXLE_R + 0.47)); }
+      const guard = sweep(sg, rrect(0.003, 0.075, 6));
+      add(guard, m.chrome, b, false);
+    }
+
+    // everything from here to the wheels belongs to the cabin
+    b = cab;
+    // leather cover over the folded-top well behind the seats
+    const well = add(new RoundedBoxGeometry(1.2, 0.06, 0.46, 3, 0.025), m.leather, fr, false);
+    well.position.set(0, 0.86, -0.78);
 
     // ---------- windscreen ----------
     const wsGeo = new THREE.BufferGeometry();
@@ -418,7 +446,7 @@ export class Car {
     const wsPt = (u, v) => {
       const hw = lerp(0.7, 0.655, v);
       const x = u * hw, y = lerp(0.955, 1.285, v);
-      const z = lerp(0.31, 0.07, v) - 0.16 * Math.pow(Math.abs(u), 3);
+      const z = lerp(0.31, 0.07, v) - 0.09 * Math.pow(Math.abs(u), 3);
       return V(x, y, z);
     };
     for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { const p = wsPt((i / NU) * 2 - 1, j / NV); wsPos.push(p.x, p.y, p.z); }
@@ -547,6 +575,7 @@ export class Car {
     this.driver = this.buildDriver();
     b.add(this.driver);
 
+    b = fr;
     // ---------- wheels ----------
     this.wheels = [];
     const wheel = this.wheelGeoms();
@@ -561,7 +590,7 @@ export class Car {
 
     // dark wheel-house liners so the arches read as deep openings
     const linerMat = new THREE.MeshStandardMaterial({ color: 0x0b0b0b, roughness: 0.95, side: THREE.DoubleSide });
-    for (const [az, ra] of [[DIM.axleF, 0.4], [DIM.axleR, 0.395]]) {
+    for (const [az, ra] of [[AXLE_F, 0.39], [AXLE_R, 0.38]]) {
       const N = 36, pos = [], idx = [], wy = DIM.wheelR + 0.012;
       for (let i = 0; i <= N; i++) {
         const th = -0.3 + (i / N) * (Math.PI + 0.6);
@@ -580,6 +609,7 @@ export class Car {
       }
     }
     // ---------- tops ----------
+    b = cab;
     const softGeo = roofGeometry(SOFT);
     this.mats.soft.map = canvasWeave([0.22, 0.78, 0.14, 0.38]);
     this.softTop = add(softGeo, m.soft);
@@ -591,15 +621,15 @@ export class Car {
     });
     m.hard.alphaMap = new THREE.CanvasTexture(alpha);
     this.hardTop = new THREE.Group();
-    this.body.add(this.hardTop);
+    cab.add(this.hardTop);
     add(hardGeo, m.hard, this.hardTop);
     const hg = add(hardGeo, m.glass, this.hardTop, false); hg.renderOrder = 2;
     const hchrome = [];
     for (let i = 0; i <= 28; i++) { const z = lerp(0.05, -1.08, i / 28); hchrome.push(V(0.8, 0.965, z)); }
     // tonneau (folded top boot)
     this.boot = add(new THREE.CapsuleGeometry(0.11, 1.22, 6, 16), m.soft);
-    this.boot.rotation.z = Math.PI / 2; this.boot.scale.set(1, 1, 1.6);
-    this.boot.position.set(0, 0.98, -1.13);
+    this.boot.rotation.z = Math.PI / 2; this.boot.scale.set(1, 0.55, 1.5);
+    this.boot.position.set(0, 0.9, -1.13);
     // side windows
     this.windows = [];
     for (const s of [-1, 1]) {
@@ -615,9 +645,10 @@ export class Car {
       this.windows.push(pane);
     }
 
+    b = fr;
     // contact shadow
     const cs = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 4.9), new THREE.MeshBasicMaterial({ map: radialShadowTex(), transparent: true, depthWrite: false, opacity: 0.75 }));
-    cs.rotation.x = -Math.PI / 2; cs.position.y = 0.025; cs.renderOrder = 1;
+    cs.rotation.x = -Math.PI / 2; cs.position.set(0, 0.025, SHIFT); cs.renderOrder = 1;
     this.root.add(cs);
     this.contactShadow = cs;
 
@@ -625,9 +656,9 @@ export class Car {
     this.beams = [];
     for (const s of [-1, 1]) {
       const sl = new THREE.SpotLight(0xfff0d0, 0, 90, 0.42, 0.55, 1.4);
-      sl.position.set(0.585 * s, 0.74, 2.0);
+      sl.position.set(0.585 * s, LAMP.head.y, 2.0);
       sl.target.position.set(0.585 * s + s * 1.2, 0, 25);
-      this.body.add(sl, sl.target);
+      fr.add(sl, sl.target);
       this.beams.push(sl);
     }
     this.applyRoof(true);

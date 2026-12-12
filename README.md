@@ -93,3 +93,20 @@ clarinet or guitar lead. No recordings or existing compositions are used.
 - `src/palette.js`: the colour data
 
 three.js is MIT licensed (`vendor/three/LICENSE`).
+
+## Reference photos
+
+The body proportions (2.40 m wheelbase, short front and long rear overhang,
+scuttle position, door cut, the long "eyebrow" blades, lamp heights) were
+measured from these Wikimedia Commons photos, scaled to the wheelbase and
+overlaid on orthographic renders of the model:
+
+- `Mercedes-Benz_190_SL_(side-view).jpg`
+- `Mercedes_R121_190SL_(1960)_LA_100kb.jpg`
+- `Mercedes-Benz_190_SL.jpg`
+- `190_SL_Frontansicht.jpg`
+- `Mercedes_Benz_190SL_Roadster_front_20110611.jpg`
+- `Mercedes_190_SL_rear_20080516.jpg`
+- `Mercedes_Benz_190SL_Roadster_rear_20110611.jpg`
+
+(Commons category *Mercedes-Benz W121 BII*.)

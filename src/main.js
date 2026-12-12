@@ -311,9 +311,9 @@ function updateCamera(dt, snap) {
     fov = 38;
     snap = snap || false;
   } else if (camMode === 'cockpit') {
-    const m = car.body.matrixWorld;
+    const m = car.cab.matrixWorld;
     car.driver.visible = false;
-    want.set(0.33, 1.17, -0.48).applyMatrix4(m);
+    want.set(0.33, 1.19, -0.57).applyMatrix4(m);
     target.set(0.33 + Math.sin(look.yaw) * 10, 1.05 - look.pitch * 6, 10 * Math.cos(look.yaw)).applyMatrix4(m);
     camera.position.copy(want); camera.lookAt(target);
     camera.fov = 68; camera.updateProjectionMatrix();
