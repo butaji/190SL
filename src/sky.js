@@ -12,8 +12,8 @@ const KEYS = [
   { e: -2, fog: 0x8a6a78, hemiSky: 0x8a7aa0, hemiGround: 0x3a2a24, light: 0xff9a6a, exp: 0.7, amb: 0.6 },
   { e: 3, fog: 0xe2a27a, hemiSky: 0xb3a4b8, hemiGround: 0x5a4030, light: 0xffa060, exp: 0.6, amb: 0.75 },
   { e: 10, fog: 0xe6c6a2, hemiSky: 0xbfc6d6, hemiGround: 0x6a5a40, light: 0xffd2a0, exp: 0.55, amb: 0.9 },
-  { e: 25, fog: 0xc6d2dc, hemiSky: 0xb6cde6, hemiGround: 0x7a6a4c, light: 0xfff0dc, exp: 0.5, amb: 1 },
-  { e: 70, fog: 0xbccbd8, hemiSky: 0xadc8ea, hemiGround: 0x7d6e50, light: 0xfffaf0, exp: 0.48, amb: 1 },
+  { e: 25, fog: 0xbfcfde, hemiSky: 0xb6cde6, hemiGround: 0x7a6a4c, light: 0xfff0dc, exp: 0.5, amb: 1 },
+  { e: 70, fog: 0xb4c8dc, hemiSky: 0xadc8ea, hemiGround: 0x7d6e50, light: 0xfffaf0, exp: 0.48, amb: 1 },
 ];
 const cA = new THREE.Color(), cB = new THREE.Color();
 function sample(e, key) {
@@ -105,9 +105,9 @@ export class DaySky {
     const elev = THREE.MathUtils.radToDeg(Math.asin(d.y));
     const u = this.sky.material.uniforms;
     u.sunPosition.value.copy(d);
-    u.rayleigh.value = lerp(3.2, 2.0, smooth(-2, 20, elev));
-    u.turbidity.value = lerp(7, 2.4, smooth(0, 25, elev));
-    u.mieCoefficient.value = lerp(0.006, 0.0028, smooth(0, 25, elev));
+    u.rayleigh.value = lerp(3.2, 2.6, smooth(-2, 20, elev));
+    u.turbidity.value = lerp(7, 1.8, smooth(0, 25, elev));
+    u.mieCoefficient.value = lerp(0.006, 0.0022, smooth(0, 25, elev));
     const night = 1 - smooth(-9, -1, elev);
     this.night = night;
 
@@ -124,12 +124,12 @@ export class DaySky {
     this.sun.position.copy(focus).addScaledVector(ld, 300);
     this.sun.target.position.copy(focus);
     const lc = sample(elev, 'light');
-    if (sunUp > 0.02) { this.sun.color.copy(lc); this.sun.intensity = 3.2 * sunUp * lerp(0.55, 1, smooth(0, 20, elev)); }
+    if (sunUp > 0.02) { this.sun.color.copy(lc); this.sun.intensity = 3.9 * sunUp * lerp(0.55, 1, smooth(0, 20, elev)); }
     else { this.sun.color.set(0x9fb4e0); this.sun.intensity = 0.55 * night; }
     this.hemi.color.copy(sample(elev, 'hemiSky'));
     this.hemi.groundColor.copy(sample(elev, 'hemiGround'));
     const amb = sample(elev, 'amb');
-    this.hemi.intensity = 1.1 * amb;
+    this.hemi.intensity = 0.6 * amb;
     const fog = sample(elev, 'fog');
     this.scene.fog.color.copy(fog);
     this.renderer.toneMappingExposure = sample(elev, 'exp');
@@ -143,7 +143,7 @@ export class DaySky {
     // refresh the reflection environment every so often
     this.envTimer += dt;
     const jump = Math.abs(this.time - this.lastEnvTime) > 0.25;
-    this.scene.environmentIntensity = lerp(1, 0.25, night);
+    this.scene.environmentIntensity = lerp(0.75, 0.25, night);
     if ((this.envTimer > 1.2 && Math.abs(this.time - this.lastEnvTime) > 0.02) || jump) {
       this.envTimer = 0; this.lastEnvTime = this.time;
       this.envGround.material.color.copy(this.hemi.groundColor).multiplyScalar(1.3);
@@ -152,7 +152,7 @@ export class DaySky {
       if (this.envRT) this.envRT.dispose();
       this.envRT = rt;
       this.scene.environment = rt.texture;
-      this.scene.environmentIntensity = lerp(1, 0.25, night);
+      this.scene.environmentIntensity = lerp(0.75, 0.25, night);
     }
   }
 }

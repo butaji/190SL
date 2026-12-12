@@ -225,6 +225,7 @@ export class Car {
       ivory: new THREE.MeshPhysicalMaterial({ color: 0xede3c8, roughness: 0.25, clearcoat: 0.6 }),
       glass: new THREE.MeshPhysicalMaterial({ color: 0x9fb5b8, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
       head: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.12, metalness: 1, emissive: 0xfff1d0, emissiveIntensity: 0 }),
+      clearLens: new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.1, metalness: 0.5, emissive: 0xffe2b0, emissiveIntensity: 0 }),
       amber: new THREE.MeshStandardMaterial({ color: 0xf3d9a8, roughness: 0.15, metalness: 0.6, emissive: 0xffb040, emissiveIntensity: 0 }),
       tail: new THREE.MeshStandardMaterial({ color: 0x8a0d0d, roughness: 0.2, emissive: 0xff1a0a, emissiveIntensity: 0 }),
       soft: new THREE.MeshStandardMaterial({ color: 0xb9a582, roughness: 0.95, side: THREE.DoubleSide }),
@@ -361,7 +362,8 @@ export class Car {
     for (const s of [-1, 1]) {
       const H = LAMP.head, T = LAMP.turn;
       this.lampFront.push(lamp(H.r - 0.004, m.head, H.x * s, H.y));
-      lamp(T.r - 0.004, m.amber, T.x * s, T.y, 0.15);
+      // front indicators: clear lenses (amber only from June 1961)
+      lamp(T.r - 0.004, m.clearLens, T.x * s, T.y, 0.15);
       // tail lamp: a tall chrome housing on the end of each rear fender
       const tg = new THREE.Group();
       mount(tg, 0.62 * s, 0.665, false);
@@ -393,6 +395,10 @@ export class Car {
         o.position.set(x, y + 0.06, zb);
         const r = add(new THREE.BoxGeometry(0.02, front ? 0.24 : 0.28, 0.012), m.rubber, b, false);
         r.position.set(x, y + 0.06, zb + (front ? 0.045 : -0.045));
+        if (!front) { // licence-plate lamp on the inner face (from July 1957)
+          const pl = add(new THREE.BoxGeometry(0.03, 0.05, 0.06), m.chrome, b, false);
+          pl.position.set(x - s * 0.04, y + 0.17, zb);
+        }
       }
       return pts;
     };
@@ -434,6 +440,37 @@ export class Car {
     // trunk handle + badge
     const th = add(new THREE.CapsuleGeometry(0.015, 0.14, 4, 8), m.chrome, b, false);
     th.rotation.z = Math.PI / 2; th.position.set(0, yT(0, -1.84) + 0.01, -1.84);
+    // boot lid: chrome star roundel and the '190 SL' script above the plate
+    const decal = (tex, w, h, z, x = 0) => {
+      const hh = hitN(V(x, 5, z), V(0, -1, 0));
+      const d = add(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, transparent: true, metalness: 0.55, roughness: 0.25, emissive: 0x333333, emissiveMap: tex, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), b, false);
+      d.position.copy(hh.p).addScaledVector(hh.n, 0.011);
+      // text runs across the car, its top towards the cockpit (read from behind)
+      const zx = hh.n.clone().normalize(), xx = V(-1, 0, 0), yy = zx.clone().cross(xx).normalize();
+      xx.copy(yy).cross(zx).normalize();
+      d.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xx, yy, zx));
+      return d;
+    };
+    decal(new THREE.CanvasTexture(canvasTex(512, 128, (x, w, h) => {
+      const g = x.createLinearGradient(0, 20, 0, 110); g.addColorStop(0, '#fff'); g.addColorStop(0.5, '#9aa0a8'); g.addColorStop(1, '#f4f6f8');
+      x.fillStyle = g; x.font = 'italic 700 92px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('190 SL', w / 2, h / 2 + 4);
+    })), 0.26, 0.065, -1.72);
+    const rs = starMesh(0.034, m.chrome, 0.004);
+    const rh = hitN(V(0, 5, -1.6), V(0, -1, 0));
+    rs.position.copy(rh.p).addScaledVector(rh.n, 0.009); rs.lookAt(rh.p.clone().add(rh.n)); b.add(rs);
+    const ring = add(new THREE.TorusGeometry(0.037, 0.0035, 6, 32), m.chrome, b, false);
+    ring.position.copy(rs.position); ring.quaternion.copy(rs.quaternion);
+    // chrome frame round the front plate (from July 1957)
+    const pz = zF(0, 0.4) + 0.072;
+    for (const [w, h, x, y] of [[0.48, 0.012, 0, 0.356], [0.48, 0.012, 0, 0.244], [0.012, 0.12, 0.236, 0.3], [0.012, 0.12, -0.236, 0.3]]) {
+      add(new THREE.BoxGeometry(w, h, 0.01), m.chrome, b, false).position.set(x, y, pz);
+    }
+    // chrome strip along the top of each door
+    for (const s of [-1, 1]) {
+      const dp = [];
+      for (let i = 0; i <= 20; i++) { const z = lerp(0.79, -0.32, i / 20); const hh = hitN(V(s * 0.7, 5, z), V(0, -1, 0)); dp.push(V(s * 0.7, hh.p.y + 0.004, z)); }
+      add(sweep(dp, rrect(0.034, 0.008, 8)), m.chrome, b, false);
+    }
     // side mirror
     const mir = new THREE.Group();
     mir.position.set(xS(0.92, 0.5) + 0.02, 0.96, 0.5); b.add(mir);
@@ -858,6 +895,7 @@ export class Car {
     const L = d.lights;
     this.mats.head.emissiveIntensity = L * 2.5;
     this.mats.amber.emissiveIntensity = L * 1.2;
+    this.mats.clearLens.emissiveIntensity = L * 0.9;
     this.mats.tail.emissiveIntensity = L * 0.8 + d.brake * 3;
     for (const g of this.gaugeFaces) g.emissiveIntensity = L * 0.12;
     this.radioDial.emissiveIntensity = L * 0.15;

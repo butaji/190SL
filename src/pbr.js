@@ -1,0 +1,244 @@
+// Photographic surface detail. The textures in tex/ are CC0 scans from
+// Poly Haven, normalised so their mean is 1 (stored as mid grey): the
+// scene's own colours stay in charge of the overall palette and the scans
+// add the grain, cracks, tiles and stones on top.
+import * as THREE from 'three';
+
+export const TEX = {};
+const NAMES = ['grass', 'dry', 'rock', 'sand', 'asphalt', 'plaster', 'roof', 'stone', 'bark'];
+
+function flat(rgb) {
+  const t = new THREE.DataTexture(new Uint8Array([...rgb, 255]), 1, 1);
+  t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+export async function loadTextures(renderer) {
+  const loader = new THREE.TextureLoader();
+  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const jobs = [];
+  for (const n of NAMES) for (const s of ['', '_n']) {
+    jobs.push(loader.loadAsync(`tex/${n}${s}.jpg`).then((t) => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso;
+      if (!s) t.colorSpace = THREE.SRGBColorSpace;
+      TEX[n + s] = t;
+    }, () => { TEX[n + s] = s ? flat([128, 128, 255]) : flat([188, 188, 188]); }));
+  }
+  await Promise.all(jobs);
+}
+
+// UVs for merged architecture, from each face's dominant axis (in the
+// object's own frame, before it is placed). ridge: 'x' | 'z' for roofs so the
+// canal tiles run down the slope.
+export function boxUV(g, scale, ridge) {
+  const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+    let u, v;
+    if (ay > 0.5 && ay >= ax && ay >= az) { if (ridge === 'z') { u = z; v = x; } else { u = x; v = z; } }
+    else if (ax > az) { u = z; v = y; } else { u = x; v = y; }
+    uv[i * 2] = u / scale; uv[i * 2 + 1] = v / scale;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
+// vertex-coloured material with a normalised photo map
+export function detailMaterial(name, o = {}) {
+  const m = new THREE.MeshStandardMaterial({
+    vertexColors: true, map: TEX[name], normalMap: TEX[name + '_n'],
+    normalScale: new THREE.Vector2(o.normal ?? 1, o.normal ?? 1), roughness: o.roughness ?? 0.9, metalness: 0,
+  });
+  m.color.setScalar(2);
+  return m;
+}
+
+const NOISE = `
+  float pbH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float pbN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+    return mix(mix(pbH(i), pbH(i+vec2(1,0)), f.x), mix(pbH(i+vec2(0,1)), pbH(i+vec2(1,1)), f.x), f.y); }`;
+
+// Multiplies an existing material by a world-space (top-down) photo map;
+// used for the asphalt grain on the road.
+export function addWorldDetail(mat, name, scale, strength = 1, normal = 1) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.dMap = { value: TEX[name] }; sh.uniforms.dNor = { value: TEX[name + '_n'] };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vDW; uniform sampler2D dMap, dNor;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 duv = vDW.xz / ${scale.toFixed(2)};
+      diffuseColor.rgb *= mix(vec3(1.0), texture2D(dMap, duv).rgb * 2.0, ${strength.toFixed(2)});`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 tn = texture2D(dNor, duv).xyz * 2.0 - 1.0;
+        vec3 wn = normalize(vec3(tn.x * ${normal.toFixed(2)}, 1.0, -tn.y * ${normal.toFixed(2)}));
+        normal = normalize(normal + (viewMatrix * vec4(wn - vec3(0,1,0), 0.0)).xyz); }`);
+  };
+  mat.customProgramCacheKey = () => 'wd-' + name;
+  return mat;
+}
+
+// Terrain: four scanned ground layers blended by a per-vertex weight
+// (dry earth, rock, sand; grass is what is left), each sampled at two
+// rotated scales so the tiling never lines up.
+export function terrainMaterial() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.grass, roughness: 0.95 });
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, {
+      tDry: { value: TEX.dry }, tRock: { value: TEX.rock }, tSand: { value: TEX.sand },
+      nGrass: { value: TEX.grass_n }, nDry: { value: TEX.dry_n }, nRock: { value: TEX.rock_n }, nSand: { value: TEX.sand_n },
+    });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 splat;\nvarying vec3 vSplat;\nvarying vec3 vTW;\nvarying vec3 vTN;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSplat = splat; vTW = (modelMatrix * vec4(transformed, 1.0)).xyz; vTN = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vSplat; varying vec3 vTW; varying vec3 vTN;
+      uniform sampler2D tDry, tRock, tSand, nGrass, nDry, nRock, nSand;
+      ${NOISE}
+      const mat2 ROT = mat2(0.8, 0.6, -0.6, 0.8);
+      vec3 two(sampler2D t, vec2 a, vec2 b, float k){ return mix(texture2D(t, a).rgb, texture2D(t, b).rgb, k); }`)
+      .replace('#include <map_fragment>', `
+      vec2 ua = vTW.xz / 3.2, ub = ROT * vTW.xz / 11.0;
+      float mixk = 0.35 + 0.3 * pbN(vTW.xz / 40.0);
+      // steep faces: sample the rock from the side so it does not smear
+      vec2 ur = abs(vTN.x) > abs(vTN.z) ? vec2(vTW.z, vTW.y) / 5.0 : vec2(vTW.x, vTW.y) / 5.0;
+      float wd = vSplat.x, wr = vSplat.y, ws = vSplat.z, wg = max(0.0, 1.0 - wd - wr - ws);
+      vec3 alb = vec3(0.0); vec3 tn = vec3(0.0);
+      if (wg > 0.01) { alb += wg * two(map, ua, ub, mixk); tn += wg * (texture2D(nGrass, ua).xyz * 2.0 - 1.0); }
+      if (wd > 0.01) { alb += wd * two(tDry, ua * 0.8, ub, mixk); tn += wd * (texture2D(nDry, ua * 0.8).xyz * 2.0 - 1.0); }
+      if (wr > 0.01) { alb += wr * two(tRock, ur, ur * 0.37 + 0.3, 0.4); tn += wr * (texture2D(nRock, ur).xyz * 2.0 - 1.0); }
+      if (ws > 0.01) { alb += ws * two(tSand, ua, ub, mixk); tn += ws * (texture2D(nSand, ua).xyz * 2.0 - 1.0); }
+      float fade = smoothstep(150.0, 900.0, length(vTW - cameraPosition));
+      vec3 det = max(mix(vec3(1.0), alb * 2.0, 1.45), vec3(0.15));
+      // patchy macro variation so big slopes are not one flat colour
+      float mac = pbN(vTW.xz / 23.0) * 0.6 + pbN(vTW.xz / 7.0) * 0.4;
+      diffuseColor.rgb *= mix(det, vec3(1.0), fade * 0.6) * (0.8 + 0.4 * mac);
+      diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.85);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { float k = 1.0 - fade;
+        vec3 up = normalize(vTN);
+        vec3 T = normalize(cross(vec3(0.0, 0.0, 1.0), up)), B = cross(up, T);
+        vec3 wn = normalize(up + (T * tn.x - B * tn.y) * 0.9 * k);
+        normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }`);
+  };
+  m.customProgramCacheKey = () => 'terrain-splat';
+  return m;
+}
+
+// Leaf atlas: 2x2 cells drawn once on a canvas: stone-pine needle tufts,
+// plane-tree leaves, olive leaves, cypress scale sprays. Grey values only;
+// the tree's vertex colour supplies the green.
+let _atlas;
+export function leafAtlas() {
+  if (_atlas) return _atlas;
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const x = c.getContext('2d');
+  let seed = 7; const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const grey = (v, a = 1) => `rgba(${v | 0},${v | 0},${(v * 0.97) | 0},${a})`;
+  const cell = (ci, fn) => { x.save(); x.translate((ci % 2) * 256, ((ci / 2) | 0) * 256); x.beginPath(); x.rect(0, 0, 256, 256); x.clip(); fn(); x.restore(); };
+  const inDisc = (r) => { for (;;) { const a = R() * 2 - 1, b = R() * 2 - 1; if (a * a + b * b < 1) return [128 + a * r, 128 + b * r]; } };
+  // 0: stone pine: needle tufts
+  cell(0, () => {
+    for (let t = 0; t < 34; t++) {
+      const [cx, cy] = inDisc(92), v = 120 + R() * 110;
+      for (let k = 0; k < 34; k++) {
+        const a = R() * Math.PI * 2, l = 14 + R() * 20;
+        x.strokeStyle = grey(v * (0.75 + R() * 0.4)); x.lineWidth = 1.3 + R();
+        x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * l, cy + Math.sin(a) * l * 0.8); x.stroke();
+      }
+    }
+  });
+  const leaf = (cx, cy, a, l, w, v) => {
+    x.save(); x.translate(cx, cy); x.rotate(a);
+    x.fillStyle = grey(v); x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(w, l * 0.45, 0, l); x.quadraticCurveTo(-w, l * 0.45, 0, 0); x.fill();
+    x.strokeStyle = grey(v * 0.7, 0.8); x.lineWidth = 0.8; x.beginPath(); x.moveTo(0, 0); x.lineTo(0, l * 0.9); x.stroke();
+    x.restore();
+  };
+  // 1: plane tree: broad lobed leaves
+  cell(1, () => {
+    for (let k = 0; k < 70; k++) {
+      const [cx, cy] = inDisc(96), a = R() * Math.PI * 2, v = 110 + R() * 130;
+      for (const d of [-0.7, 0, 0.7]) leaf(cx, cy, a + d, d ? 24 : 32, 13, v);
+    }
+  });
+  // 2: olive: narrow silvery leaves on twigs
+  cell(2, () => {
+    for (let t = 0; t < 26; t++) {
+      let [px, py] = inDisc(80); const a0 = R() * Math.PI * 2;
+      x.strokeStyle = grey(70); x.lineWidth = 1.4;
+      for (let k = 0; k < 9; k++) {
+        const nx = px + Math.cos(a0 + Math.sin(k) * 0.3) * 6, ny = py + Math.sin(a0 + Math.sin(k) * 0.3) * 6;
+        x.beginPath(); x.moveTo(px, py); x.lineTo(nx, ny); x.stroke();
+        for (const s of [-1, 1]) leaf(nx, ny, a0 + s * 0.9 - Math.PI / 2, 20 + R() * 8, 3.5, 150 + R() * 90);
+        px = nx; py = ny;
+      }
+    }
+  });
+  // 3: cypress / garrigue: dense scale sprays
+  cell(3, () => {
+    for (let k = 0; k < 1400; k++) {
+      const [cx, cy] = inDisc(104), v = 90 + R() * 150;
+      x.fillStyle = grey(v); x.beginPath(); x.ellipse(cx, cy, 2.2 + R() * 2.5, 4 + R() * 4, R() * Math.PI, 0, 7); x.fill();
+    }
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  _atlas = t;
+  return t;
+}
+
+// leaf-card material: alpha-tested, both sides lit with the card's
+// outward (canopy-radial) normal so the crown shades like a soft volume
+let _leaf, _bark;
+export function leafMaterial() {
+  if (_leaf) return _leaf;
+  const m = _leaf = new THREE.MeshStandardMaterial({ vertexColors: true, map: leafAtlas(), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.8 });
+  m.color.setScalar(2.2);
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      normal = normalize(vNormal);`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      // light through the leaves
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.12;`);
+  };
+  m.customProgramCacheKey = () => 'leaf-cards';
+  return m;
+}
+
+// bark: cylindrical projection around the trunk's own axis
+export function barkMaterial() {
+  if (_bark) return _bark;
+  const m = _bark = new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.bark, normalMap: TEX.bark_n, roughness: 0.95 });
+  m.color.setScalar(2);
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+      vMapUv = vec2(atan(position.z, position.x) * 0.48, position.y / 1.4);
+      vNormalMapUv = vMapUv;`);
+  };
+  m.customProgramCacheKey = () => 'bark';
+  return m;
+}
+
+// grass tuft: tapered blades and a few seed heads, white on transparent
+export function tuftTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d');
+  let seed = 3; const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let k = 0; k < 90; k++) {
+    const bx = 128 + (R() - 0.5) * 150, h = 90 + R() * 150, lean = (R() - 0.5) * 90, w = 2.5 + R() * 3;
+    const v = 110 + R() * 140;
+    x.fillStyle = `rgb(${v | 0},${v | 0},${(v * 0.92) | 0})`;
+    x.beginPath(); x.moveTo(bx - w, 256); x.quadraticCurveTo(bx + lean * 0.3, 256 - h * 0.6, bx + lean, 256 - h); x.quadraticCurveTo(bx + lean * 0.3 + w * 0.5, 256 - h * 0.6, bx + w, 256); x.fill();
+    if (R() < 0.15) { x.beginPath(); x.ellipse(bx + lean, 256 - h, 3, 9, lean / 200, 0, 7); x.fill(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+export function blobShadowTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.55, 'rgba(0,0,0,0.75)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}

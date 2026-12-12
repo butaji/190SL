@@ -109,6 +109,12 @@ clarinet or guitar lead. No recordings or existing compositions are used.
 
 three.js is MIT licensed (`vendor/three/LICENSE`).
 
+Surface textures in `tex/` are CC0 scans from [Poly Haven](https://polyhaven.com):
+`sparse_grass`, `dry_ground_rocks`, `rock_face_03`, `coast_sand_01`,
+`asphalt_04`, `yellow_plaster`, `ceramic_roof_01`, `yellow_stone_wall`,
+`pine_bark`. They are resized to 512 px and normalised to a mean of 1, so the
+scene's own colours set the palette and the scans add the detail.
+
 ## Reference photos
 
 The body proportions (2.40 m wheelbase, short front and long rear overhang,

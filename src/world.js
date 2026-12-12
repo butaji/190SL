@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, smooth, noise, fbm, rng, canvasTex } from './util.js';
+import { terrainMaterial, addWorldDetail } from './pbr.js';
 
 const SIZE = 3800, N = 720, CELL = SIZE / N, HALF = SIZE / 2;
 
@@ -154,9 +155,9 @@ export class World {
 
     const geo = new THREE.PlaneGeometry(SIZE, SIZE, N, N);
     geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position.array, col = new Float32Array(V * V * 3), uv = geo.attributes.uv.array;
+    const pos = geo.attributes.position.array, col = new Float32Array(V * V * 3), uv = geo.attributes.uv.array, spl = new Float32Array(V * V * 3);
     const c = new THREE.Color();
-    const sand = new THREE.Color(0xd9c7a0), rock = new THREE.Color(0xb7a68c), red = new THREE.Color(0xa45a3c), dry = new THREE.Color(0xa69a5c), green = new THREE.Color(0x66733a), dark = new THREE.Color(0x4c5a2c), dust = new THREE.Color(0xb3a585), straw = new THREE.Color(0xc4aa6a);
+    const sand = new THREE.Color(0xd9c7a0), rock = new THREE.Color(0xb7a68c), red = new THREE.Color(0xa45a3c), dry = new THREE.Color(0xa39760), green = new THREE.Color(0x6b6f3c), dark = new THREE.Color(0x4a5330), dust = new THREE.Color(0xb3a585), straw = new THREE.Color(0xc4aa6a);
     for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
       const k = j * V + i, x = -HALF + i * CELL, z = -HALF + j * CELL, y = hgt[k];
       pos[k * 3 + 1] = y;
@@ -171,23 +172,18 @@ export class World {
       c.lerp(coastD < 260 && noise(x / 400, 1) > -0.2 ? red : rock, rockAmt);
       if (y < 2.6) c.copy(sand).lerp(rock, smooth(0.3, 0.7, slope));
       if (y < 0.2) c.multiplyScalar(0.8);
-      if (rd[k] < ROAD_W + 4) c.lerp(dust, 1 - smooth(ROAD_W + 1, ROAD_W + 4, rd[k]));
+      const dustAmt = rd[k] < ROAD_W + 4 ? 1 - smooth(ROAD_W + 1, ROAD_W + 4, rd[k]) : 0;
+      if (dustAmt) c.lerp(dust, dustAmt);
+      // texture layers: dry earth, rock, sand (grass is the remainder)
+      let wd = clamp(0.25 + n1 * 1.6, 0, 1) * 0.85 + clamp(-n1 * 2 - 0.2, 0, 0.6) * 0.5, wr = rockAmt, ws = 1 - smooth(1.8, 3.0, y);
+      wd = Math.max(wd, dustAmt); wr *= 1 - ws; wd *= (1 - wr) * (1 - ws);
+      spl[k * 3] = wd; spl[k * 3 + 1] = wr; spl[k * 3 + 2] = ws;
       col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('splat', new THREE.BufferAttribute(spl, 3));
     geo.computeVertexNormals();
-    const detail = canvasTex(256, 256, (x, w, h) => {
-      const img = x.createImageData(w, h);
-      for (let i = 0; i < w * h; i++) {
-        const px = i % w, py = (i / w) | 0;
-        const v = 200 + 30 * noise(px / 9, py / 9) + 22 * noise(px / 2.5, py / 2.5) + (Math.random() - 0.5) * 30;
-        img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = clamp(v, 0, 255); img.data[i * 4 + 3] = 255;
-      }
-      x.putImageData(img, 0, 0);
-    });
-    const dt = new THREE.CanvasTexture(detail);
-    dt.wrapS = dt.wrapT = THREE.RepeatWrapping; dt.anisotropy = 8; dt.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: dt, roughness: 0.95 });
+    const mat = terrainMaterial();
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
     this.group.add(mesh);
@@ -249,7 +245,7 @@ export class World {
     // make sure normals face up
     const nm = g.attributes.normal;
     if (nm.getY(0) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; g.setIndex(idx); g.computeVertexNormals(); }
-    const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: t, roughness: 0.88, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const mesh = new THREE.Mesh(g, addWorldDetail(new THREE.MeshStandardMaterial({ map: t, roughness: 0.88, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'asphalt', 3.5, 0.8, 0.6));
     mesh.receiveShadow = true;
     this.group.add(mesh);
   }

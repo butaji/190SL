@@ -118,7 +118,7 @@ const ARCH = [[AXLE_F, 0.39], [AXLE_R, 0.38]];
 // Each is a path of [z, y] points; thickness follows a taper.
 const BROW_PATHS = [
   { pts: [[2.0, 0.655], [1.85, 0.7], [1.6, 0.722], [1.3, 0.724], [1.0, 0.715], [0.84, 0.708]], pointed: 'end' },
-  { pts: [[-0.38, 0.676], [-0.6, 0.69], [-0.9, 0.7], [-1.3, 0.7], [-1.65, 0.69], [-1.92, 0.672]], pointed: 'start' },
+  { pts: [[-0.38, 0.676], [-0.6, 0.69], [-0.9, 0.7], [-1.3, 0.7], [-1.55, 0.69], [-1.72, 0.676]], pointed: 'start' },
 ];
 export const BROWS = BROW_PATHS.map((b) => {
   const N = 80, P = [];

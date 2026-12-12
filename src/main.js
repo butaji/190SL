@@ -12,6 +12,7 @@ import { Vehicle } from './vehicle.js';
 import { Audio, TRACKS } from './audio.js';
 import { PAINTS, LEATHERS, SOFTTOPS, HARDTOPS, PRESETS } from './palette.js';
 import { clamp, lerp, smooth } from './util.js';
+import { loadTextures } from './pbr.js';
 import { Cluster, GloveClock, RoundMap, setTheme, drawLoading } from './hud.js';
 
 const $ = (s) => document.querySelector(s);
@@ -24,7 +25,7 @@ let loadP = 0, loadShown = 0;
   drawLoading($('#load-dial'), loadShown);
   requestAnimationFrame(loadAnim);
 })();
-const status = (t) => { $('#load-step').textContent = t; loadP = Math.min(100, loadP + 14); };
+const status = (t) => { $('#load-step').textContent = t; loadP = Math.min(100, loadP + 12); };
 // show any failure on the loading screen instead of leaving it waiting
 const fail = (msg) => { if (!$('#loading').classList.contains('done')) $('#load-step').textContent = 'Something went wrong: ' + msg; };
 addEventListener('error', (e) => fail(e.message || 'script error'));
@@ -85,6 +86,8 @@ let cluster, gloveClock, roundMap, dayIdx = 0, odo = 0;
 let hideUI = false;
 
 async function init() {
+  status('Unpacking stone, tiles and earth…');
+  await loadTextures(renderer);
   status('Drawing the coastline…'); await wait();
   world = new World(scene);
   status('Planting stone pines, cypress and lavender…'); await wait();
