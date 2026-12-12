@@ -215,6 +215,7 @@ export class Car {
       paint: new THREE.MeshPhysicalMaterial({ color: 0x0a0b0d, roughness: 0.2, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03 }),
       paintPlain: new THREE.MeshPhysicalMaterial({ color: 0x0a0b0d, roughness: 0.2, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, side: THREE.DoubleSide }),
       chrome: new THREE.MeshStandardMaterial({ color: 0xf2f2f2, metalness: 1, roughness: 0.07, side: THREE.DoubleSide }),
+      brushed: new THREE.MeshStandardMaterial({ color: 0xdcdcdc, metalness: 1, roughness: 0.28, side: THREE.DoubleSide }),
       darkChrome: new THREE.MeshStandardMaterial({ color: 0x8a8d92, metalness: 1, roughness: 0.25 }),
       black: new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.6 }),
       rubber: new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.92 }),
@@ -384,15 +385,27 @@ export class Car {
     const bumper = (front) => {
       const y = front ? 0.392 : 0.375, pts = [];
       const zz = front ? zF : zR;
-      for (let i = 0; i <= 40; i++) {
-        const t = i / 40 * 2 - 1;
-        const x = t * 0.82;
-        const ax = Math.abs(t);
-        const base = zz(Math.min(Math.abs(x), front ? 0.72 : 0.62) * Math.sign(x), y);
-        const off = (front ? 1 : -1) * (0.065 - 0.2 * Math.max(0, ax - 0.85) / 0.15 * 0.5);
-        pts.push(V(x, y, base + off));
+      // The blade follows the body round in plan, a hand's width off the
+      // panels, and wraps back along the flanks: in side photos the front
+      // one ends 0.37 m ahead of the front hub, the rear 1.0 m behind the
+      // rear hub. Rays from a point inside the nose (tail) find the panel.
+      const sg = front ? 1 : -1, zc = front ? 1.72 : -1.6, aMax = front ? 1.38 : 1.22;
+      const N = 56;
+      for (let i = 0; i <= N; i++) {
+        const t = i / N * 2 - 1, a = t * aMax;
+        const d = V(Math.sin(a), 0, sg * Math.cos(a));
+        const h = hitN(V(d.x * 3, y, zc + d.z * 3), d.clone().negate());
+        if (!h) continue;
+        const n = V(h.n.x, 0, h.n.z).normalize();
+        // stand off less towards the tips, which tuck in near the arches
+        const off = lerp(0.062, 0.03, smooth(0.75, 1, Math.abs(t)));
+        pts.push(h.p.clone().addScaledVector(n, off).setY(y));
       }
       add(sweep(pts, rrect(0.045, 0.085, 16)), m.chrome);
+      for (const e of [pts[0], pts[pts.length - 1]]) {
+        const cap = add(new THREE.SphereGeometry(1, 14, 10), m.chrome, b, false);
+        cap.scale.set(0.024, 0.043, 0.024); cap.position.copy(e);
+      }
       for (const s of [-1, 1]) {
         // overriders: about 0.25 m tall, from below the bumper to grille height
         const x = (front ? 0.42 : 0.4) * s, zb = zz(x, y) + (front ? 0.11 : -0.11), yc = front ? 0.43 : 0.41;
@@ -508,10 +521,28 @@ export class Car {
       const sp = [];
       for (let i = 0; i <= 24; i++) { const z = lerp(AXLE_F - 0.42, AXLE_R + 0.41, i / 24); sp.push(V(s * (xS(0.27, z) + 0.004), 0.27, z)); }
       add(sweep(sp, rrect(0.004, 0.011, 6)), m.chrome, b, false);
-      const sg = [];
-      for (let i = 0; i <= 10; i++) { const y = lerp(0.24, 0.47, i / 10); sg.push(V(s * (xS(y, AXLE_R + 0.47) + 0.003), y, AXLE_R + 0.47)); }
-      const guard = sweep(sg, rrect(0.003, 0.075, 6));
-      add(guard, m.chrome, b, false);
+      // stone guard: a brushed plate whose front edge stands 0.21 m tall and
+      // whose top dips in a concave curve to meet the arch at about a third
+      // of that, with a rolled chrome lip along the top (side photos)
+      const NU = 12, NV = 8, gp = [], gi = [], lip = [];
+      const z0 = AXLE_R + 0.6, z1 = AXLE_R + 0.4, yb = 0.26;
+      for (let i = 0; i <= NU; i++) {
+        const u = i / NU, z = lerp(z0, z1, u), yt = 0.375 + 0.105 * Math.pow(1 - u, 2);
+        for (let j = 0; j <= NV; j++) {
+          const y = lerp(yb, yt, j / NV);
+          gp.push(s * (xS(y, z) + 0.005), y, z);
+        }
+        lip.push(V(s * (xS(yt, z) + 0.008), yt, z));
+      }
+      for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
+        const a0 = i * (NV + 1) + j, a1 = a0 + NV + 1;
+        if (s > 0) gi.push(a0, a0 + 1, a1, a1, a0 + 1, a1 + 1); else gi.push(a0, a1, a0 + 1, a1, a1 + 1, a0 + 1);
+      }
+      const gg = new THREE.BufferGeometry();
+      gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
+      gg.setIndex(gi); gg.computeVertexNormals();
+      add(gg, m.brushed, b, false);
+      add(sweep(lip, rrect(0.012, 0.012, 8)), m.chrome, b, false);
     }
 
     // everything from here to the wheels belongs to the cabin
@@ -711,7 +742,7 @@ export class Car {
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(pos.map((v, k) => (k % 3 === 0 ? v * s : v)), 3));
         g.setIndex(idx); g.computeVertexNormals();
-        add(g, linerMat, b, false);
+        add(g, linerMat, b, false).receiveShadow = false; // no shadow acne on the black
       }
     }
     // ---------- tops ----------
