@@ -6,7 +6,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { table, smooth, clamp, lerp, gauss, canvasTex, noise } from './util.js';
 import { faceCanvas, TACH, SPEED } from './hud.js';
-import { bodyGeometry, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
+import { bodyGeometry, sdf, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
 
 // The body is modelled around its own origin; physics wants the centre of
 // mass (1.17 m behind the front axle) at the origin, so the body is shifted.
@@ -250,13 +250,37 @@ export class Car {
       parent.add(mesh);
       return mesh;
     };
-    const shell = add(bodyGeometry(), m.paint);
+    // a slightly coarser grid on phones and tablets: about half the work and memory
+    const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+    const shell = add(bodyGeometry(coarse ? 0.0225 : 0.0185), m.paint);
     this.shell = shell;
 
     // ray helpers to place parts on the real surface
-    const probe = new THREE.Mesh(shell.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-    const rc = new THREE.Raycaster();
-    const hit = (o, d, fb) => { rc.set(o, d); const h = rc.intersectObject(probe)[0]; return h ? h.point : fb; };
+    // Rays are sphere-traced against the body's distance field rather than
+    // raycast against its 190k triangles: same surface, a fraction of the cost.
+    const trace = (o, d) => {
+      const f = (t) => sdf(o.x + d.x * t, o.y + d.y * t, o.z + d.z * t);
+      // capped steps (the field over-estimates near the fender caps), then
+      // bisection once the ray has entered the body
+      let t0 = 0, t = 0;
+      for (let i = 0; i < 600 && t < 12; i++) {
+        const v = f(t);
+        if (v < 0) {
+          for (let k = 0; k < 30; k++) { const m2 = (t0 + t) / 2; if (f(m2) < 0) t = m2; else t0 = m2; }
+          return new THREE.Vector3(o.x + d.x * t0, o.y + d.y * t0, o.z + d.z * t0);
+        }
+        t0 = t; t += Math.min(Math.max(v * 0.8, 2e-3), 0.025);
+      }
+      return null;
+    };
+    const normalAt = (p) => {
+      const e = 0.002;
+      return new THREE.Vector3(
+        sdf(p.x + e, p.y, p.z) - sdf(p.x - e, p.y, p.z),
+        sdf(p.x, p.y + e, p.z) - sdf(p.x, p.y - e, p.z),
+        sdf(p.x, p.y, p.z + e) - sdf(p.x, p.y, p.z - e)).normalize();
+    };
+    const hit = (o, d, fb) => trace(o, d) || fb;
     const zF = (x, y) => hit(new THREE.Vector3(x, y, 5), new THREE.Vector3(0, 0, -1), { z: 2.145 }).z;
     const zR = (x, y) => hit(new THREE.Vector3(x, y, -5), new THREE.Vector3(0, 0, 1), { z: -2.145 }).z;
     const yT = (x, z) => hit(new THREE.Vector3(x, 5, z), new THREE.Vector3(0, -1, 0), { y: 0.9 }).y;
@@ -264,7 +288,7 @@ export class Car {
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
     // surface point + outward normal along a ray
-    const hitN = (o, d) => { rc.set(o, d); const h = rc.intersectObject(probe)[0]; return h ? { p: h.point, n: h.face.normal.clone() } : null; };
+    const hitN = (o, d) => { const p = trace(o, d); return p ? { p, n: normalAt(p) } : null; };
     const mount = (grp, x, y, front) => {
       const h = hitN(V(x, y, front ? 5 : -5), V(0, 0, front ? -1 : 1));
       grp.position.copy(h.p); grp.lookAt(h.p.clone().add(h.n)); b.add(grp); return h;

@@ -135,8 +135,10 @@ export const BROWS = BROW_PATHS.map((b) => {
     const r = 0.038 * Math.sqrt(Math.min(1, blunt / 0.04)) * Math.min(1, Math.pow(sharp / 0.35, 0.8));
     P.push({ z, y, x: lo, r });
   }
-  const zs = P.map((p) => p.z);
-  return { P, zmin: Math.min(...zs) - 0.06, zmax: Math.max(...zs) + 0.06 };
+  const zs = P.map((p) => p.z), ys = P.map((p) => p.y), xs = P.map((p) => p.x);
+  // points run monotonically in z; keep them in ascending order for lookup
+  if (P[0].z > P[P.length - 1].z) P.reverse();
+  return { P, zmin: Math.min(...zs) - 0.06, zmax: Math.max(...zs) + 0.06, ymin: Math.min(...ys) - 0.07, ymax: Math.max(...ys) + 0.07, xmin: Math.min(...xs) - 0.07 };
 });
 
 export function sdf(x, y, z) {
@@ -144,10 +146,13 @@ export function sdf(x, y, z) {
   const ax = Math.abs(x);
   // eyebrows: a crisp lip that stands proud of the side, with a shadow under it
   for (const b of BROWS) {
-    if (z < b.zmin || z > b.zmax || ax < 0.6) continue;
+    if (z < b.zmin || z > b.zmax || y < b.ymin || y > b.ymax || ax < b.xmin) continue;
+    const P = b.P, n = P.length;
+    // nearest segments only: locate z by bisection, then look a few either side
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m].z < z) lo = m; else hi = m; }
     let best = 1;
-    const P = b.P;
-    for (let i = 0; i < P.length - 1; i++) {
+    for (let i = Math.max(0, lo - 4); i < Math.min(n - 1, lo + 5); i++) {
       const p = P[i], q = P[i + 1];
       const dz = q.z - p.z, dy = q.y - p.y, L2 = dz * dz + dy * dy;
       const t = clamp(((z - p.z) * dz + (y - p.y) * dy) / L2, 0, 1);
@@ -158,7 +163,7 @@ export function sdf(x, y, z) {
       const e = Math.hypot(ex, ey, z - cz) - r;
       if (e < best) best = e;
     }
-    d = smin(d, best, 0.016);
+    if (best < 0.05) d = smin(d, best, 0.016);
   }
   // grille mouth
   {

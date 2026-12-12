@@ -24,7 +24,11 @@ let loadP = 0, loadShown = 0;
   drawLoading($('#load-dial'), loadShown);
   requestAnimationFrame(loadAnim);
 })();
-const status = (t) => { $('#load-step').textContent = t; loadP = Math.min(100, loadP + 17); };
+const status = (t) => { $('#load-step').textContent = t; loadP = Math.min(100, loadP + 14); };
+// show any failure on the loading screen instead of leaving it waiting
+const fail = (msg) => { if (!$('#loading').classList.contains('done')) $('#load-step').textContent = 'Something went wrong: ' + msg; };
+addEventListener('error', (e) => fail(e.message || 'script error'));
+addEventListener('unhandledrejection', (e) => fail(String(e.reason && e.reason.message || e.reason)));
 
 // ------------------------------------------------------------------ renderer
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -105,6 +109,9 @@ async function init() {
   roundMap = new RoundMap($('#map'), world, PLACES, HALF);
   syncRotary();
   buildGarageUI();
+  status('Warming up the engine…'); await wait();
+  // compile every shader before the first frame; in parallel where the browser allows it
+  try { await renderer.compileAsync(scene, camera); } catch (e) { renderer.compile(scene, camera); }
   status('Prêt.');
   // warm-up render
   sky.update(0, new THREE.Vector3(vehicle.x, 0, vehicle.z));
