@@ -156,7 +156,8 @@ function radialShadowTex() {
 
 // Roof profiles: [s, z, y, halfWidth]
 const SOFT = { pts: table([[0, 0.07], [0.15, -0.16], [0.4, -0.5], [0.6, -0.78], [0.8, -1.0], [1, -1.12]]), ys: table([[0, 1.285], [0.15, 1.325], [0.4, 1.33], [0.6, 1.28], [0.8, 1.13], [1, 0.96]]) };
-const HARD = { pts: table([[0, 0.07], [0.2, -0.2], [0.5, -0.56], [0.7, -0.8], [0.9, -1.02], [1, -1.1]]), ys: table([[0, 1.285], [0.2, 1.31], [0.5, 1.30], [0.7, 1.23], [0.9, 1.07], [1, 0.965]]) };
+// the hardtop comes down onto the rear deck behind the cockpit
+const HARD = { pts: table([[0, 0.07], [0.2, -0.2], [0.45, -0.55], [0.65, -0.86], [0.85, -1.16], [1, -1.37]]), ys: table([[0, 1.285], [0.2, 1.31], [0.45, 1.30], [0.65, 1.22], [0.85, 1.02], [1, 0.82]]) };
 
 function roofGeometry(P, NS = 28, NU = 36) {
   const g = new THREE.BufferGeometry();
@@ -182,7 +183,7 @@ function shapeRoof(g, f, hard) {
   for (let i = 0; i <= NS; i++) {
     const s = i / NS;
     const zc = P.pts(s), yc = P.ys(s);
-    const drop = lerp(0.07, Math.max(0.07, yc - 0.95), smooth(hard ? 0.5 : 0.45, hard ? 0.82 : 0.75, s));
+    const drop = lerp(0.07, Math.max(0.07, yc - (hard ? 0.86 : 0.95)), smooth(hard ? 0.42 : 0.45, hard ? 0.62 : 0.75, s));
     const hw = lerp(0.74, 0.8, smooth(0.3, 1, s));
     for (let j = 0; j <= NU; j++) {
       const u = (j / NU) * 2 - 1, au = Math.abs(u);
@@ -468,9 +469,17 @@ export class Car {
       const dp = dense(roundPoly([[0.707, 0.865], [0.707, 0.32], [-0.387, 0.32], [-0.387, 0.865]], 0.1, false), false, 0.025);
       line(dp.map(([z, y]) => V(s * (xS(y, z) + 0.0015), y, z)));
       // door handle
-      const hx = xS(0.67, -0.25);
-      const h = add(new THREE.CapsuleGeometry(0.012, 0.11, 4, 8), m.chrome, b, false);
-      h.rotation.x = Math.PI / 2; h.position.set(s * (hx + 0.012), 0.67, -0.25);
+      // bow-type pull handle with its push button (recessed handles only came
+      // in 1960): a grip standing off the door on two feet
+      const hp = [];
+      for (let i = 0; i <= 16; i++) {
+        const u = i / 16, z = lerp(-0.18, -0.33, u);
+        const out = 0.024 * Math.pow(Math.sin(Math.PI * u), 0.35);
+        hp.push(V(s * (xS(0.67, z) + 0.004 + out), 0.67, z));
+      }
+      add(sweep(hp, rrect(0.012, 0.018, 8)), m.chrome, b, false);
+      const btn = add(new THREE.CylinderGeometry(0.009, 0.011, 0.014, 12), m.chrome, b, false);
+      btn.rotation.z = Math.PI / 2; btn.position.set(s * (xS(0.67, -0.155) + 0.006), 0.67, -0.155);
     }
     // trunk handle + badge
     const th = add(new THREE.CapsuleGeometry(0.015, 0.14, 4, 8), m.chrome, b, false);
@@ -594,6 +603,22 @@ export class Car {
     // rear view mirror
     const rv = add(new RoundedBoxGeometry(0.2, 0.06, 0.02, 2, 0.008), m.black, b, false);
     rv.position.set(0, 1.22, 0.11);
+    // sun visors: chrome frames with tinted perspex lenses, as fitted until
+    // May 1958 (leather-covered ones replaced them)
+    const perspex = new THREE.MeshPhysicalMaterial({ color: 0x2e5444, roughness: 0.08, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+    const tilt = Math.atan2(0.24, 0.33);
+    for (const sx of [-1, 1]) {
+      const vg = new THREE.Group();
+      vg.position.set(sx * 0.33, 1.2, 0.092); vg.rotation.x = -tilt;
+      b.add(vg);
+      const lens = add(new THREE.PlaneGeometry(0.3, 0.13), perspex, vg, false); lens.renderOrder = 3;
+      const hw = 0.15, hh = 0.065, rim = [];
+      for (const [x, y] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) rim.push(V(x, y, 0));
+      add(sweep(rim, circle(0.005, 6), true), m.chrome, vg, false);
+      // hinge rod along the top into a bracket on the frame
+      const rod = add(new THREE.CylinderGeometry(0.005, 0.005, 0.34, 8), m.chrome, vg, false);
+      rod.rotation.z = Math.PI / 2; rod.position.set(-sx * 0.02, hh + 0.008, 0);
+    }
 
     // ---------- interior ----------
     const floor = add(new THREE.BoxGeometry(1.4, 0.02, 1.2), m.carpet, b, false);
@@ -754,7 +779,8 @@ export class Car {
     shapeRoof(hardGeo, 0, true);
     const alpha = canvasTex(256, 256, (x, w, h) => {
       x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
-      x.fillStyle = '#000'; x.beginPath(); x.roundRect(0.08 * w, 0.06 * h, 0.84 * w, 0.32 * h, 30); x.fill();
+      // small rear window: the wrap-round one only came in October 1959
+      x.fillStyle = '#000'; x.beginPath(); x.roundRect(0.31 * w, 0.08 * h, 0.38 * w, 0.24 * h, 22); x.fill();
     });
     m.hard.alphaMap = new THREE.CanvasTexture(alpha);
     this.hardTop = new THREE.Group();
