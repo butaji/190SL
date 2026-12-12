@@ -36,16 +36,30 @@ Any static host works too (GitHub Pages, Netlify…).
 
 On phones and tablets, on-screen buttons appear. Drag with the mouse to look around.
 
-The instruments can be used directly: drag the knob of the 24-hour dial to set the hour, click the
-quarter dial in the bottom-right corner to change the day length, and use the radio's ivory
-push-buttons for the roof, camera, headlights and music.
+The instruments can be used directly: drag the hands of the glovebox clock to set the hour (one
+turn is one hour), use the bakelite knobs on the instrument panel to switch the gearbox (A / M)
+and the day length, the radio's chrome piano keys for the roof, camera and headlights, its left
+knob to mute and its right knob to change the track.
 
 ## Interface
 
-The interface is styled like a period instrument panel: guilloché paper, condensed type and
-engraved bezel dials with a lever needle. Its materials come from the 190 SL's cabin: ivory hubs
-and push-buttons like the steering wheel, chrome trim, and accent arcs in the leather colour you
-pick in the Atelier.
+Every element copies the 190 SL's own dashboard, measured from photos of original cars:
+
+- the instrument panel is painted in the body colour you choose, under a dark padded cowl with a
+  chrome strip;
+- rev counter (left, "RPM x100 UPM", 5-70, red mark near 6000) and speedometer (right,
+  0-210 km/h with odometer and trip drums): black faces, white numerals, a thin inner ring, cream
+  needles on domed silver caps, thick chrome bezels;
+- small oil-pressure (ÖL, kg/cm²) and water-temperature (WASSER, °C) gauges below them, a red
+  charge lamp between them, and tell-tale jewels;
+- a clock with a black face and gold hands in the glovebox lid;
+- a chrome valve radio with a black dial glass, two big knobs and piano keys;
+- black bakelite pull knobs with chrome collars;
+- the Atelier is finished in the ivory of the steering wheel with chrome rings, and its start
+  button is the black horn pad;
+- the same dial faces are used as textures on the 3D dashboard of the car.
+
+The map is the only instrument the real car does not have; it is drawn as one more of its gauges.
 
 ## Colours
 
@@ -88,7 +102,8 @@ clarinet or guitar lead. No recordings or existing compositions are used.
 - `src/sky.js`: sun and moon path, lighting keys, stars
 - `src/audio.js`: engine sound and soundtrack
 - `src/main.js`: renderer, post-processing, cameras, input and Atelier UI
-- `src/hud.js`: instrument dials (speedometer, 24-hour dial), round map
+- `src/hud.js`: replica instruments (rev counter, speedometer, oil and water gauges, glovebox
+  clock), map gauge, and the dial faces used as 3D dashboard textures
 - `src/body.js`: the sculpted body shell
 - `src/palette.js`: the colour data
 
@@ -110,3 +125,10 @@ overlaid on orthographic renders of the model:
 - `Mercedes_Benz_190SL_Roadster_rear_20110611.jpg`
 
 (Commons category *Mercedes-Benz W121 BII*.)
+
+The instruments and dashboard follow these Commons photos:
+
+- `Mercedes_190_SL_1957_dashboard.jpg` (Palauenc05, CC BY-SA 4.0)
+- `190_SL_Armaturenbrett.jpg` (Aida200400, CC BY-SA 3.0)
+- `2007-07-15_Armaturenbrett_und_Lenkrad_eines_Mercedes-Benz_W_121_B_II_(190_SL)_IMG_3074.jpg`
+  (Eckhard Henkel, CC BY-SA 3.0 DE)

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { table, smooth, clamp, lerp, gauss, canvasTex, noise } from './util.js';
+import { faceCanvas, TACH, SPEED } from './hud.js';
 import { bodyGeometry, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
 
 // The body is modelled around its own origin; physics wants the centre of
@@ -89,35 +90,31 @@ function plateTexture(text) {
   return t;
 }
 
+// dial faces are drawn by the same code as the on-screen instruments
 function gaugeTexture(kind) {
-  const c = canvasTex(256, 256, (x, w) => {
-    const r = w / 2;
-    const g = x.createRadialGradient(r, r * 0.8, 10, r, r, r);
-    g.addColorStop(0, '#f4ecd6'); g.addColorStop(1, '#d9ccab');
-    x.fillStyle = g; x.beginPath(); x.arc(r, r, r - 2, 0, Math.PI * 2); x.fill();
-    x.strokeStyle = '#1b1712'; x.fillStyle = '#1b1712';
-    x.textAlign = 'center'; x.textBaseline = 'middle';
-    const max = kind === 'speed' ? 220 : 7, step = kind === 'speed' ? 20 : 1;
-    for (let v = 0; v <= max; v += step / 2) {
-      const a = Math.PI * 0.75 + (v / max) * Math.PI * 1.5;
-      const major = v % step === 0;
-      x.lineWidth = major ? 4 : 2;
-      x.beginPath();
-      x.moveTo(r + Math.cos(a) * (r - 14), r + Math.sin(a) * (r - 14));
-      x.lineTo(r + Math.cos(a) * (r - (major ? 34 : 24)), r + Math.sin(a) * (r - (major ? 34 : 24)));
-      x.stroke();
-      if (major) {
-        x.font = 'bold 24px Georgia, serif';
-        x.fillText(String(v), r + Math.cos(a) * (r - 56), r + Math.sin(a) * (r - 56));
-      }
-    }
-    if (kind === 'rpm') { x.fillStyle = '#9b2018'; x.beginPath(); x.arc(r, r, r - 18, Math.PI * 0.75 + (5.8 / 7) * Math.PI * 1.5, Math.PI * 2.25); x.arc(r, r, r - 30, Math.PI * 2.25, Math.PI * 0.75 + (5.8 / 7) * Math.PI * 1.5, true); x.fill(); }
-    x.fillStyle = '#1b1712'; x.font = 'italic 20px Georgia, serif';
-    x.fillText(kind === 'speed' ? 'km/h' : 'U/min ×1000', r, r + 60);
-  });
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
+  const t = new THREE.CanvasTexture(faceCanvas(kind, 512));
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
+}
+// valve radio fascia: chrome, black dial glass with a scale, two knobs, piano keys
+function radioTexture() {
+  const c = canvasTex(512, 160, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#fff'); g.addColorStop(0.3, '#9aa0a6'); g.addColorStop(0.5, '#eef0f2'); g.addColorStop(0.72, '#5d6268'); g.addColorStop(1, '#d9dde0');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#0b0c0d'; x.fillRect(96, 14, 320, 70);
+    x.strokeStyle = '#d8ccaa'; x.fillStyle = '#d8ccaa'; x.font = '500 17px Arial'; x.textAlign = 'center';
+    ['52', '60', '70', '80', '100', '120', '160'].forEach((t, i) => x.fillText(t, 118 + i * 46, 40));
+    for (let i = 0; i < 44; i++) { x.fillRect(110 + i * 6.9, 60, 1.5, i % 5 ? 8 : 14); }
+    x.fillStyle = '#e0301e'; x.fillRect(250, 20, 4, 58);
+    for (const cx of [48, 464]) {
+      x.fillStyle = '#111'; x.beginPath(); x.arc(cx, 52, 34, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#6c7075'; x.beginPath(); x.arc(cx, 52, 8, 0, Math.PI * 2); x.fill();
+    }
+    x.fillStyle = '#0d0d0e'; x.fillRect(96, 100, 320, 48);
+    for (let i = 0; i < 5; i++) { x.fillStyle = g; x.fillRect(102 + i * 63, 104, 57, 40); x.strokeStyle = 'rgba(0,0,0,0.5)'; x.strokeRect(102 + i * 63, 104, 57, 40); }
+  });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 function canvasWeave(windowRect) {
@@ -529,28 +526,54 @@ export class Car {
     const roll = add(new THREE.CapsuleGeometry(0.035, 1.34, 6, 12), m.black, b, false);
     roll.rotation.z = Math.PI / 2; roll.position.set(0, 0.93, 0.2);
     const strip = add(new THREE.BoxGeometry(1.3, 0.012, 0.01), m.chrome, b, false);
-    strip.position.set(0, 0.74, 0.188);
-    // gauges
+    strip.position.set(0, 0.705, 0.188);
+    // instruments as on the real car: rev counter left, speedometer right in
+    // front of the driver, oil and water gauges below, clock in the glovebox lid
     this.needles = {};
-    const gauge = (x, r, kind) => {
+    const needleMat = new THREE.MeshStandardMaterial({ color: 0xece2c4, roughness: 0.4 });
+    const gauge = (x, y, r, kind) => {
       const g = new THREE.Group();
-      g.position.set(x, 0.825, 0.188); g.rotation.x = 0.12; b.add(g);
-      add(new THREE.TorusGeometry(r, 0.008, 8, 32), m.chrome, g, false);
-      const face = add(new THREE.CircleGeometry(r, 32), new THREE.MeshStandardMaterial({ map: gaugeTexture(kind), roughness: 0.4, emissive: 0xffe0a0, emissiveIntensity: 0, emissiveMap: null }), g, false);
+      g.position.set(x, y, 0.188); g.rotation.x = 0.12; b.add(g);
+      add(new THREE.TorusGeometry(r * 1.02, r * 0.09, 10, 40), m.chrome, g, false);
+      const face = add(new THREE.CircleGeometry(r, 40), new THREE.MeshStandardMaterial({ map: gaugeTexture(kind), roughness: 0.35, emissive: 0xffe0a0, emissiveIntensity: 0, emissiveMap: null }), g, false);
       face.rotation.y = Math.PI;
-      const needle = new THREE.Group(); needle.position.z = -0.006; g.add(needle);
-      const nm = add(new THREE.BoxGeometry(0.004, r * 0.85, 0.002), new THREE.MeshBasicMaterial({ color: 0xd23b1c }), needle, false);
-      nm.position.y = r * 0.38;
+      const needle = new THREE.Group(); needle.position.z = -0.004; g.add(needle);
+      if (kind === 'clock') {
+        const gold = new THREE.MeshStandardMaterial({ color: 0xd8994a, metalness: 0.8, roughness: 0.3 });
+        const hh = new THREE.Group(), mh = new THREE.Group(); needle.add(hh, mh);
+        add(new THREE.BoxGeometry(r * 0.09, r * 0.5, 0.0015), gold, hh, false).position.y = r * 0.2;
+        add(new THREE.BoxGeometry(r * 0.06, r * 0.75, 0.0015), gold, mh, false).position.set(0, r * 0.32, -0.001);
+        this.clockHands = [hh, mh];
+      } else {
+        add(new THREE.BoxGeometry(r * 0.06, r * 0.88, 0.002), needleMat, needle, false).position.y = r * 0.34;
+        const cap = add(new THREE.SphereGeometry(r * 0.12, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), m.chrome, needle, false);
+        cap.rotation.x = -Math.PI / 2;
+      }
       this.needles[kind] = needle;
       this.gaugeFaces = this.gaugeFaces || []; this.gaugeFaces.push(face.material);
       return g;
     };
-    gauge(0.43, 0.065, 'speed');
-    gauge(0.23, 0.065, 'rpm');
-    const radio = add(new RoundedBoxGeometry(0.22, 0.06, 0.02, 2, 0.008), m.chrome, b, false);
-    radio.position.set(0.02, 0.8, 0.185);
-    const dial = add(new THREE.PlaneGeometry(0.14, 0.025), new THREE.MeshStandardMaterial({ color: 0xe8dcb5, emissive: 0xffc070, emissiveIntensity: 0.2 }), b, false);
-    dial.position.set(0.02, 0.8, 0.174); dial.rotation.y = Math.PI;
+    gauge(0.425, 0.83, 0.058, 'rpm');
+    gauge(0.235, 0.83, 0.058, 'speed');
+    gauge(0.365, 0.748, 0.022, 'oil');
+    gauge(0.295, 0.748, 0.022, 'water');
+    gauge(-0.43, 0.79, 0.032, 'clock');
+    // red charge lamp between the big dials
+    const chg = add(new THREE.SphereGeometry(0.008, 10, 8), new THREE.MeshStandardMaterial({ color: 0x8a1a10, emissive: 0xff2010, emissiveIntensity: 0 }), b, false);
+    chg.position.set(0.33, 0.88, 0.183); this.chargeLamp = chg.material;
+    // glovebox lid line and chrome handle
+    const gh = add(new THREE.CapsuleGeometry(0.008, 0.07, 4, 8), m.chrome, b, false);
+    gh.rotation.z = Math.PI / 2; gh.position.set(-0.43, 0.875, 0.183);
+    // black bakelite pull knobs along the lower edge
+    for (const kx of [0.55, 0.47, 0.19, 0.11, -0.16, -0.24]) {
+      const k = add(new THREE.CylinderGeometry(0.011, 0.013, 0.025, 14), m.black, b, false);
+      k.rotation.x = Math.PI / 2; k.position.set(kx, 0.725, 0.178);
+    }
+    // valve radio in the centre of the dash
+    const radio = add(new RoundedBoxGeometry(0.24, 0.075, 0.02, 2, 0.006), m.chrome, b, false);
+    radio.position.set(0.0, 0.8, 0.19);
+    const dial = add(new THREE.PlaneGeometry(0.235, 0.0734), new THREE.MeshStandardMaterial({ map: radioTexture(), roughness: 0.25, metalness: 0.4, emissive: 0xffc070, emissiveIntensity: 0.0 }), b, false);
+    dial.position.set(0.0, 0.8, 0.1795); dial.rotation.y = Math.PI;
     this.radioDial = dial.material;
     // steering wheel (ivory, thin rim, chrome horn ring)
     const sw = new THREE.Group();
@@ -563,7 +586,7 @@ export class Car {
       const sp = add(new THREE.CylinderGeometry(0.008, 0.012, 0.2), m.ivory, sws, false);
       sp.rotation.z = Math.PI / 2 + a; sp.position.set(Math.cos(a) * 0.1, Math.sin(a) * 0.1, 0);
     }
-    add(new THREE.TorusGeometry(0.13, 0.0045, 6, 48), m.chrome, sws, false).position.z = -0.025;
+    const horn = add(new THREE.TorusGeometry(0.15, 0.0045, 6, 48, Math.PI * 1.15), m.chrome, sws, false); horn.position.z = -0.025; horn.rotation.z = Math.PI * 0.925;
     const hub = add(new THREE.CylinderGeometry(0.04, 0.05, 0.05, 20), m.ivory, sws, false); hub.rotation.x = Math.PI / 2; hub.position.z = -0.01;
     const hs = starMesh(0.022, m.chrome, 0.004); hs.position.z = -0.04; hs.rotation.y = Math.PI; sws.add(hs);
     const col = add(new THREE.CylinderGeometry(0.025, 0.03, 0.5), m.black, sw, false); col.rotation.x = Math.PI / 2; col.position.z = 0.25;
@@ -800,14 +823,20 @@ export class Car {
     }
     this.wheelSteer.rotation.z = -d.steer * 0.55 * 14 / 3;
     // gauges
-    this.needles.speed.rotation.z = -(Math.PI * 0.75 + Math.min(Math.abs(d.speed) * 3.6, 220) / 220 * Math.PI * 1.5) + Math.PI / 2;
-    this.needles.rpm.rotation.z = -(Math.PI * 0.75 + Math.min(d.rpm, 7000) / 7000 * Math.PI * 1.5) + Math.PI / 2;
+    const A = (o, v) => o.a0 + ((Math.min(v, o.max * 1.02) - o.min) / (o.max - o.min)) * o.sweep;
+    this.needles.speed.rotation.z = A(SPEED, Math.abs(d.speed) * 3.6);
+    this.needles.rpm.rotation.z = A(TACH, d.rpm / 100);
+    this.needles.oil.rotation.z = -Math.PI * 0.6 + Math.PI * 1.2 * (d.rpm < 300 ? 0 : Math.min(0.9, (1.5 + d.rpm / 1400) / 6));
+    this.needles.water.rotation.z = Math.PI * 0.12;
+    this.chargeLamp.emissiveIntensity = d.rpm < 700 ? 2 : 0;
+    if (d.clock !== undefined) { this.clockHands[0].rotation.z = ((d.clock % 12) / 12) * Math.PI * 2; this.clockHands[1].rotation.z = (d.clock % 1) * Math.PI * 2; }
     // lights
     const L = d.lights;
     this.mats.head.emissiveIntensity = L * 2.5;
     this.mats.amber.emissiveIntensity = L * 1.2;
     this.mats.tail.emissiveIntensity = L * 0.8 + d.brake * 3;
-    for (const g of this.gaugeFaces) g.emissiveIntensity = L * 0.25;
+    for (const g of this.gaugeFaces) g.emissiveIntensity = L * 0.12;
+    this.radioDial.emissiveIntensity = L * 0.15;
     for (const b of this.beams) b.intensity = L * 900;
     // scarf flutter (only when the top is open)
     const open = s.fold > 0.9 && s.hard > 0.9;

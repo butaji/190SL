@@ -12,22 +12,16 @@ import { Vehicle } from './vehicle.js';
 import { Audio, TRACKS } from './audio.js';
 import { PAINTS, LEATHERS, SOFTTOPS, HARDTOPS, PRESETS } from './palette.js';
 import { clamp, lerp, smooth } from './util.js';
-import { Dial, Tacho, DayDial, RoundMap, setTheme, theme } from './hud.js';
+import { Cluster, GloveClock, RoundMap, setTheme, drawLoading } from './hud.js';
 
 const $ = (s) => document.querySelector(s);
 const wait = () => new Promise((r) => setTimeout(r, 16));
-// loading dial: the lever sweeps as each step completes
-const loadDial = new Dial($('#load-dial'), { min: 0, max: 100, a0: -Math.PI * 0.75, sweep: Math.PI * 1.5, major: 20, minor: 10, labelSize: 0.09, label: (v) => String(v) });
+// loading: the speedometer needle sweeps as each step completes
 let loadP = 0, loadShown = 0;
 (function loadAnim() {
   if ($('#loading').classList.contains('done')) return;
   loadShown += (loadP - loadShown) * 0.12;
-  if (loadDial.begin()) {
-    loadDial.arc(loadDial.ang(0), loadDial.ang(loadShown), '#6cc6ee');
-    loadDial.blob(0.9, 'rgba(108,198,238,0.45)', performance.now() * 0.0015, 9);
-    loadDial.lever(loadDial.ang(loadShown));
-    loadDial.hub('PRÉPARATION', `${Math.round(loadShown)}%`);
-  }
+  drawLoading($('#load-dial'), loadShown);
   requestAnimationFrame(loadAnim);
 })();
 const status = (t) => { $('#load-step').textContent = t; loadP = Math.min(100, loadP + 17); };
@@ -83,7 +77,7 @@ let mode = 'loading'; // loading | garage | drive | paused
 let camMode = 'chase';
 const CAMS = ['chase', 'cockpit', 'cinema', 'far'];
 let lightsMode = 'auto';
-let speedo, dayDial, roundMap, dayIdx = 0, odo = 0;
+let cluster, gloveClock, roundMap, dayIdx = 0, odo = 0;
 let hideUI = false;
 
 async function init() {
@@ -106,8 +100,8 @@ async function init() {
   vehicle.placeOnRoad(startIdx);
   audio = new Audio();
   audio.onTrack = (t) => { $('#track').textContent = t.title; $('#style').textContent = t.style; };
-  speedo = new Tacho($('#speedo'));
-  dayDial = new DayDial($('#daydial'), sky, (t) => { sky.time = t; });
+  cluster = new Cluster($('#cluster'));
+  gloveClock = new GloveClock($('#clock'), sky, (t) => { sky.time = t; });
   roundMap = new RoundMap($('#map'), world, PLACES, HALF);
   syncRotary();
   buildGarageUI();
@@ -164,7 +158,7 @@ function syncControls() {
   $('#start').value = cfg.start;
   $('#start-out').textContent = fmtTime(cfg.start);
   document.querySelectorAll('[data-day]').forEach((b) => b.classList.toggle('on', +b.dataset.day === cfg.day));
-  if (speedo) syncRotary();
+  if (cluster) syncRotary();
   const p = PAINTS.find((x) => x.code === cfg.paint);
   $('#paint-name').textContent = `${p.name} · ${p.de} · ${p.code}`;
   $('#hards').closest('section').style.opacity = 1;
@@ -184,25 +178,18 @@ $('#start').addEventListener('input', (e) => { cfg.start = +e.target.value; sky.
 $('#go').addEventListener('click', () => startDriving());
 $('#atelier-btn').addEventListener('click', () => openGarage());
 $('#rnext').addEventListener('click', () => audio.next());
-document.querySelectorAll('.keysrow button, .seg button, .touchpad button').forEach((b) => b.classList.add('key'));
+document.querySelectorAll('.keysrow button, .seg button').forEach((b) => b.classList.add('key'));
 $('#k-roof').addEventListener('click', () => setRoof(car.cycleRoof()));
 $('#k-cam').addEventListener('click', () => cycleCam());
 $('#k-lights').addEventListener('click', () => cycleLights());
 $('#help-btn').addEventListener('click', () => $('#help').classList.toggle('on'));
 $('#help').addEventListener('click', () => $('#help').classList.remove('on'));
 $('#rotary').addEventListener('click', () => cycleDay());
+$('#k-box').addEventListener('click', () => toggleBox());
+function toggleBox() { vehicle.auto = !vehicle.auto; if (vehicle.auto && vehicle.gear === 0) vehicle.gear = 1; toast(vehicle.auto ? 'Automatic gearbox' : 'Manual gearbox: E / Shift up, F / Ctrl down'); }
 const DAYOPTS = [6, 12, 24, 48, 0];
 function cycleDay() { cfg.day = DAYOPTS[(DAYOPTS.indexOf(cfg.day) + 1) % DAYOPTS.length]; save(); syncControls(); toast(cfg.day ? `A day lasts ${cfg.day} min` : 'Time stands still'); }
-function syncRotary() {
-  const items = [...document.querySelectorAll('#rotary .face i')];
-  const k = Math.max(0, DAYOPTS.indexOf(cfg.day)), step = 24;
-  items.forEach((el, i) => {
-    const deg = -45 + (i - k) * step, a = deg * Math.PI / 180, r = 0.37;
-    el.style.left = `${50 + Math.sin(a) * r * 100}%`; el.style.top = `${50 - Math.cos(a) * r * 100}%`;
-    el.style.rotate = `${deg}deg`;
-    el.classList.toggle('on', i === k);
-  });
-}
+function syncRotary() { $('#day-lab').textContent = cfg.day ? String(cfg.day) : '∞'; }
 function cycleCam() { camMode = CAMS[(CAMS.indexOf(camMode) + 1) % CAMS.length]; cineCam = null; toast({ chase: 'Chase camera', cockpit: 'Cockpit', cinema: 'Cinéma — roadside cameras', far: 'Wide chase' }[camMode]); }
 function cycleLights() { lightsMode = { auto: 'on', on: 'off', off: 'auto' }[lightsMode]; $('#k-lights').classList.toggle('on', lightsMode === 'on'); toast(`Headlights: ${lightsMode}`); }
 $('#rmute').addEventListener('click', () => toggleMusic());
@@ -259,7 +246,7 @@ addEventListener('keydown', (e) => {
   if (k === 'b') { vehicle.placeOnRoad(world.roadQuery(vehicle.x, vehicle.z).i, Math.cos(vehicle.yaw - Math.atan2(world.road[world.roadQuery(vehicle.x, vehicle.z).i].tx, world.road[world.roadQuery(vehicle.x, vehicle.z).i].tz)) >= 0 ? 1 : -1); toast('Back on the road'); }
   if (k === 'e' || k === 'shift') { vehicle.shift(1); }
   if (k === 'f' || k === 'control') { vehicle.shift(-1); }
-  if (k === 'x') { vehicle.auto = !vehicle.auto; if (vehicle.auto && vehicle.gear === 0) vehicle.gear = 1; toast(vehicle.auto ? 'Automatic gearbox' : 'Manual gearbox: E / Shift up, F / Ctrl down'); }
+  if (k === 'x') toggleBox();
   if (k === '[') { sky.time = (sky.time + 23) % 24; }
   if (k === ']') { sky.time = (sky.time + 1) % 24; }
 });
@@ -362,20 +349,15 @@ function updateCamera(dt, snap) {
 }
 
 // ------------------------------------------------------------------ HUD
-const ROOFN = { open: ['#i-open', 'OUVERT'], soft: ['#i-soft', 'CAPOTE'], hard: ['#i-hard', 'HARDTOP'] };
 function updateHeader() {
   let best = null, bd = 520;
   for (const p of PLACES) { const d = Math.hypot(p.x - vehicle.x, p.z - vehicle.z); if (d < bd) { bd = d; best = p; } }
   const name = best ? best.name : vehicle.y > 120 ? 'Route des Crêtes' : coastZ(vehicle.x) - vehicle.z < 420 ? 'Corniche du Soleil' : 'Arrière-pays';
   setText('#place', name.toUpperCase());
-  setText('#kmh', String(Math.round(Math.abs(vehicle.kmh))));
-  setText('#gearbox', vehicle.auto ? 'AUTO' : 'MANUEL');
-  setText('#odo', (odo / 1000).toFixed(1).replace('.', ','));
-  const rn = ROOFN[car.target.roof];
-  $('#roof-ic').setAttribute('href', rn[0]); setText('#roof-name', rn[1]);
-  const lit = lightsMode === 'on' || (lightsMode === 'auto' && sky.env.elev < 5);
-  $('#lamp-ic').setAttribute('href', lit ? '#i-lamp' : '#i-lampoff');
-  setText('#lamp-name', lightsMode === 'auto' ? `AUTO · ${lit ? 'ON' : 'OFF'}` : lightsMode === 'on' ? 'ALLUMÉS' : 'ÉTEINTS');
+  setText('#box-lab', vehicle.auto ? 'A' : 'M');
+  $('#k-roof').classList.toggle('on', car.target.roof !== 'open');
+  $('#k-lights').classList.toggle('on', lightsMode === 'on');
+  $('#k-cam').classList.toggle('on', camMode === 'cockpit');
 }
 const textCache = new Map();
 function setText(sel, v) { if (textCache.get(sel) !== v) { textCache.set(sel, v); $(sel).textContent = v; } }
@@ -403,7 +385,7 @@ function frame() {
   const focus = new THREE.Vector3(vehicle.x, vehicle.y, vehicle.z);
   sky.update(dt, focus);
   const lightsOn = lightsMode === 'on' || (lightsMode === 'auto' && sky.env.elev < 5);
-  car.update(dt, { speed: vehicle.vx, steer: vehicle.steer, rpm: vehicle.rpm, lights: lightsOn ? 1 : 0, brake: vehicle.brake > 0.1 && vehicle.vx > 0.2 ? 1 : 0 });
+  car.update(dt, { clock: sky.time, speed: vehicle.vx, steer: vehicle.steer, rpm: vehicle.rpm, lights: lightsOn ? 1 : 0, brake: vehicle.brake > 0.1 && vehicle.vx > 0.2 ? 1 : 0 });
   placeCar(dt);
   car.root.updateMatrixWorld(true);
   world.update(dt, sky.env);
@@ -418,7 +400,8 @@ function frame() {
   hudT += dt;
   if (mode === 'drive' && hudT > 0.05) {
     hudT = 0;
-    speedo.draw(vehicle); dayDial.draw(dayIdx); roundMap.draw(vehicle, theme); updateHeader(); checkPlaces();
+    cluster.draw(vehicle, { odo, lights: lightsOn, night: sky.env.elev < 5 && lightsMode !== 'off', brake: vehicle.hand });
+    gloveClock.draw(dayIdx); roundMap.draw(vehicle); updateHeader(); checkPlaces();
   }
   // adaptive resolution
   fpsAcc += dt; fpsN++;
