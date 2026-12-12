@@ -75,6 +75,11 @@ composer.addPass(grade);
 const saved = (() => { try { return JSON.parse(localStorage.getItem('190sl-config') || '{}'); } catch { return {}; } })();
 const cfg = Object.assign({ paint: 'DB 040', leather: 'Red', top: 'Beige canvas', hard: 'Body colour', whitewall: true, roof: 'open', start: 17, day: 12 }, saved);
 const save = () => { try { localStorage.setItem('190sl-config', JSON.stringify(cfg)); } catch {} };
+// crash damage persists between drives and visits
+const DKEY = '190sl-damage';
+const loadDamage = () => { try { return JSON.parse(localStorage.getItem(DKEY) || 'null') || { hits: [], pull: 0 }; } catch { return { hits: [], pull: 0 }; } };
+const saveDamage = () => { try { localStorage.setItem(DKEY, JSON.stringify({ hits: car.damage.hits, pull: car.damage.pull })); } catch {} };
+let dentT = 0, scrapeT = 0, saveDmgT = 0;
 
 let world, car, vehicle, sky, audio, scen;
 const keys = new Set();
@@ -103,6 +108,7 @@ async function init() {
   car.state.fold = cfg.roof === 'soft' ? 0 : 1; car.state.hard = cfg.roof === 'hard' ? 0 : 1; car.state.win = cfg.roof === 'open' ? 0 : 1;
   car.setRoof(cfg.roof); car.applyRoof();
   vehicle = new Vehicle(world);
+  { const d = loadDamage(); if (d.hits.length) { status('Hammering out yesterday\'s dents…'); car.applyHits(d.hits); } car.damage = { hits: d.hits, pull: d.pull || 0 }; vehicle.pull = car.damage.pull; syncRepair(); }
   const startIdx = nearestRoadIndex(-330, coastZ(-330) - 50);
   vehicle.placeOnRoad(startIdx);
   audio = new Audio();
@@ -289,6 +295,54 @@ function readInput() {
 // ------------------------------------------------------------------ camera
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 let camYaw = 0, cineCam = null, garageAng = 0.7;
+// turn the vehicle's collisions into dents and scrapes on the body
+function takeImpacts(dt) {
+  dentT -= dt; scrapeT -= dt; saveDmgT -= dt;
+  const list = vehicle.impacts; vehicle.impacts = [];
+  if (!list.length) { if (saveDmgT < 0 && saveDmgT > -1) { saveDamage(); saveDmgT = -2; } return; }
+  placeCar(0); car.root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(car.frame.matrixWorld).invert();
+  const H = car.damage.hits;
+  for (const im of list) {
+    // contact height in the car's own frame: bumper-to-wing height
+    const p = new THREE.Vector3(im.x, vehicle.y, im.z).applyMatrix4(inv).setY(0.4 + 0.22 * Math.random());
+    const d = new THREE.Vector3(im.nx, 0, im.nz).transformDirection(inv);
+    const r = (v) => Math.round(v * 1000) / 1000;
+    if (im.scrape) {
+      if (scrapeT > 0) continue;
+      scrapeT = 0.08;
+      const amt = Math.min(0.25, im.scrape / 60);
+      if (!car.scrape(p, d, amt)) continue;
+      // fold nearby scrapes together so the saved list stays short
+      const last = H[H.length - 1];
+      if (last && last[6] && Math.hypot(last[0] - p.x, last[2] - p.z) < 0.12) last[6] = Math.min(1, last[6] + amt);
+      else if (H.length < 400) H.push([r(p.x), r(p.y), r(p.z), r(d.x), r(d.z), 0, r(amt)]);
+    } else {
+      if (dentT > 0 || im.v < 2.5) continue;
+      dentT = 0.25;
+      const sev = Math.min(1, Math.max(0.06, (im.v - 2.5) / 16));
+      if (!car.dent(p, d, sev)) continue;
+      if (H.length < 400) H.push([r(p.x), r(p.y), r(p.z), r(d.x), r(d.z), r(sev), 0]);
+      vehicle.pull = car.damage.pull;
+      saveDamage();
+      if (sev > 0.45) toast(sev > 0.8 ? 'Aïe ! That will need a panel beater' : 'Ouch — a fresh dent');
+      syncRepair();
+    }
+  }
+  saveDmgT = 0.5;
+}
+function repairCar() {
+  car.repair(); vehicle.pull = 0; saveDamage(); syncRepair();
+  toast('Carrosserie restored — like new from Sindelfingen');
+}
+function syncRepair() {
+  const n = car.damage.hits.length, el = $('#repair');
+  if (!el) return;
+  el.disabled = !n;
+  el.querySelector('em').textContent = n ? `${car.damage.hits.filter((h) => !h[6]).length} dents, ${car.damage.hits.filter((h) => h[6]).length} scrapes${Math.abs(car.damage.pull) > 0.01 ? ', steering pulls' : ''}` : 'not a scratch';
+}
+$('#repair').addEventListener('click', repairCar);
+
 function placeCar(dt) {
   car.root.position.set(vehicle.x, vehicle.y, vehicle.z);
   car.root.rotation.set(-vehicle.pitch, vehicle.yaw, vehicle.roll, 'YXZ');
@@ -389,6 +443,7 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (mode === 'drive') { vehicle.update(dt, readInput()); odo += Math.abs(vehicle.vx) * dt; }
   else vehicle.update(dt, { throttle: 0, brake: 0, steer: 0, hand: true });
+  takeImpacts(dt);
   const prevT = sky.time;
   if (cfg.day > 0) sky.time = (sky.time + dt * (24 / (cfg.day * 60))) % 24;
   if (sky.time < prevT - 12) dayIdx++; else if (sky.time > prevT + 12) dayIdx = (dayIdx + 6) % 7;

@@ -17,6 +17,7 @@ export class Vehicle {
     this.steer = 0; this.throttle = 0; this.brake = 0; this.hand = 0;
     this.pitch = 0; this.roll = 0; this.ax = 0; this.ay = 0;
     this.slip = 0; this.offroad = 0; this.bump = 0; this.shiftT = 0;
+    this.impacts = []; this.pull = 0; // pull: steering knocked off-centre by crash damage
     this.susp = { pitch: 0, roll: 0, vp: 0, vr: 0, h: 0, vh: 0 };
   }
 
@@ -39,7 +40,7 @@ export class Vehicle {
     if (!(dt > 0)) return;
     // input smoothing
     const steerRate = 2.6;
-    const target = clamp(inp.steer, -1, 1) / (1 + Math.abs(this.vx) / 24);
+    const target = clamp(clamp(inp.steer, -1, 1) + this.pull, -1, 1) / (1 + Math.abs(this.vx) / 24);
     this.steer += clamp(target - this.steer, -steerRate * dt, steerRate * dt);
     this.throttle = lerp(this.throttle, inp.throttle, 1 - Math.exp(-dt * 8));
     this.brake = lerp(this.brake, inp.brake, 1 - Math.exp(-dt * 10));
@@ -137,7 +138,7 @@ export class Vehicle {
     for (const off of [1.35, 0, -1.35]) {
       const cx = nx + s * off, cz = nz + c * off;
       const hit = w.collide(cx, cz, 0.88);
-      if (hit) this.resolve(hit, (p) => { nx += p.x; nz += p.z; });
+      if (hit) this.resolve(hit, (p) => { nx += p.x; nz += p.z; }, cx - hit.nx * 0.88, cz - hit.nz * 0.88);
     }
     // parapets on the corniche and the sea
     const q2 = w.roadQuery(nx, nz);
@@ -148,28 +149,37 @@ export class Vehicle {
       if (wall && q2.d > lim - 0.9 && q2.d < lim + 3) {
         const pen = q2.d - (lim - 0.9);
         const sn = Math.sign(q2.side);
-        this.resolve({ nx: -rp.nx * sn, nz: -rp.nz * sn, pen }, (p) => { nx += p.x; nz += p.z; });
+        // contact on whichever end of the car is nearer the wall
+        let bx = nx, bz = nz, bd = -1e9;
+        for (const off of [1.35, 0, -1.35]) { const px = nx + s * off, pz = nz + c * off, dd = (px - nx) * rp.nx * sn + (pz - nz) * rp.nz * sn; if (dd > bd) { bd = dd; bx = px; bz = pz; } }
+        this.resolve({ nx: -rp.nx * sn, nz: -rp.nz * sn, pen }, (p) => { nx += p.x; nz += p.z; }, bx + rp.nx * sn * 0.88, bz + rp.nz * sn * 0.88);
       }
     }
     if (w.heightRaw(nx + s * 2.2, nz + c * 2.2) < 0.25 || Math.abs(nx) > 1850 || Math.abs(nz) > 1850) {
       nx = this.x; nz = this.z;
+      if (Math.abs(this.vx) > 2) this.impacts.push({ x: this.x + s * 2.2 * Math.sign(this.vx), z: this.z + c * 2.2 * Math.sign(this.vx), nx: -s * Math.sign(this.vx), nz: -c * Math.sign(this.vx), v: Math.abs(this.vx) });
       this.vx *= -0.2; this.vy = 0; this.bump = 0.4; this.lastHit = 1;
     }
     this.x = nx; this.z = nz;
   }
 
-  resolve(hit, push) {
+  resolve(hit, push, px, pz) {
     push({ x: hit.nx * hit.pen, z: hit.nz * hit.pen });
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     // world velocity
     let wx = this.vx * s + this.vy * c, wz = this.vx * c - this.vy * s;
     const vn = wx * hit.nx + wz * hit.nz;
     if (vn < 0) {
-      if (-vn > 2) { this.bump = 0.5; this.lastHit = clamp(-vn / 15, 0.2, 1); }
+      if (-vn > 2) { this.bump = 0.5; this.lastHit = clamp(-vn / 15, 0.2, 1); if (px !== undefined) this.impacts.push({ x: px, z: pz, nx: hit.nx, nz: hit.nz, v: -vn }); }
       wx -= 1.25 * vn * hit.nx; wz -= 1.25 * vn * hit.nz;
       wx *= 0.85; wz *= 0.85;
       this.vx = wx * s + wz * c; this.vy = wx * c - wz * s;
       this.r *= 0.5;
+    }
+    // sliding along a wall: no dent, but the paint gets scraped
+    if (px !== undefined && vn > -2) {
+      const tan = Math.hypot(wx - vn * hit.nx, wz - vn * hit.nz);
+      if (tan > 3) this.impacts.push({ x: px, z: pz, nx: hit.nx, nz: hit.nz, v: 0, scrape: tan });
     }
   }
 

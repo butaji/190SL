@@ -61,6 +61,18 @@ Every element copies the 190 SL's own dashboard, measured from photos of origina
 
 The map is the only instrument the real car does not have; it is drawn as one more of its gauges.
 
+## Damage
+
+Hitting trees, houses, walls or the corniche parapet leaves marks that stay:
+
+- the panel, chrome and lamps around the point of impact are pushed in along the blow, with
+  creases, and harder knocks make deeper and wider dents;
+- the paint around a dent, and along a wall you slide against, is scraped down to primer and
+  scored steel, losing its gloss;
+- a hard knock near a front wheel bends the steering, and the car pulls to that side;
+- every dent and scrape is saved in the browser and comes back on the next visit. RÉPARER in the
+  Atelier restores the car.
+
 ## Colours
 
 The Atelier offers the factory colours documented for the 190 SL. Paint is listed with DB codes.

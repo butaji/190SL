@@ -96,6 +96,10 @@ button { font: inherit; cursor: pointer; color: inherit; }
 .range { display: grid; gap: 4px; font-weight: 500; }
 .range b { font: 400 22px var(--cond); color: var(--ink); margin-left: 6px; }
 .range input { width: 100%; accent-color: #1b1b1b; height: 28px; }
+.repair { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; padding: 6px 16px; border: 1.5px solid #1b1b1b; border-radius: 999px; background: transparent; color: var(--ink); font: 500 17px var(--cond); letter-spacing: 0.2em; cursor: pointer; }
+.repair em { font: 400 13px var(--font); letter-spacing: 0; color: var(--ink2); font-style: normal; }
+.repair:hover:not(:disabled) { background: #1b1b1b; color: var(--num); }
+.repair:disabled { opacity: 0.45; cursor: default; }
 /* the start button is the horn ring: chrome on black bakelite */
 #go { position: sticky; bottom: 8px; z-index: 2; width: 100%; margin-top: 14px; min-height: 58px; border: 0; border-radius: 999px; color: var(--num);
   background: radial-gradient(ellipse at 50% 20%, #555, #111 60%, #000); font: 400 24px var(--cond); letter-spacing: 0.3em;

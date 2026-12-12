@@ -236,9 +236,34 @@ export class Car {
       scarf: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, side: THREE.DoubleSide }),
       shirt: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }),
     };
+    // scraped paint: a per-vertex damage value on the body shell mixes the
+    // lacquer towards bare primer and steel, rougher and without clearcoat
+    this.mats.paint.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aDmg;\nvarying float vDmg;\nvarying vec3 vDP;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDmg = aDmg; vDP = position;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vDmg;\nvarying vec3 vDP;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float dmg = clamp(vDmg, 0.0, 1.0);
+          // fine horizontal score marks over a patch of primer
+          float streak = fract(sin(floor(vDP.y * 500.0) * 157.1 + floor(vDP.z * 6.0 + vDP.x * 6.0) * 7.13) * 9137.31);
+          float edge = fract(sin(dot(floor(vDP * vec3(40.0, 120.0, 40.0)), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+          float scrape = smoothstep(0.25, 0.8, dmg * (0.7 + 0.5 * edge));
+          vec3 bare = mix(vec3(0.17, 0.165, 0.16), vec3(0.42, 0.41, 0.4), pow(streak, 3.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, bare, scrape);`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.7, clamp(vDmg * 1.4, 0.0, 1.0));')
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= 1.0 - clamp(vDmg * 1.5, 0.0, 1.0);');
+    };
+    this.damage = { hits: [], pull: 0 };
     this.state = { roof: 'open', fold: 1, hard: 1, win: 0, lights: 0, brake: 0, steer: 0, spin: 0 };
     this.target = { roof: 'open' };
     this.build();
+    // every mesh drawn with the shell's paint needs the damage attribute
+    this.root.traverse((o) => {
+      if (o.isMesh && o.material === this.mats.paint && !o.geometry.attributes.aDmg)
+        o.geometry.setAttribute('aDmg', new THREE.BufferAttribute(new Float32Array(o.geometry.attributes.position.count), 1));
+    });
   }
 
   build() {
@@ -257,6 +282,7 @@ export class Car {
     const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
     const shell = add(bodyGeometry(coarse ? 0.0225 : 0.0185), m.paint);
     this.shell = shell;
+    shell.geometry.setAttribute('aDmg', new THREE.BufferAttribute(new Float32Array(shell.geometry.attributes.position.count), 1));
 
     // ray helpers to place parts on the real surface
     // Rays are sphere-traced against the body's distance field rather than
@@ -292,6 +318,7 @@ export class Car {
 
     // surface point + outward normal along a ray
     const hitN = (o, d) => { const p = trace(o, d); return p ? { p, n: normalAt(p) } : null; };
+    this._hitN = hitN;
     const mount = (grp, x, y, front) => {
       const h = hitN(V(x, y, front ? 5 : -5), V(0, 0, front ? -1 : 1));
       grp.position.copy(h.p); grp.lookAt(h.p.clone().add(h.n)); b.add(grp); return h;
@@ -938,6 +965,135 @@ export class Car {
     this.hardTop.position.set(0, hy * 1.6, -hy * 0.6);
     this.hardTop.rotation.x = -hy * 0.25;
     for (const w of this.windows) { w.position.y = -0.32 * (1 - s.win); w.visible = s.win > 0.02; }
+  }
+
+  // ---------- persistent body damage ----------
+  // Every body-side mesh (shell, chrome, lamps, plates) that sits near an
+  // impact is pushed in along the blow with a crumpled fall-off; the paint
+  // around it is scraped. Hits are stored so they can be replayed later.
+  damageTargets() {
+    if (this._dmgT) return this._dmgT;
+    this.frame.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(this.frame.matrixWorld).invert();
+    const seen = new Set(), out = [];
+    const walk = (o) => {
+      if (o === this.cab) return;
+      // a geometry shared by both sides must dent on one side only
+      if (o.isMesh && seen.has(o.geometry)) o.geometry = o.geometry.clone();
+      if (o.isMesh && !seen.has(o.geometry) && o.geometry.attributes.position) {
+        seen.add(o.geometry);
+        const rel = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+        const g = o.geometry;
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        const c = g.boundingSphere.center.clone().applyMatrix4(rel);
+        const r = g.boundingSphere.radius * rel.getMaxScaleOnAxis();
+        out.push({ g, rel, inv: rel.clone().invert(), c, r });
+      }
+      for (const k of o.children) walk(k);
+    };
+    walk(this.frame);
+    return (this._dmgT = out);
+  }
+
+  // p, dir in frame coordinates (dir points into the car); sev 0..1
+  dent(p, dir, sev, batch = false) {
+    dir = dir.clone().setY(0).normalize();
+    // find the panel the blow lands on
+    const h = this._hitN(p.clone().addScaledVector(dir, -1.5), dir);
+    if (!h) return false;
+    const cp = h.p;
+    const R = 0.16 + 0.38 * sev, D = 0.012 + 0.11 * sev, MAXD = 0.17;
+    const v = new THREE.Vector3(), w = new THREE.Vector3(), dl = new THREE.Vector3();
+    for (const t of this.damageTargets()) {
+      if (t.c.distanceTo(cp) > t.r + R) continue;
+      const g = t.g, pa = g.attributes.position, arr = pa.array;
+      const ud = g.userData;
+      if (!ud.rest) { ud.rest = arr.slice(); ud.restN = g.attributes.normal ? g.attributes.normal.array.slice() : null; ud.moved = new Uint8Array(pa.count); }
+      const dmg = g.attributes.aDmg;
+      const m3 = new THREE.Matrix3().setFromMatrix4(t.inv);
+      let any = false;
+      for (let i = 0; i < pa.count; i++) {
+        v.fromArray(arr, i * 3).applyMatrix4(t.rel);
+        const dx = v.x - cp.x, dy = (v.y - cp.y) * 1.25, dz = v.z - cp.z;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > R * R) continue;
+        const f = Math.pow(1 - d2 / (R * R), 2);
+        // creases: buckling ripples across the dent
+        const rip = Math.sin(v.x * 23 + v.y * 31) * Math.sin(v.z * 27 - v.y * 13);
+        w.copy(dir).multiplyScalar(D * f * (1 + 0.3 * rip));
+        w.y -= D * f * 0.25 * sev; // panels sag as they fold
+        dl.copy(w).applyMatrix3(m3);
+        let x = arr[i * 3] + dl.x, y = arr[i * 3 + 1] + dl.y, z = arr[i * 3 + 2] + dl.z;
+        const rx = x - ud.rest[i * 3], ry = y - ud.rest[i * 3 + 1], rz = z - ud.rest[i * 3 + 2];
+        const rl = Math.hypot(rx, ry, rz);
+        if (rl > MAXD) { const k = MAXD / rl; x = ud.rest[i * 3] + rx * k; y = ud.rest[i * 3 + 1] + ry * k; z = ud.rest[i * 3 + 2] + rz * k; }
+        arr[i * 3] = x; arr[i * 3 + 1] = y; arr[i * 3 + 2] = z;
+        ud.moved[i] = 1; any = true;
+        if (dmg) dmg.array[i] = Math.min(1, dmg.array[i] + f * f * (0.25 + 0.8 * sev));
+      }
+      if (any) { ud.dirty = true; pa.needsUpdate = true; if (dmg) dmg.needsUpdate = true; }
+    }
+    // a hard knock near a front wheel bends the steering: the car pulls
+    if (sev > 0.3 && Math.abs(cp.z - AXLE_F) < 0.75 && Math.abs(cp.x) > 0.3)
+      this.damage.pull = clamp(this.damage.pull + Math.sign(cp.x) * 0.035 * sev, -0.09, 0.09);
+    if (!batch) this.finishDamage();
+    return true;
+  }
+
+  // paint only: a slide along a wall
+  scrape(p, dir, amt) {
+    dir = dir.clone().setY(0).normalize();
+    const h = this._hitN(p.clone().addScaledVector(dir, -1.5), dir);
+    if (!h) return false;
+    const cp = h.p, R = 0.34, v = new THREE.Vector3();
+    for (const t of this.damageTargets()) {
+      const dmg = t.g.attributes.aDmg;
+      if (!dmg || t.c.distanceTo(cp) > t.r + R) continue;
+      const arr = t.g.attributes.position.array;
+      for (let i = 0; i < dmg.count; i++) {
+        v.fromArray(arr, i * 3).applyMatrix4(t.rel);
+        // a long, low band: the scrape follows the wall along the flank
+        const dy = (v.y - cp.y) * 3.2, d2 = (v.x - cp.x) ** 2 + dy * dy + (v.z - cp.z) ** 2;
+        if (d2 < R * R) dmg.array[i] = Math.min(1, dmg.array[i] + amt * (1 - d2 / (R * R)));
+      }
+      dmg.needsUpdate = true;
+    }
+    return true;
+  }
+
+  finishDamage() {
+    for (const t of this.damageTargets()) {
+      const g = t.g, ud = g.userData;
+      if (!ud.dirty) continue;
+      ud.dirty = false;
+      if (g.attributes.normal) {
+        g.computeVertexNormals();
+        // keep the original (field-gradient) normals where nothing moved
+        if (ud.restN) { const n = g.attributes.normal.array; for (let i = 0; i < ud.moved.length; i++) if (!ud.moved[i]) { n[i * 3] = ud.restN[i * 3]; n[i * 3 + 1] = ud.restN[i * 3 + 1]; n[i * 3 + 2] = ud.restN[i * 3 + 2]; } }
+      }
+      g.computeBoundingSphere();
+    }
+  }
+
+  // hits: [[x, y, z, dx, dz, sev], ...] in frame coordinates
+  applyHits(hits) {
+    for (const [x, y, z, dx, dz, sv, sc] of hits) {
+      if (sc) this.scrape(new THREE.Vector3(x, y, z), new THREE.Vector3(dx, 0, dz), sc);
+      else this.dent(new THREE.Vector3(x, y, z), new THREE.Vector3(dx, 0, dz), sv, true);
+    }
+    this.finishDamage();
+  }
+
+  repair() {
+    for (const t of this.damageTargets()) {
+      const g = t.g, ud = g.userData;
+      if (!ud.rest) continue;
+      g.attributes.position.array.set(ud.rest); g.attributes.position.needsUpdate = true;
+      if (ud.restN) { g.attributes.normal.array.set(ud.restN); g.attributes.normal.needsUpdate = true; }
+      if (g.attributes.aDmg) { g.attributes.aDmg.array.fill(0); g.attributes.aDmg.needsUpdate = true; }
+      ud.moved.fill(0); g.computeBoundingSphere();
+    }
+    this.damage = { hits: [], pull: 0 };
   }
 
   update(dt, d) {
