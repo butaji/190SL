@@ -4,7 +4,7 @@
 // recesses carved out, then polygonised with surface nets and projected onto
 // the exact surface for smooth, accurate normals.
 import * as THREE from 'three';
-import { clamp, smooth } from './util.js';
+import { clamp, smooth, lerp } from './util.js';
 
 // Axle positions measured from side photos scaled to the 2.40 m wheelbase:
 // a short front overhang and a long tail, as on the real car.
@@ -43,18 +43,20 @@ const T_BOT = bake([[-2.1, 0.34], [-2.0, 0.27], [-1.85, 0.235], [-1.6, 0.22], [1
 // front fender pod: centre y, vertical radius, lateral radius
 const F_YC = bake([[-0.5, 0.55], [0.6, 0.56], [1.6, 0.56], [2.2, 0.55]]);
 const F_RY = bake([[-0.5, 0.2], [0.0, 0.3], [0.6, 0.33], [1.4, 0.32], [1.8, 0.315], [2.2, 0.315]]);
-const F_RX = bake([[-0.2, 0.18], [0.1, 0.22], [0.5, 0.24], [0.9, 0.255], [1.3, 0.262], [1.7, 0.255], [2.2, 0.245]]);
+const F_RX = bake([[-0.2, 0.1], [0.1, 0.13], [0.5, 0.15], [0.9, 0.172], [1.3, 0.186], [1.7, 0.19], [2.2, 0.185]]);
 // rear fender pod: falls away towards the tail lamps
 const R_YC = bake([[-2.1, 0.55], [-1.8, 0.565], [-1.3, 0.585], [-0.3, 0.57]]);
 const R_RY = bake([[-2.1, 0.2], [-1.85, 0.2], [-1.65, 0.24], [-1.45, 0.27], [-1.25, 0.31], [-0.6, 0.31], [-0.25, 0.22]]);
-const R_RX = bake([[-2.1, 0.17], [-1.9, 0.2], [-1.6, 0.225], [-1.3, 0.26], [-1.1, 0.27], [-0.8, 0.25], [-0.4, 0.22], [-0.25, 0.18]]);
+const R_RX = bake([[-2.1, 0.12], [-1.9, 0.135], [-1.7, 0.15], [-1.5, 0.175], [-1.3, 0.205], [-1.1, 0.222], [-0.8, 0.205], [-0.4, 0.17], [-0.25, 0.13]]);
 
-export const F_X = 0.575, R_X = 0.575;
+// fender crowns sit right above the headlamps and tail lamps (front view of
+// the drawing: lamp centres at x 0.69 / 0.66)
+export const F_X = 0.68, R_X = 0.64;
 const F_END = 2.11, F_CAP = 0.2;    // front pod nose (headlamp face)
 export const R_END = -2.0; const R_CAP = 0.3;   // rear pod tail (tail lamp)
 const F_START = -0.2, R_START = -0.25;
 
-export const LAMP = { head: { x: 0.575, y: 0.695, r: 0.098 }, turn: { x: 0.565, y: 0.49, r: 0.048 }, grille: { y: 0.56, a: 0.35, b: 0.15 } };
+export const LAMP = { head: { x: 0.69, y: 0.69, r: 0.098 }, turn: { x: 0.69, y: 0.51, r: 0.048 }, grille: { y: 0.535, a: 0.47, b: 0.13, z: 2.13, k: 0.5 } };
 
 function pod(x, y, z, xc, yc, rx, ry, zEnd, cap, zStart, front) {
   // elongated superellipse tube with blunt rounded ends
@@ -77,8 +79,10 @@ function hull(ax, y, z) {
   const we = w - 0.055 * smooth(0.6, 0.95, y) - 0.06 * smooth(0.42, 0.22, y);
   // crown, and the 190 SL hood power bulge
   let yt = top - 0.05 * xn * xn;
-  const bz = smooth(0.7, 0.95, z) * (1 - smooth(1.7, 1.8, z));
-  yt += 0.034 * bz * Math.exp(-Math.pow(ax / 0.205, 4));
+  // the bulge tapers from 0.2 m at the scuttle to a rounded nose at 2.06 (top view)
+  const bz = smooth(0.7, 0.95, z) * (1 - smooth(1.9, 2.08, z));
+  const bw = lerp(0.2, 0.085, smooth(0.8, 2.0, z));
+  yt += 0.034 * bz * Math.exp(-Math.pow(ax / bw, 4));
   let d = smax(ax - we, y - yt, 0.16);
   d = smax(d, bot - y, 0.12);
   // nose and tail in plan / elevation
@@ -118,7 +122,7 @@ const ARCH = [[AXLE_F, 0.39], [AXLE_R, 0.38]];
 // Each is a path of [z, y] points; thickness follows a taper.
 const BROW_PATHS = [
   { pts: [[2.0, 0.655], [1.85, 0.7], [1.6, 0.722], [1.3, 0.724], [1.0, 0.715], [0.84, 0.708]], pointed: 'end' },
-  { pts: [[-0.38, 0.676], [-0.6, 0.69], [-0.9, 0.7], [-1.3, 0.7], [-1.55, 0.69], [-1.72, 0.676]], pointed: 'start' },
+  { pts: [[-0.38, 0.62], [-0.6, 0.625], [-0.9, 0.615], [-1.3, 0.585], [-1.55, 0.555], [-1.75, 0.52]], pointed: 'start' },
 ];
 export const BROWS = BROW_PATHS.map((b) => {
   const N = 80, P = [];
@@ -171,7 +175,8 @@ export function sdf(x, y, z) {
   {
     const g = LAMP.grille;
     const n = Math.pow(Math.pow(ax / g.a, 4) + Math.pow(Math.abs(y - g.y) / g.b, 4), 0.25);
-    const cut = smax((n - 1) * g.b, 2.02 - z, 0.01);
+    // the grille face follows the nose round in plan
+    const cut = smax((n - 1) * g.b, g.z - g.k * ax * ax - z, 0.01);
     d = smax(d, -cut, 0.012);
   }
   return d;
