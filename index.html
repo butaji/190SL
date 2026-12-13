@@ -10,8 +10,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;400;500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=rings">
-<script type="importmap">{"imports":{"./src/souvenirs.js":"./src/souvenirs.js?v=rings","./src/badges.js":"./src/badges.js?v=rings","three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+<link rel="stylesheet" href="style.css?v=vacances">
+<script type="importmap">{"imports":{"./src/souvenirs.js":"./src/souvenirs.js?v=vacances","./src/badges.js":"./src/badges.js?v=vacances","three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 </head>
 <body>
 <div id="stage"></div>
@@ -33,10 +33,11 @@
     <p class="sub">Drag to orbit · Scroll to zoom · H for a photo</p>
   </header>
   <section>
-    <h3>PARCOURS <em>tours &amp; rings</em></h3>
+    <h3>PARCOURS <em>carnet de voyage</em></h3>
     <div class="seg" id="routes"><button data-route="0">Coast</button><button data-route="1">Cape</button><button data-route="2">Pass</button><button data-route="-1">Cruise</button><button data-route="3">Sierra</button></div>
     <p id="route-info" class="note"></p>
-    <div id="passport" hidden aria-label="Souvenir ribbons"></div>
+    <div id="passport" hidden aria-label="Travel postcards"></div>
+    <div id="album" class="postcard" hidden></div>
     <h4>STEERING</h4>
     <div class="seg"><button data-handling="touring">Touring · assisted</button><button data-handling="sport">Sport · direct</button></div>
   </section>
@@ -106,7 +107,7 @@
   <header class="roll">
     <button class="knob" id="help-btn" title="Keys"><b>i</b></button>
     <h2 id="place">CORNICHE</h2>
-    <button id="collection" hidden title="Find a missing ring or replay a completed tour (Y)"><strong></strong><span></span></button>
+    <button id="collection" hidden title="Find a missing souvenir or replay a completed tour (Y)"><strong></strong><span></span></button>
     <button class="knob" id="atelier-btn" title="Atelier (G)"><b>G</b></button>
   </header>
   <div class="cluster" title="Rev counter · speedometer · oil · water">
@@ -144,13 +145,14 @@
   <p>Drive <b>WASD</b> / <b>ZQSD</b> / arrows · hold <b>↓ / S</b> to brake and reverse in automatic · handbrake <b>Space</b></p>
   <p>Roof <b>R</b> · camera <b>C</b> · headlights <b>L</b> · back to road <b>B</b></p>
   <p>Sierra · <b>V</b> for Ride along · Steer or use the pedals to take over</p>
-  <p>Collect gold rings in any order · <b>Y</b> or tap the count to find a missing ring · <b>B</b> or tap map to recover</p>
+  <p>Collect souvenirs in any order · <b>Y</b> or tap the count to find a missing souvenir · <b>B</b> or tap map to recover</p>
   <p>Gamepad · left stick to steer, triggers to drive and brake, bottom face button for handbrake</p>
   <p>Gears: <b>X</b> auto / manual, <b>E</b> up, <b>F</b> down</p>
   <p>Hour <b>[ ]</b> or drag the knob of the 24 h dial · day length <b>T</b> · rain <b>PLUIE</b></p>
   <p>Radio <b>N</b> next, <b>M</b> mute · hide interface <b>H</b> · atelier <b>G</b></p>
 </div>
+<div id="memory" class="postcard" role="status" hidden></div>
 <div id="toast"></div>
-<script type="module" src="src/main.js?v=rings"></script>
+<script type="module" src="src/main.js?v=vacances"></script>
 </body>
 </html>

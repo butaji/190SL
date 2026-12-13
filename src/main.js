@@ -77,7 +77,7 @@ const grade = new ShaderPass({
       float l = dot(c, vec3(0.299,0.587,0.114));
       c = mix(c, c * vec3(1.06, 1.0, 0.9), warmth * smoothstep(0.35, 1.0, l));
       c = mix(c, c * vec3(0.92, 1.0, 1.06), warmth * 0.6 * (1.0 - smoothstep(0.0, 0.35, l)));
-      c = mix(vec3(l), c, 1.015);
+      c = mix(vec3(l), c, 1.025);
       c = c * 1.03 - 0.008;
       vec2 d = vUv - 0.5; c *= 1.0 - vig * dot(d, d) * 0.9;
       c += (h(vUv * 931.7) - 0.5) * 0.006;
@@ -120,11 +120,13 @@ function applyTier() {
   const q = profiles[name];
   if (previous?.cube !== q.cube) reflections.configure(q.cube);
   bloom.enabled = name !== 'Low';
+  updateShadows?.setSize?.(q.shadow);
   if (previous?.samples !== q.samples) {
-    for (const target of [composer.renderTarget1, composer.renderTarget2]) {
-      target.dispose();
-      target.samples = Math.min(renderer.capabilities.maxSamples, q.samples);
-    }
+    // Resolve multisampling at the scene pass. The temporal pass copies
+    // its output from the single-sample buffer into frame history.
+    const target = composer.readBuffer;
+    target.dispose();
+    target.samples = Math.min(renderer.capabilities.maxSamples, q.samples);
   }
   const shadow = sky.sun.shadow;
   if (previous?.shadow !== q.shadow) {
@@ -247,6 +249,7 @@ async function init() {
   syncRotary();
   buildGarageUI();
   updateShadows = configureShadows(scene,camera,sky);
+  updateShadows.setSize?.(profiles[activeTier].shadow);
   status('Warming up the engine…'); await wait();
   // compile every shader before the first frame; in parallel where the browser allows it
   try { await renderer.compileAsync(scene, camera); } catch (e) { renderer.compile(scene, camera); }
@@ -301,6 +304,17 @@ function buildGarageUI() {
   $('#presets').innerHTML = PRESETS.map((p, i) => `<button class="preset key" data-i="${i}" style="--c:${PAINTS.find((x) => x.code === p.paint).hex};--l:${LEATHERS.find((x) => x.name === p.leather).hex}"><i></i>${p.name}</button>`).join('');
   syncControls();
 }
+function showPostcard(el, trail, i) {
+  const tour = trail.tour;
+  el.hidden = false;
+  el.style.setProperty('--enamel', tour.enamel);
+  const heading = document.createElement('strong');
+  heading.textContent = tour.name + ' · ' + String(i+1).padStart(2,'0') + ' / ' + tour.notes.length;
+  const note = document.createElement('p');
+  note.textContent = tour.notes[i];
+  el.replaceChildren(heading, note);
+}
+let memoryTime = 0;
 function routeMenu() {
   for (const button of document.querySelectorAll('[data-route]')) {
     const selected = Number(button.dataset.route) === route;
@@ -309,22 +323,27 @@ function routeMenu() {
   }
   const trail = trails?.[route];
   $('#route-info').textContent = world.desert ? 'Sierra · Drive the 190 SL solo through 11 km of desert and mountain bends. Tap Ride along for the cinematic drive.' : trail
-    ? trail.tour.name + ' · ' + trail.total + ' / ' + trail.tour.count + ' rings · Collect six in a row for a star and a magnet for the next three.'
+    ? trail.tour.title + ' & champagne · ' + trail.total + ' / ' + trail.tour.count + ' · Complete a set of six for a postcard. Take them in order for a star and a magnet.'
     : 'Explore the Riviera freely without collectibles.';
+  $('#album').hidden = true;
   $('#passport').hidden = !trail;
   if (trail) {
+    if (trail.cards.size) showPostcard($('#album'),trail,[...trail.cards].at(-1));
     $('#passport').style.setProperty('--enamel',trail.tour.enamel);
     $('#passport').replaceChildren(...Array.from({length:trail.tour.count/6},(_,i)=>{
-      const mark = document.createElement('span');
+      const mark = document.createElement('button');
+      mark.disabled = !trail.cards.has(i);
+      mark.onclick = () => showPostcard($('#album'), trail, i);
       const earned = trail.stars.has(i);
       const count = trail.items.slice(i*6,i*6+6).filter(p=>p.taken).length;
-      mark.textContent = earned ? '★' : count===6 ? '☀' : count ? count+'/6' : '·';
-      mark.className = earned ? 'earned' : count===6 ? 'filled' : '';
-      mark.title = 'Ribbon '+(i+1)+' · '+(earned ? 'Star earned' : count+' of 6');
+      mark.textContent = earned ? '★' : trail.cards.has(i) ? '✉' : count ? count+'/6' : '·';
+      mark.className = earned ? 'earned' : trail.cards.has(i) ? 'filled' : '';
+      mark.title = 'Postcard '+(i+1)+' · '+(mark.disabled ? count+' of 6' : 'Read again');
+      mark.setAttribute('aria-label',mark.title);
       return mark;
     }));
   }
-  const action = world.desert ? 'START SIERRA' : !trail ? 'EN ROUTE' : trail.complete ? 'PLAY AGAIN' : trail.total ? 'RESUME' : 'COLLECT RINGS';
+  const action = world.desert ? 'START SIERRA' : !trail ? 'EN ROUTE' : trail.complete ? 'PLAY AGAIN' : trail.total ? 'RESUME' : 'BON VOYAGE';
   $('#go').innerHTML = (car.damage.disabled ? 'REPAIR CAR' : action) + ' <span>↵</span>';
 }
 $('#routes').addEventListener('click', e => {
@@ -431,7 +450,7 @@ function findBadge() {
   reflections.invalidate();
   cineCam = null;
   updateCamera(0, true);
-  toast('Follow the gold rings · Six in a row earns a star');
+  toast(run.tour.title + ' · Six for a postcard');
 }
 $('#collection').addEventListener('click', findBadge);
 function startDriving() {
@@ -460,6 +479,7 @@ function startDriving() {
   else toast('Bonne route ! Arrows / WASD to drive');
 }
 function openGarage() {
+  $('#memory').hidden = true;
   run = null;
   setGuided(false);
   debris.clear();
@@ -752,11 +772,11 @@ function updateCamera(dt, snap) {
     if (rearward !== reversing) { reversing = rearward; snap = true; }
     const back = reversing ? -1 : 1;
     const a = camYaw + look.yaw + (back < 0 ? Math.PI : 0);
-    const dist = (far ? 11 : 6.85) + Math.abs(vehicle.vx) * 0.03;
+    const dist = (far ? 11 : 6.45) + Math.abs(vehicle.vx) * 0.03;
     // Match the slope beneath the wheels. Keep the next bend in view on
     // descents and look slightly into a turn before the car completes it.
     const slope = Math.sin(vehicle.pitch) * Math.cos(a - vehicle.yaw);
-    const lift = (far ? 3.6 : 2.06) + Math.min(0.56, Math.abs(vehicle.vx)*0.022);
+    const lift = (far ? 3.6 : 1.87) + Math.min(0.56, Math.abs(vehicle.vx)*0.022);
     want.set(p.x - Math.sin(a) * dist, p.y + lift - slope * dist + look.pitch * 3, p.z - Math.cos(a) * dist);
     // keep the camera out of houses and trees
     for (let k = 0; k < 6 && world.collide(want.x, want.z, 0.5); k++) want.lerp(new THREE.Vector3(p.x, want.y, p.z), 0.3);
@@ -764,7 +784,7 @@ function updateCamera(dt, snap) {
     if (want.y < gh) want.y = gh;
     const lead = a + clamp(vehicle.r * 0.35, -0.22, 0.22);
     target.set(p.x + Math.sin(lead) * 3.5, p.y + 0.64 + 3.5 * slope, p.z + Math.cos(lead) * 3.5);
-    fov = 52 + Math.min(14, Math.abs(vehicle.vx) * 0.25);
+    fov = 49 + Math.min(14, Math.abs(vehicle.vx) * 0.25);
   }
   if (snap) { camPos.copy(want); camLook.copy(target); }
   else { camPos.lerp(want, 1 - Math.exp(-dt * 7)); camLook.lerp(target, 1 - Math.exp(-dt * 10)); }
@@ -779,11 +799,11 @@ function updateHeader() {
   $('#place').hidden = !!run;
   $('#collection').hidden = !run;
   if (run) {
-    setText('#collection strong', '◯  ' + run.total + ' / ' + run.tour.count + '  ·  ' + (run.complete ? 'Bravo !' : 'Rings'));
+    setText('#collection strong', run.total + ' / ' + run.tour.count + '  ·  ' + (run.complete ? 'Bravo !' : 'Souvenirs'));
     const beads = '●'.repeat(run.chain) + '○'.repeat(6-run.chain);
     const close = run.items.some(p=>!p.taken && Math.hypot(vehicle.x-p.x,vehicle.z-p.z)<80);
     setText('#collection span', run.complete ? '★ '+run.stars.size+' · Tap to replay' :
-      run.chain && close ? beads+'  ★ '+run.stars.size : 'Tap to find a ring');
+      run.chain && close ? beads+'  ★ '+run.stars.size : 'Tap to find a souvenir');
   }
   let best = null, bd = 520;
   for (const p of places) { const d = Math.hypot(p.x - vehicle.x, p.z - vehicle.z); if (d < bd) { bd = d; best = p; } }
@@ -827,9 +847,14 @@ function frame() {
     odo += Math.abs(vehicle.vx) * dt;
   }
   else vehicle.updateSuspension(dt);
+  if (memoryTime>0 && (memoryTime-=dt)<=0) $('#memory').hidden = true;
   const hit = !car.damage.disabled && run?.collect(x0,z0,vehicle);
   if (hit) {
     audio.chime(run.chain,run.complete,hit.perfect);
+    if (hit.postcard !== null) {
+      showPostcard($('#memory'),run,hit.postcard);
+      memoryTime = 5;
+    }
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       $('#collection strong').animate([{transform:'scale(1.17)',color:'#fff'},{transform:'scale(1)'}],{duration:290});
     }
@@ -889,7 +914,9 @@ function frame() {
 }
 function resize() {
   if (activeTier) {
-    const maxRatio = Math.min(devicePixelRatio, profiles[activeTier].ratio);
+    const maxRatio = activeTier === 'Ultra' && cfg.quality !== 'Auto'
+      ? Math.min(2,Math.max(devicePixelRatio,Math.min(1.5,Math.sqrt(6000000/(innerWidth*innerHeight)))))
+      : Math.min(devicePixelRatio, profiles[activeTier].ratio);
     const budget = [1100000,1900000,3500000,6000000][meter.level];
     pixelRatio = cfg.quality === 'Auto'
       ? Math.min(maxRatio,Math.sqrt(budget/(innerWidth*innerHeight)))*meter.scale : maxRatio;

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, smooth, noise, rng, canvasTex } from './util.js';
 import { coastZ, ROAD_W, HALF, PLACES } from './world.js';
-import { boxUV, detailMaterial, leafMaterial, barkMaterial, tuftTexture } from './pbr.js';
+import { TEX, boxUV, detailMaterial, leafMaterial, barkMaterial, tuftTexture } from './pbr.js';
 
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), tmpE = new THREE.Euler();
 
@@ -113,10 +113,10 @@ function treeGeoms() {
       const y = i === 0 ? 10.7 : 8.25 + r() * 2.1;
       const s = new THREE.IcosahedronGeometry(rad, 2);
       s.scale(1, 0.42, 1).translate(Math.cos(a) * d, y, Math.sin(a) * d);
-      blobs.push(colorize(clean(lumpy(s, 0.14, 0.8, i)), 0x3b5528));
+      blobs.push(colorize(clean(lumpy(s, 0.14, 0.8, i)), 0x5c7437));
       bl.push({ c: [Math.cos(a) * d, y + 0.1, Math.sin(a) * d], r: [rad * 1.02, rad * 0.5, rad * 1.02] });
     }
-    const can = shrink(canopyAO(mergeGeometries(blobs), 8.8, 10.6, 0.5), 0.9, 0.6).translate(0, 1.0, 0);
+    const can = shrink(canopyAO(mergeGeometries(blobs), 8.8, 10.6, 0.71), 0.82, 0.84).translate(0, 1.72, 0);
     // Forks grow into each individual crown, with flared roots below.
     const wood = [], up = new THREE.Vector3(0, 1, 0);
     function limb(a, b, base, tip) {
@@ -137,7 +137,7 @@ function treeGeoms() {
       limb(elbow, end, 0.12, 0.045);
       limb(elbow, end.clone().add(new THREE.Vector3(1.4, 0, -1)), 0.08, 0.032);
     }
-    T.pine = { parts: [[can], wood, [cards(bl, 54, 1.6, 0, 0x526934, 5)]], mats: ['core', 'bark', 'leaf'], r: 0.45 };
+    T.pine = { parts: [[can], wood, [cards(bl, 68, 1.85, 0, 0x8eaa58, 5)]], mats: ['core', 'bark', 'leaf'], r: 0.45 };
   }
   // olive
   {
@@ -209,7 +209,8 @@ function foliageMaterial() {
                    mix(mix(fh(i+vec3(0,0,1)), fh(i+vec3(1,0,1)), f.x), mix(fh(i+vec3(0,1,1)), fh(i+vec3(1,1,1)), f.x), f.y), f.z); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       float clump = fn(vFW * 1.3) * 0.6 + fn(vFW * 4.1) * 0.4;
-      diffuseColor.rgb *= 0.62 + 0.75 * clump;`)
+      diffuseColor.rgb *= 0.6 + 1.1 * clump;
+      if (clump < .31) discard;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       vec3 jit = vec3(fn(vFW * 3.7), fn(vFW * 3.7 + 11.0), fn(vFW * 3.7 + 23.0)) - 0.5;
       normal = normalize(normal + jit * 1.3);`);
@@ -492,8 +493,27 @@ export function buildScenery(world, scene) {
   }
 
   // ---------- trees: instanced ----------
+  // Gardens around the villas and pockets of shade on the corniche.
+  for (const h of houses) {
+    if (h.z<0 || h.kind==='church') continue;
+    for (const sign of [-1,1]) {
+      const x=h.x+Math.cos(h.rot)*sign*(h.w*.5+2.4), z=h.z-Math.sin(h.rot)*sign*(h.w*.5+2.4);
+      if (freeOfRoad(x,z,5) && !world.collide(x,z,1.2) && world.heightRaw(x,z)>2)
+        put('cypress',x,z,.68+scrub()*.54);
+    }
+  }
+  const gardens = rng(559);
+  for (let i=0; i<R.length; i+=7) {
+    const p=R[i];
+    if (coastZ(p.x)-p.z>190 || p.z<0 || gardens()<.21) continue;
+    const side=p.nz>0?-1:1;
+    const d=side*(6.9+gardens()*2.2);
+    const x=p.x+p.nx*d, z=p.z+p.nz*d;
+    if (world.collide(x,z,2) || !freeOfRoad(x,z,2.6)) continue;
+    put('pine',x,z,.83+gardens()*.5,(gardens()-.5)*.21);
+  }
   const detailMeshes = [];
-  const chunk = 400;
+  const chunk = 260;
   for (const [type, list] of Object.entries(inst)) {
     const def = T[type];
     const byChunk = new Map();
@@ -540,7 +560,8 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes) 
   // chunked instancing so off-screen parts are culled
   const chunked = (items, geo, mat, set, shadow = false) => {
     const by = new Map();
-    for (const it of items) { const k = Math.floor(it.x / 400) + ',' + Math.floor(it.z / 400); if (!by.has(k)) by.set(k, []); by.get(k).push(it); }
+    const span = geo === TEX.outcrop ? 80 : 220;
+    for (const it of items) { const k = Math.floor(it.x / span) + ',' + Math.floor(it.z / span); if (!by.has(k)) by.set(k, []); by.get(k).push(it); }
     for (const list of by.values()) {
       const m = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach((it, i) => set(m, it, i));
@@ -662,7 +683,8 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes) 
   world.updateGroundCover = focus => {
     for (const mesh of detailMeshes) {
       const bounds = mesh.boundingSphere;
-      mesh.visible = bounds.center.distanceToSquared(focus) < (bounds.radius + 320) ** 2;
+      const limit = mesh.geometry === TEX.outcrop ? 170 : 320;
+      mesh.visible = bounds.center.distanceToSquared(focus) < (bounds.radius + limit) ** 2;
     }
     for (const strip of strips) strip.visible=strip.boundingSphere.center.distanceToSquared(focus)<95*95;
   };
@@ -701,6 +723,27 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes) 
     if (world.heightRaw(x,z)<2 || world.roadQuery(x,z).d<8 || world.collide(x,z,3)) continue;
     for (let j=0;j<6;j++) rocks.push({x:x+r()*2,z:z+r()*2,s:.08+r()**3*.8});
   }
+  // Place the long edge of the scanned formation along the road cut.
+  if (TEX.outcrop && TEX.coast_diff && TEX.coast_nor_gl) {
+    const mat = new THREE.MeshStandardMaterial({map:TEX.coast_diff,normalMap:TEX.coast_nor_gl,
+      roughness:.89,color:0xede3d3});
+    const sites = [], stoneRandom = rng(1946);
+    for (let i=0; i<R.length; i+=5) {
+      const p=R[i];
+      for (const side of [-1,1]) {
+        const d=(9+stoneRandom()*6)*side;
+        const x=p.x+p.nx*d, z=p.z+p.nz*d, y=world.heightRaw(x,z);
+        if (y<2 || world.collide(x,z,3) || world.roadQuery(x,z).d<8 || (y<p.y+.4 && stoneRandom()<.72)) continue;
+        sites.push({x,y,z,angle:Math.atan2(p.tx,p.tz),rise:clamp(y-p.y,0,5)});
+      }
+    }
+    chunked(sites,TEX.outcrop,mat,(mesh,it,i)=>{
+      const s=.72+stoneRandom()*.51;
+      tmpQ.setFromEuler(tmpE.set(.08*stoneRandom(),it.angle+(stoneRandom()-.5)*.39,(stoneRandom()-.5)*.28,'YXZ'));
+      mesh.setMatrixAt(i,tmpM.compose(tmpP.set(it.x,it.y-.46,it.z),tmpQ,tmpS.set(s,1.26+it.rise*.49,s)));
+    },true);
+  }
+  tmpE.order = 'XYZ';
   const rg = boxUV(colorize(clean(lumpy(new THREE.IcosahedronGeometry(1, 2), 0.35, 1.4, 3)), 0xcfc4ad), 1.6);
   rg.translate(0, 0.25, 0);
   const rm = detailMaterial('rock', { roughness: 0.92, normal: 1.4 });
@@ -715,7 +758,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes) 
 
 function buildHouses(world, scene, houses, r) {
   const walls = [], stones = [], roofs = [], shutters = [], winDark = [], winLit = [];
-  const detail = rng(1753);
+  const detail = rng(1753), garden = rng(8652);
   const wallCols = [0xe6b07a, 0xeec9a3, 0xf1e4c8, 0xdca08c, 0xeed39a, 0xe8d9bd, 0xd8b98f, 0xf3ede0];
   const shutCols = [0x6b8fb5, 0x8aa387, 0x4b8a8c, 0x3f6e9e, 0x9a8bb8, 0x6b7b4a, 0xc8b45a, 0x9b5b4a];
   const roofCols = [0xb25a3c, 0xc46e48, 0xa8533a, 0xbd7a52, 0x9e4d35];
@@ -813,6 +856,28 @@ function buildHouses(world, scene, houses, r) {
     const sc = shutCols[Math.floor(r() * shutCols.length)];
     for (const facade of faces) {
       const {fw, depth, cols, entry, at, sill: entryGround, yaw} = facade;
+      // Bougainvillea branches rooted beside the corners of coastal villas.
+      if (h.z > 0 && garden()<.68 && h.kind!=='church') {
+        const side=garden()<.5?-1:1;
+        const edge=side*(fw/2-.34), foot=at(edge,depth/2+.24);
+        const top=Math.min(yTop-.62,foot+3+garden()*5);
+        const bloomColor = garden()<.63 ? 0xbc1751 : 0xd24a69;
+        const vine = (geo,col) => shutters.push(colorize(clean(geo.rotateY(yaw)),col).applyMatrix4(m));
+        if (top>foot) {
+          vine(new THREE.CylinderGeometry(.037,.085,top-foot,6).translate(edge,(top+foot)/2,depth/2+.17),0x695232);
+          for (let j=0; j<100; j++) {
+            const t=garden(), crest=j<55;
+            const u=edge-side*(crest?t*fw*.63:garden()*.44) + garden()*.54-.27;
+            const v=crest ? top-.44*Math.sin(t*5)-garden()*.8 : lerp(foot,top,t);
+            const z=depth/2+.17+garden()*.21;
+            const size=.12+garden()*.26;
+            vine(new THREE.IcosahedronGeometry(size,0).scale(1,.8,.68).translate(u,v,z),j%2?0x476432:0x294825);
+            if(crest || garden()<.34) {
+              vine(new THREE.IcosahedronGeometry(size*.6,0).translate(u+.055,v-.08,z+size*.6), j%3 ? bloomColor : 0xf48091);
+            }
+          }
+        }
+      }
       // Small barred cellar openings break up downhill retaining walls.
       for (let j=0; j<cols; j++) {
         const u=(j-(cols-1)/2)*fw/cols;
@@ -848,7 +913,7 @@ function buildHouses(world, scene, houses, r) {
         if (y < at(u,depth/2)+0.9 || detail() < 0.07) continue;
         const win = new THREE.BoxGeometry(0.9, 1.3, 0.08);
         const sh1 = new THREE.BoxGeometry(0.48, 1.36, 0.06), sh2 = sh1.clone();
-        const open = r() < 0.6;
+        const open = r() < 0.78;
         sh1.translate(open ? -0.72 : -0.23, 0, open ? 0.06 : 0.1); sh2.translate(open ? 0.72 : 0.23, 0, open ? 0.06 : 0.1);
         const isLit = r() < 0.45;
         (isLit ? winLit : winDark).push(place(colorize(clean(win), isLit ? 0x485058 : 0x1d2226)));
@@ -860,7 +925,7 @@ function buildHouses(world, scene, houses, r) {
         }
         // Iron balconies, terracotta window boxes and striped sun shades.
         // Use a separate seed so these decorations leave the route unchanged.
-        if (open && h.kind !== 'church' && detail() < (f===1 ? 0.61 : 0.4)) {
+        if (open && h.kind !== 'church' && detail() < (f===1 ? 0.92 : 0.64)) {
           if (f > 0) {
             trim(1.65,0.12,0.64,0,-0.78,0.31,0xc9b598);
             for (const dy of [-0.64,-0.08]) trim(1.56,0.036,0.035,0,dy,0.6,0x343533);

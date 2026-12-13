@@ -214,3 +214,29 @@ test('wheel contact follows gradients immediately and resolves diagonal bumps', 
   assert.ok(car.travel[0] > 0 && car.travel[1] < 0);
   assert.ok(car.travel[2] < 0 && car.travel[3] > 0);
 });
+
+test('each Riviera route awards a different keepsake and saves postcards even out of order', () => {
+  const store = new Map();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: k => store.get(k), setItem: (k,v) => store.set(k,v)
+  }});
+  const road = straight().road;
+  const kinds = ['croissant','lemon','lavender'];
+  tours.forEach((tour,i) => {
+    const trail = new Collection(road,0,tour);
+    assert.equal(tour.notes.length,tour.count/6);
+    assert.equal(new Set(tour.notes).size,tour.notes.length);
+    assert.deepEqual(trail.items.slice(0,6).map(p=>p.kind), [...Array(5).fill(kinds[i]),'champagne']);
+    for (const n of [5,0,2,3,4,1]) {
+      const p=trail.items[n];
+      const item=trail.collect(p.x,p.z-1,{...p,z:p.z+1});
+      assert.equal(item.postcard,n===1?0:null);
+    }
+    assert.equal(trail.stars.size,0);
+    trail.replay();
+    const saved = new Collection(road,0,tour);
+    assert.equal(saved.total,0);
+    assert.deepEqual([...saved.cards],[0]);
+  });
+  delete globalThis.localStorage;
+});

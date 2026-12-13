@@ -283,7 +283,7 @@ body.guided .touchpad { opacity: 0.27; }
 body.guided #ride { top: 14px; left: 14px; opacity: 0.78; }
 #collection strong { transform-origin: center; }
 #passport:not([hidden]) { display: flex; gap: 5px; margin: 9px 0; }
-#passport span {
+#passport button { background: transparent; padding: 0;
   display: grid; place-items: center; width: min(7vw, 30px); aspect-ratio: 1;
   color: #655440; border-radius: 50%; border: 1px dashed #85775a;
   font: 600 12px var(--cond);
@@ -291,4 +291,29 @@ body.guided #ride { top: 14px; left: 14px; opacity: 0.78; }
 #passport .earned, #passport .filled {
   border: 2px solid #b68b48; background: var(--enamel); color: #ffda75;
   font-size: 16px; box-shadow: inset 0 1px 3px #0008, 0 1px 1px #fff;
+}
+
+.postcard {
+  position: relative; padding: 13px 15px; color: #392f23; text-align: left;
+  border: 4px solid #fcf4dc; border-image: repeating-linear-gradient(135deg,#bd503a 0 9px,#fff1d4 9px 16px,#32607a 16px 25px,#fff1d4 25px 32px) 4;
+  background: linear-gradient(116deg,#fff8e6,#eedcb8); box-shadow: 0 5px 14px #20180636;
+}
+.postcard strong { font: 600 13px var(--cond); color: var(--enamel); text-transform: uppercase; letter-spacing: .13em; }
+.postcard p { margin: 8px 0 0; font: italic 17px/1.28 Georgia,serif; }
+.postcard::after {
+  content: '☀'; position: absolute; right: 10px; top: 6px; padding: 0 6px;
+  font: 21px Georgia,serif; transform: rotate(7deg); border: 2px dotted #fff2d0;
+  color: #ffe3a0; background: var(--enamel);
+}
+#memory { position: fixed; top: 6%; right: 3%; width: min(306px,31vw); z-index: 16; rotate: 2deg; pointer-events:none; }
+body.photo #memory { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  #memory:not([hidden]) { animation: arrive .44s ease-out; }
+  @keyframes arrive { from { transform: translate(60px,-20px) rotate(8deg); opacity:0; } }
+}
+@media(max-width: 850px) {
+  #memory { top: 76px; width: min(230px,48vw); right: 6px; padding: 7px; }
+  #memory p { font-size: 13px; margin: 3px 0 0; }
+  #memory strong { font-size: 10px; }
+  #memory::after { display:none; }
 }

@@ -1,3 +1,4 @@
+import { TEX } from './pbr.js';
 // Day/night cycle for the Côte d'Azur in high summer (lat 43.5° N).
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
@@ -74,6 +75,26 @@ export class DaySky {
         vec3 veil = light * (1.31-density*0.75-relief*0.95) * (1.0-0.74*overcast);
         retColor = mix(retColor,veil,cloud*smoothstep(0.0,0.1,direction.y)*0.93);
         gl_FragColor = vec4(retColor,1.0);`);
+    // Align the photographic skies to the solar azimuth. Keep the sun disc
+    // from the physical sky so it tracks the shadows and the time of day.
+    if (TEX.afternoon && TEX.sunset) {
+      u.noonMap = {value:TEX.afternoon};
+      u.duskMap = {value:TEX.sunset};
+      this.sky.material.fragmentShader = 'uniform sampler2D noonMap, duskMap;\n' +
+        this.sky.material.fragmentShader.replace('gl_FragColor = vec4(retColor,1.0);', `
+          float azimuth = atan(direction.z,direction.x)-atan(vSunDirection.z,vSunDirection.x);
+          float elevation = asin(clamp(direction.y,0.,1.))*.63661977;
+          vec2 polar = vec2(.598 + azimuth*.15915494, elevation);
+          float daylight = smoothstep(.035,.44,vSunDirection.y);
+          vec3 photo = mix(texture2D(duskMap,polar).rgb*2.1,
+            texture2D(noonMap,polar).rgb*2.75,daylight);
+          float halo = pow(max(cosTheta,0.),90.);
+          photo += vec3(1.,.77,.44)*halo*(.65+3.*sundisk);
+          float altitude = smoothstep(-.11,.04,vSunDirection.y);
+          vec3 radiance = mix(retColor,photo,altitude*(1.-overcast)*.92);
+          radiance += vec3(1.,.83,.52)*sundisk*10.*altitude*(1.-overcast);
+          gl_FragColor=vec4(radiance,1.);`);
+    }
     scene.add(this.sky);
 
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
@@ -177,9 +198,10 @@ export class DaySky {
     const amb = sample(elev, 'amb');
     this.hemi.intensity = 0.6 * amb;
     const fog = sample(elev, 'fog');
-    this.scene.fog.density = rain ? 0.0032 : 0.00087;
+    this.scene.fog.density = rain ? 0.0032 : 0.00135;
     this.scene.fog.color.copy(fog);
-    this.renderer.toneMappingExposure = sample(elev, 'exp');
+    this.renderer.toneMappingExposure = lerp(this.renderer.toneMappingExposure,
+      sample(elev, 'exp') * (rain ? 1.08 : 1), dt ? 1-Math.exp(-dt*3) : 1);
 
     const e = this.env;
     e.lightDir.copy(ld); e.lightCol.copy(this.sun.color).multiplyScalar(this.sun.intensity / 3);

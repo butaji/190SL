@@ -379,7 +379,12 @@ export class World {
           vec3 lit = water * (lightCol * (0.25 + 0.75*sunAmt) * 0.9 + skyCol * 0.35) * ambient;
           float caustic = pow(1.-abs(vn(vW.xz*1.3+g*2.)-.5),18.);
           lit += shallow*caustic*.28*sunAmt*(1.-smoothstep(.4,4.,depth));
-          vec3 col = mix(lit, refl, fres);
+          float swell = vn(vW.xz*.054+g*.8);
+          float glitter = smoothstep(.64,.96,vn(vW.xz*vec2(.31,.74)+time*.25));
+          lit *= .77+.53*swell;
+          refl *= mix(vec3(.4,.76,.97),vec3(.88,1.,1.1),swell);
+          vec3 col = mix(lit, refl, fres*.84);
+          col += skyCol * glitter * .38 * (1.-smoothstep(130.,640.,dist));
           vec3 H = normalize(lightDir + V);
           float spec = pow(max(dot(N, H), 0.0), 420.0) * 22.0 + pow(max(dot(N, H), 0.0), 60.0) * 0.5;
           col += lightCol * spec * step(0.0, lightDir.y + 0.03);

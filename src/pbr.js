@@ -18,8 +18,33 @@ export async function loadTextures(renderer) {
   const loader = new THREE.TextureLoader();
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const jobs = [];
+  const hd = renderer.capabilities.maxTextureSize >= 4096 && !matchMedia('(pointer: coarse)').matches;
+  const detailed = new Set(['stone','roof','rock','plaster','grass','dry']);
+  for (const name of ['afternoon','sunset','needles','coast_diff','coast_nor_gl']) {
+    jobs.push(loader.loadAsync('tex/hd/'+name+(name==='needles'?'.png':'.jpg')).then(t=>{
+      if (name !== 'coast_nor_gl') t.colorSpace = THREE.SRGBColorSpace;
+      if (name === 'sunset' || name === 'afternoon') t.wrapS = THREE.RepeatWrapping;
+      t.anisotropy = aniso;
+      TEX[name] = t;
+    }).catch(()=>{}));
+  }
+  jobs.push(fetch('tex/hd/limestone.bin').then(async response=>{
+    if (!response.ok) return;
+    // Interleaved position, normal and UV in Three.js coordinates.
+    const data = new Float32Array(await response.arrayBuffer());
+    if (data.length%24) return;
+    const buffer = new THREE.InterleavedBuffer(data,8);
+    const geo = new THREE.BufferGeometry();
+    for (const [name,size,offset] of [['position',3,0],['normal',3,3],['uv',2,6]]) {
+      geo.setAttribute(name,new THREE.InterleavedBufferAttribute(buffer,size,offset));
+    }
+    TEX.outcrop = geo;
+  }).catch(()=>{}));
   for (const n of NAMES) for (const s of ['', '_n']) {
-    jobs.push(loader.loadAsync(`tex/${n}${s}.jpg`).then((t) => {
+    const file = n+s+'.jpg';
+    const base = () => loader.loadAsync('tex/'+file);
+    const job = hd && detailed.has(n) ? loader.loadAsync('tex/hd/'+file).catch(base) : base();
+    jobs.push(job.then((t) => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso;
       if (!s) t.colorSpace = THREE.SRGBColorSpace;
       TEX[n + s] = t;
@@ -27,7 +52,7 @@ export async function loadTextures(renderer) {
   }
   await Promise.all(jobs);
   // Keep the original maps as fallbacks for small GPUs and offline caches.
-  if (renderer.capabilities.maxTextureSize >= 4096 && !matchMedia('(pointer: coarse)').matches) {
+  if (hd) {
     await Promise.all([['4k','asphalt'],['gl','asphalt_n'],['rough','rough']].map(async ([file,key]) => {
       try {
         const t = await loader.loadAsync('tex/asphalt_' + file + '.jpg');
@@ -155,14 +180,41 @@ export function terrainMaterial() {
 let _atlas;
 export function leafAtlas() {
   if (_atlas) return _atlas;
-  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const S = 1024, c = document.createElement('canvas'); c.width = c.height = S;
   const x = c.getContext('2d');
+  x.scale(2,2);
   let seed = 7; const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const grey = (v, a = 1) => `rgba(${v | 0},${v | 0},${(v * 0.97) | 0},${a})`;
   const cell = (ci, fn) => { x.save(); x.translate((ci % 2) * 256, ((ci / 2) | 0) * 256); x.beginPath(); x.rect(0, 0, 256, 256); x.clip(); fn(); x.restore(); };
   const inDisc = (r) => { for (;;) { const a = R() * 2 - 1, b = R() * 2 - 1; if (a * a + b * b < 1) return [128 + a * r, 128 + b * r]; } };
   // 0: stone pine: needle tufts
   cell(0, () => {
+    if (TEX.needles) {
+      // The scan includes black padding inside its coarse cutout. Use
+      // luminance for fine needle coverage before compositing the sprays.
+      const image = TEX.needles.image;
+      const twig = document.createElement('canvas');
+      twig.width = image.width;
+      twig.height = image.height;
+      const ctx = twig.getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      const pixels = ctx.getImageData(0, 0, twig.width, twig.height);
+      const data = pixels.data;
+      for (let i = 0; i < data.length; i += 4) {
+        data[i + 3] *= Math.min(1, data[i] / 80);
+        data[i] = data[i + 1] = data[i + 2] = 120 + data[i] * .5;
+      }
+      ctx.putImageData(pixels, 0, 0);
+      for (let t=0; t<48; t++) {
+        const a = t * 2.4, d = Math.sqrt(R())*82;
+        x.save();
+        x.translate(128+Math.sin(a)*d,128+Math.cos(a)*d);
+        x.rotate(Math.PI-a+R()*.75);
+        x.drawImage(twig,-19,-53,38,74);
+        x.restore();
+      }
+      return;
+    }
     for (let t = 0; t < 34; t++) {
       const [cx, cy] = inDisc(92), v = 120 + R() * 110;
       for (let k = 0; k < 34; k++) {
@@ -222,15 +274,17 @@ let _leaf, _bark;
 
 export function leafMaterial() {
   if (_leaf) return _leaf;
-  const m = _leaf = new THREE.MeshStandardMaterial({ vertexColors: true, map: leafAtlas(), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.8 });
+  const m = _leaf = new THREE.MeshStandardMaterial({ vertexColors: true, map: leafAtlas(), alphaTest: 0.31, side: THREE.DoubleSide, roughness: 0.8 });
   m.color.setScalar(2.2);
   m.onBeforeCompile = (sh) => {
     sway(sh, 0.003);
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-      normal = normalize(vNormal);`)
+      normal = normalize(vNormal);
+      // Preserve the green transmitted light on the shaded side of a spray.
+      diffuseColor.rgb = max(diffuseColor.rgb, vColor.rgb*.5);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       // light through the leaves
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.14 * irradiance;`);
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.29 * irradiance;`);
   };
   m.customProgramCacheKey = () => 'leaf-cards';
   return m;

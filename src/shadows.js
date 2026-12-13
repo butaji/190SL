@@ -34,7 +34,7 @@ export function configureShadows(scene, camera, sky) {
         setup.call(this, shader, renderer);
         cascade.call(this, shader, renderer);
       };
-  }
+    }
   }
   register(scene);
   let fov = 0, aspect = 0;
@@ -51,6 +51,15 @@ export function configureShadows(scene, camera, sky) {
     }
     csm.lightDirection.copy(sky.env.lightDir).negate();
     csm.update();
+  };
+  update.setSize = size => {
+    if (size === csm.shadowMapSize) return;
+    csm.shadowMapSize = size;
+    for (const {shadow} of csm.lights) {
+      shadow.mapSize.setScalar(size);
+      shadow.map?.dispose();
+      shadow.map = null;
+    }
   };
   update.register = register;
   return update;

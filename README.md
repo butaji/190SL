@@ -11,7 +11,7 @@ jazz and bossa nova. Built with three.js (vendored, r170) and nothing else.
 
 [Coastal villas](docs/previews/coast.jpg) · [Hill village](docs/previews/village.jpg)
 
-[Sierra sunrise](docs/previews/sierra.jpg) · [Gold rings](docs/previews/souvenirs.jpg)
+[Sierra sunrise](docs/previews/sierra.jpg) · [Riviera souvenirs](docs/previews/souvenirs.jpg)
 
 ## Run
 
@@ -40,7 +40,7 @@ Any static host works too (GitHub Pages, Netlify…).
 | T | Day length |
 | N / M | Next track / mute |
 | B or tap the map | Back on the road |
-| Y or tap the count | Find a missing ring or replay a finished tour |
+| Y or tap the count | Find a missing souvenir or replay a finished tour |
 | V or Ride along | Start or stop the guided Sierra drive |
 | G or Esc | Atelier (colour garage) |
 | H | Hide the interface |
@@ -62,9 +62,14 @@ The gearbox knob shows **R** in reverse. On a standard
 gamepad, steer with the left stick and use the right trigger for gas and the left for braking.
 
 The game opens on **Coast** by the sea. Choose **Cruise** to explore freely. **Coast**, **Cape** and **Pass** have 36, 48 and
-60 gold rings respectively. Follow the gold dots on the map and drive through
-the rings in any order. Collect a ribbon of six in sequence to earn a star in
-the Atelier and a magnet that pulls in the next three rings from up to 3.8 m away. Stars survive replays. Each tour saves its collection locally.
+60 souvenirs respectively. Follow the gold dots on the map. Each set starts with
+five croissants on Coast, Menton lemons on Cape or lavender bouquets on Pass.
+Look for a gold-foiled champagne bottle at the end of each set.
+
+Collect all six in any order to unlock one of 24 postcards. Tap a stamp in the
+Atelier to read it again. Collect all six in sequence to earn a star and a magnet
+that pulls in the next three souvenirs from up to 3.8 m away. Each tour saves its
+progress locally. Stars and postcards survive replays.
 
 **Sierra** in the route menu is a solo drive with an 11.1 km
 desert loop. Select **Start Sierra** and drive, or press **V** for a guided ride
@@ -94,7 +99,9 @@ On fully wet pavement the tyres have 19% less grip. Brake earlier before bends.
 
 **Auto** chooses a starting profile from the screen and hardware, then adjusts
 resolution and graphics settings as frame rate changes. Low also disables bloom.
-Desktop rendering adds temporal anti-aliasing and two 1536 px shadow cascades in place of the single shadow map listed above.
+Desktop rendering adds temporal anti-aliasing and two shadow cascades, each at
+the resolution listed above. Ultra adds supersampling on standard-density displays
+at up to 1.5× per axis within the rendering budget.
 Picking a specific tier locks it until you select Auto again. Local reflections
 refresh one face per frame as the car moves or the light changes. The two cockpit
 mirrors share one rear camera. The side mirror crops the left side of that view.
@@ -216,6 +223,13 @@ Surface textures in `tex/` are CC0 scans from [Poly Haven](https://polyhaven.com
 `pine_bark`. The base textures use 512 px maps. The larger [asphalt scan](https://polyhaven.com/a/asphalt_04)
 uses a brightness-adjusted 4096 px diffuse map, 2048 px OpenGL normal map and
 1024 px roughness map. The FXAA shader and CSM modules come from Three.js r170.
+
+The desktop materials in `tex/hd/` include higher-resolution ground, rock,
+plaster, wall and roof maps from those scans. Additional CC0 assets from
+[Poly Haven](https://polyhaven.com) include sky panoramas adapted from
+`kloofendal_38d_partly_cloudy_puresky` and `qwantani_sunset_puresky`, a pine
+spray from `pine_tree_01` and a simplified mesh and maps from
+`coast_land_rocks_02`.
 
 ## Reference photos
 
