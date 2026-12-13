@@ -78,6 +78,23 @@ export class Vehicle {
 
   update(dt, inp) {
     if (!(dt > 0)) return;
+    if (this.damage?.disabled) {
+      // Cut power immediately, but keep rebound and sliding momentum
+      // until tyre friction and damaged running gear bring the car to rest.
+      this.hand = this.brake = 1;
+      this.throttle = this.rpm = 0;
+      if (Math.hypot(this.vx,this.vy)>0.2) {
+        const steps = Math.ceil(120*dt);
+        for (let i=0; i<steps; i++) this.step(dt/steps,0,0.7);
+        this.rpm = 0;
+      } else {
+        this.vx = this.vy = this.r = this.slip = 0;
+        this.ax = this.ay = 0;
+        this.bump = Math.max(0,this.bump-dt);
+      }
+      this.updateSuspension(dt);
+      return;
+    }
     this.hand = inp.hand ? 1 : 0;
 
     this.throttle = lerp(this.throttle, inp.throttle, 1 - Math.exp(-dt * 8));
@@ -116,12 +133,14 @@ export class Vehicle {
     // engine
     const wheelRpm = (this.vx / R) * 60 / (2 * Math.PI);
     let rpm = Math.abs(wheelRpm * ratio);
-    const clutch = this.shiftT > 0 ? 0 : 1;
+    const clutch = this.shiftT > 0 || this.damage?.disabled ? 0 : 1;
     const launch = this.gear !== 0 ? this.gear === 1 : true;
     if (rpm < 1400 && launch) rpm = lerp(rpm, IDLE + thr * 2600, 1 - smooth(0, 1400, rpm));
     rpm = Math.max(rpm, IDLE);
     this.rpm = lerp(this.rpm, Math.min(rpm, REDLINE + 250), 1 - Math.exp(-dt * 72));
-    let torque = TORQUE(this.rpm) * thr;
+    const engine = this.damage?.engine || 0;
+    const dragDamage = this.damage ? Math.max(...this.damage.wheels) : 0;
+    let torque = TORQUE(this.rpm) * thr * (1-0.82*engine);
     if (this.rpm > REDLINE) torque *= 0.1;
     const engineBrake = (1 - thr) * (14 + this.rpm * 0.004);
     let Fdrive = ((torque - engineBrake * (this.rpm > IDLE + 50 ? 1 : 0)) * ratio * 0.88 / R) * clutch;
@@ -131,7 +150,7 @@ export class Vehicle {
     const vsign = Math.sign(this.vx) || 0;
     let Fbrake = brk * 0.82 * Fz * mu + this.hand * 0.25 * Fz;
     const drag = 0.5 * 1.2 * 0.44 * 1.75 * this.vx * Math.abs(this.vx);
-    const roll = (0.014 + this.offroad * 0.05) * Fz * vsign;
+    const roll = (0.014 + this.offroad * 0.05 + dragDamage * 0.095) * Fz * vsign;
     // slope
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     const ahead = w.heightAt(this.x + fx * 1.2, this.z + fz * 1.2), behind = w.heightAt(this.x - fx * 1.2, this.z - fz * 1.2);
@@ -176,26 +195,25 @@ export class Vehicle {
     let nx = this.x + (this.vx * s + this.vy * c) * dt;
     let nz = this.z + (this.vx * c - this.vy * s) * dt;
 
-    // collisions: three circles along the car
+    // The mass centre is behind the front axle. Sample the bumper
+    // ends and sides separately so oblique strikes catch the leading corner.
     this.bump = Math.max(0, this.bump - dt);
-    for (const off of [1.35, 0, -1.35]) {
-      const cx = nx + s * off, cz = nz + c * off;
-      const hit = w.collide(cx, cz, 0.88);
-      if (hit) this.resolve(hit, (p) => { nx += p.x; nz += p.z; }, cx - hit.nx * 0.88, cz - hit.nz * 0.88);
-    }
-    // parapets on the corniche and the sea
-    const q2 = w.roadQuery(nx, nz);
-    if (q2.i >= 0) {
-      const rp = w.road[q2.i];
-      const wall = q2.side > 0 ? rp.wallL : rp.wallR;
-      const lim = 4.5 + 0.6;
-      if (wall && q2.d > lim - 0.9 && q2.d < lim + 3) {
-        const pen = q2.d - (lim - 0.9);
-        const sn = Math.sign(q2.side);
-        // contact on whichever end of the car is nearer the wall
-        let bx = nx, bz = nz, bd = -1e9;
-        for (const off of [1.35, 0, -1.35]) { const px = nx + s * off, pz = nz + c * off, dd = (px - nx) * rp.nx * sn + (pz - nz) * rp.nz * sn; if (dd > bd) { bd = dd; bx = px; bz = pz; } }
-        this.resolve({ nx: -rp.nx * sn, nz: -rp.nz * sn, pen }, (p) => { nx += p.x; nz += p.z; }, bx + rp.nx * sn * 0.88, bz + rp.nz * sn * 0.88);
+    const push = p => { nx += p.x; nz += p.z; };
+    for (const [off,radius] of [[1.07,0.86],[-1.5,0.86],[-0.21,0.87]]) {
+      const cx = nx+s*off, cz = nz+c*off;
+      let hit = w.collide(cx,cz,radius);
+      const q = w.roadQuery(cx,cz);
+      if (q.i >= 0 && q.d > 4.99-radius && q.d < 6) {
+        const rp = w.road[q.i], sign = Math.sign(q.side);
+        const pen = q.d + radius - 4.99;
+        if ((sign>0 ? rp.wallL : rp.wallR) && (!hit || pen>hit.pen)) {
+          hit = { nx:-rp.nx*sign,nz:-rp.nz*sign,pen,width:4,wall:true };
+        }
+      }
+      if (hit) {
+        const lx = -radius*(c*hit.nx-s*hit.nz);
+        const lz = off-radius*(s*hit.nx+c*hit.nz);
+        this.resolve(hit,push,cx-hit.nx*radius,cz-hit.nz*radius,lx,lz);
       }
     }
     if (w.heightRaw(nx + s * 2.2, nz + c * 2.2) < 0.25 || Math.abs(nx) > 1850 || Math.abs(nz) > 1850) {
@@ -206,23 +224,31 @@ export class Vehicle {
     this.x = nx; this.z = nz;
   }
 
-  resolve(hit, push, px, pz) {
-    push({ x: hit.nx * hit.pen, z: hit.nz * hit.pen });
+  resolve(hit, push, px, pz, lx, lz) {
+    push({x:hit.nx*hit.pen,z:hit.nz*hit.pen});
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
-    // world velocity
-    let wx = this.vx * s + this.vy * c, wz = this.vx * c - this.vy * s;
-    const vn = wx * hit.nx + wz * hit.nz;
-    if (vn < 0) {
-      if (-vn > 2) { this.bump = 0.5; this.lastHit = clamp(-vn / 15, 0.2, 1); if (px !== undefined) this.impacts.push({ x: px, z: pz, nx: hit.nx, nz: hit.nz, v: -vn }); }
-      wx -= 1.25 * vn * hit.nx; wz -= 1.25 * vn * hit.nz;
-      wx *= 0.85; wz *= 0.85;
-      this.vx = wx * s + wz * c; this.vy = wx * c - wz * s;
-      this.r *= 0.5;
-    }
-    // sliding along a wall: no dent, but the paint gets scraped
-    if (px !== undefined && vn > -2) {
-      const tan = Math.hypot(wx - vn * hit.nx, wz - vn * hit.nz);
-      if (tan > 3) this.impacts.push({ x: px, z: pz, nx: hit.nx, nz: hit.nz, v: 0, scrape: tan });
+    const nx = c*hit.nx-s*hit.nz, nz = s*hit.nx+c*hit.nz;
+    const arm = lz*nx-lx*nz;
+    const vn = this.vy*nx+this.vx*nz+this.r*arm;
+    if (vn >= 0) return;
+    const tangent = this.vy*nz-this.vx*nx;
+    // Off-centre impulses also spin the body. Crumpling absorbs more
+    // energy at speed. Limit friction by the normal impulse.
+    const bounce = lerp(0.23,0.045,smooth(2,16,-vn));
+    const impulse = -(1+bounce)*vn/(1/MASS+arm*arm/IZ);
+    const friction = clamp(-tangent*MASS,-0.36*impulse,0.36*impulse);
+    this.vx += (impulse*nz-friction*nx)/MASS;
+    this.vy += (impulse*nx+friction*nz)/MASS;
+    this.r = clamp(this.r+arm*impulse/IZ,-3.6,3.6);
+    const event = { x:px,z:pz,lx,lz,nx:hit.nx,nz:hit.nz,dx:nx,dz:nz,width:hit.width || 4,wall:hit.wall };
+    if (-vn > 2) {
+      this.bump = 0.5;
+      this.lastHit = clamp(-vn/15,0.2,1);
+      this.susp.vp += nz*this.lastHit*0.42;
+      this.susp.vr += nx*this.lastHit*0.46;
+      this.impacts.push({...event,v:-vn});
+    } else if (Math.abs(tangent)>3) {
+      this.impacts.push({...event,v:0,scrape:Math.abs(tangent)});
     }
   }
 

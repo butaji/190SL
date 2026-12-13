@@ -21,6 +21,21 @@ export class Audio {
     this.onError = () => {};
   }
 
+  chime(count, complete, perfect) {
+    const c = this.ctx;
+    if (!c || !this.engineVolume) return;
+    const notes = [523.25,659.25,784,880,1046.5,1318.5];
+    for (const [i,hz] of (complete ? [784,988,1175,1568] : perfect ? [1318.5,1568,2093] : [notes[Math.max(0,count-1)%6]]).entries()) {
+      const t = c.currentTime + i*0.105, osc = c.createOscillator(), g = c.createGain();
+      osc.frequency.value = hz;
+      g.gain.setValueAtTime(0,t);
+      g.gain.linearRampToValueAtTime(0.105*this.engineVolume,t+0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001,t+0.45);
+      osc.connect(g).connect(this.master);
+      osc.start(t); osc.stop(t+0.46);
+    }
+  }
+
   start() {
     if (this.ctx) {
       this.ctx.resume();
@@ -180,7 +195,7 @@ export class Audio {
     this.squealG.gain.setTargetAtTime(sq * 0.12, t, 0.05);
     this.squealBP.frequency.setTargetAtTime(900 + sp * 8, t, 0.1);
     this.gravelG.gain.setTargetAtTime(v.offroad * clamp(sp / 15, 0, 1) * 0.25, t, 0.1);
-    this.engBus.gain.setTargetAtTime(this.engineVolume * (cockpit ? 0.92 : 0.78), t, 0.2);
+    this.engBus.gain.setTargetAtTime(v.damage?.disabled ? 0 : this.engineVolume * (cockpit ? 0.92 : 0.78), t, 0.2);
     this.cicadaG.gain.setTargetAtTime(day * 0.02 * (open ? 1 : 0.4), t, 0.5);
     if (v.bump > 0.45 && !this._bumped) { this._bumped = true; this.thud(v.lastHit || 0.5); }
     if (v.bump < 0.1) this._bumped = false;
@@ -189,6 +204,19 @@ export class Audio {
     const C = this.ctx, t = C.currentTime;
     const o = C.createOscillator(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.2);
     const g = C.createGain(); g.gain.setValueAtTime(0.6 * a, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
-    o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.35);
+    o.connect(g).connect(this.engBus); o.start(t); o.stop(t + 0.35);
+    const noise = C.createBufferSource();
+    const buffer = C.createBuffer(1,Math.ceil(C.sampleRate*0.52),C.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i=0; i<data.length; i++) {
+      const sec = i/C.sampleRate;
+      data[i] = (Math.random()*2-1)*Math.exp(-sec*10)*(0.48+0.32*Math.cos(sec*71));
+    }
+    noise.buffer = buffer;
+    const filter = C.createBiquadFilter();
+    filter.type = 'lowpass'; filter.frequency.value = 900+a*3800;
+    const gain = C.createGain(); gain.gain.value = this.engineVolume*a;
+    noise.connect(filter).connect(gain).connect(this.master);
+    noise.start(t);
   }
 }

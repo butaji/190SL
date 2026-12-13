@@ -11,6 +11,8 @@ jazz and bossa nova. Built with three.js (vendored, r170) and nothing else.
 
 [Coastal villas](docs/previews/coast.jpg) · [Hill village](docs/previews/village.jpg)
 
+[Sierra sunrise](docs/previews/sierra.jpg) · [Sun badges](docs/previews/souvenirs.jpg)
+
 ## Run
 
 It needs a static web server, because ES modules don't load from `file://`:
@@ -37,7 +39,8 @@ Any static host works too (GitHub Pages, Netlify…).
 | T | Day length |
 | N / M | Next track / mute |
 | B or tap the map | Back on the road |
-| Y or tap the timer | Restart the time trial |
+| Y or tap the count | Find a missing badge or replay a finished tour |
+| V or Ride along | Start or stop the guided Sierra drive |
 | G or Esc | Atelier (colour garage) |
 | H | Hide the interface |
 
@@ -48,18 +51,24 @@ turn is one hour), use the bakelite knobs on the instrument panel to switch the 
 and the day length, the radio's chrome piano keys for the roof, camera and headlights, its left
 knob to mute and its right knob to change the track.
 
-## Driving and time trials
+## Driving and collecting
 
 **Touring** is the default. Steering becomes gentler as speed increases. Tap for
 small corrections and hold for tighter corners. **Sport** gives a more direct response.
 In automatic, hold the brake for 0.7 seconds after stopping to reverse. On a standard
 gamepad, steer with the left stick and use the right trigger for gas and the left for braking.
 
-Choose **Cruise** to explore, or try **Coast** (1 km), **Cape** (1.4 km) or **Pass** (1.6 km).
-The clock starts when you move. Follow the bend indicators and cross each checkpoint
-in order. Recovery adds three seconds. Beat the medal targets or chase your personal
-best, saved in this browser for each route and weather setting. Returning to the
-Atelier ends the run.
+Choose **Cruise** to explore freely. **Coast**, **Cape** and **Pass** have 36, 48 and
+60 brass sun badges respectively. Follow the gold dots on the map and drive through
+the badges in any order. Collect a ribbon of six in sequence to earn a star in
+the Atelier. Stars survive replays. Each tour saves its collection locally.
+
+[**Sierra**](https://butaji.github.io/190SL/?ride=sierra) is a solo drive with an 11.1 km
+desert loop. Select **Start Sierra** and drive, or press **V** for a guided ride
+with seven camera angles. Steering, braking or accelerating returns control to
+you. With the day cycle enabled, the guided ride progresses from dawn to sunset.
+The camera and landscape take inspiration from [Jamiroquai’s Cosmic Girl video](https://www.youtube.com/watch?v=D-NvQ6VJYtE).
+The game uses its own geometry and the radio recordings credited below.
 
 Run the driving tests with `node --test tests/driving.test.mjs` on Node 22.15+.
 
@@ -80,7 +89,9 @@ On fully wet pavement the tyres have 19% less grip. Brake earlier before bends.
 | High | 256 px per cube face | 2048 | Up to 4× |
 | Ultra | 256 px per cube face | 4096 | Up to 4× |
 
-The default is High on desktop and Low on coarse pointer devices. Local reflections
+**Auto** chooses a starting profile from the screen and hardware, then adjusts
+resolution and graphics settings as frame rate changes. Low also disables bloom.
+Picking a specific tier locks it until you select Auto again. Local reflections
 refresh one face per frame as the car moves or the light changes. The two cockpit
 mirrors share one rear camera. The side mirror crops the left side of that view.
 
@@ -106,15 +117,18 @@ The map is the only instrument the real car does not have; it is drawn as one mo
 
 ## Damage
 
-Hitting trees, houses, walls or the corniche parapet leaves marks that stay:
+The collision model uses the component of velocity into a surface for crush
+and the sliding component for scrapes. A tree concentrates the load into a smaller
+area than a wall. Off-centre impacts can turn the car. The bonnet, boot and
+trim deform around the contact point, and sliding wears paint down to primer.
 
-- the panel, chrome and lamps around the point of impact are pushed in along the blow, with
-  creases, and harder knocks make deeper and wider dents;
-- the paint around a dent, and along a wall you slide against, is scraped down to primer and
-  scored steel, losing its gloss;
-- a hard knock near a front wheel bends the steering, and the car pulls to that side;
-- every dent and scrape is saved in the browser and comes back on the next visit. RÉPARER in the
-  Atelier restores the car.
+Repeated impacts can bend wheels and steering, reduce engine power and tear away
+bumpers, lamps, the mirror or wheels. A lost wheel, collapsed suspension, major
+engine damage or structural failure can end a drive. Press **G** and choose
+**Repair Car** or **Réparer** to restore the car. Recovery keeps damage intact.
+Condition and a bounded history of body marks are saved locally. Loose debris
+clears when entering the Atelier. These are gameplay approximations without
+real-world crash-test calibration.
 
 ## Colours
 
@@ -157,7 +171,10 @@ the left radio knob to change volume, press **M** to mute or resume, and **N** t
 
 - `src/car.js`: procedural 190 SL model, roof mechanism, interior and driver
 - `src/vehicle.js`: driving physics (bicycle model, M121 torque curve, 4-speed gearbox)
-- `src/rally.js` and `src/gate.js` handle time trials and checkpoint markers
+- `src/souvenirs.js` and `src/badges.js` manage collectible trails and their artwork
+- `src/ride.js` and `src/sierra.js` provide the guided camera and desert scenery
+- `src/damage.js` and `src/debris.js` handle mechanical damage and loose parts
+- `src/quality.js` adjusts rendering to device performance
 - `src/tyres.js` renders spray, dust and smoke
 - `src/world.js`: terrain, road loop, sea and collisions
 - `src/scenery.js`: vegetation, villages, lavender, lighthouse, boats

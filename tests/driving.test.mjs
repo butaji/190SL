@@ -2,7 +2,9 @@
 import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Rally, bestTime, stamp } from '../src/rally.js';
+import { Collection, tours } from '../src/souvenirs.js';
+import { intact, damageSystems, crush } from '../src/damage.js';
+import { PerformanceMeter, initialTier } from '../src/quality.js';
 
 // Resolve the browser's two import-map entries without installing a second Three.
 registerHooks({
@@ -65,35 +67,101 @@ test('automatic brake stops, waits, then reverses at low speed', () => {
   assert.equal(car.gear, 1);
 });
 
-test('trial requires gates in order, supports recovery and saves weather-specific times', () => {
+test('souvenirs wrap around the road, never duplicate and persist across replays', () => {
   const store = new Map();
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     getItem: k => store.get(k), setItem: (k,v) => store.set(k,v),
   }});
-  const w = straight(), car = new Vehicle(w);
-  const stage = { name: 'test', metres: 400, gold: 20 };
-  const run = new Rally(w, stage, 700, 'clear');
-  car.placeOnRoad(700);
-  run.update(1,car);
-  assert.equal(run.total, 0);
-  car.placeOnRoad(4);
-  car.vx = 10;
-  run.update(1,car);
-  assert.equal(run.gate, 1);
-  run.recover(car);
-  assert.equal(run.penalty, 3);
-  car.placeOnRoad(0);
-  car.vx = 10;
-  run.update(1,car);
-  assert.equal(run.gate, 2);
+  const road = straight().road;
+  const tour = new Collection(road,790,tours[0]);
+  const cross = p => tour.collect(p.x,p.z-2,{ ...p,z:p.z+2 });
+  assert.equal(tour.resumeIndex,790);
+  assert.equal(tour.items[1].i,2);
+  for (const p of tour.items.slice(0,6)) {
+    assert.ok(cross(p));
+    assert.equal(cross(p),undefined);
+  }
+  assert.equal(tour.stars.size,1);
+  cross(tour.items[7]);
+  assert.equal(tour.chain,0);
+  const loaded = new Collection(road,790,tours[0]);
+  assert.equal(loaded.total,7);
+  assert.equal(loaded.resumeIndex,28);
+  for (const p of tour.items) cross(p);
+  assert.ok(tour.complete);
+  assert.equal(tour.stars.size,5);
+  tour.replay();
+  assert.equal(tour.total,0);
+  assert.equal(tour.stars.size,5);
+});
+
+test('normal speed, impact width and contact point govern damage and disabling', () => {
+  const d = intact();
+  assert.deepEqual(damageSystems(d,0,2.1,crush(3,0.6),0.6),[]);
+  assert.ok(!d.disabled);
+  assert.ok(crush(14,0.6)>crush(14,4));
+  const lost = damageSystems(d,0,2.1,crush(29,0.6),0.6);
+  assert.ok(lost.includes('front'));
+  assert.ok(!lost.includes('rear'));
+  assert.equal(d.disabled,'Engine failure');
+  assert.equal(damageSystems(d,0,2.1,1,0.6).length,0);
+  const car = new Vehicle(straight());
+  car.damage=d;
   car.placeOnRoad(100);
-  car.vx = 10;
-  car.impacts.push({ v: 4 });
-  run.update(1,car);
-  assert.equal(run.medal, 'Gold');
-  assert.equal(bestTime(stage,'clear'), 8);
-  assert.equal(bestTime(stage,'rain'), null);
-  assert.equal(stamp(59.999), '1:00.00');
+  car.update(0.05,{steer:1,throttle:1,brake:0});
+  assert.equal(car.vx,0);
+  assert.equal(car.rpm,0);
+  const corner=intact();
+  damageSystems(corner,-0.77,1.45,crush(24,0.7),0.7);
+  assert.deepEqual(corner.detached,['wheel1']);
+  assert.equal(corner.disabled,'Wheel torn off');
+});
+
+test('a glancing scrape retains forward motion and an offset hit induces yaw', () => {
+  const car = new Vehicle(straight());
+  car.vx=30; car.vy=0.4;
+  car.resolve({nx:-1,nz:0,pen:0.01},()=>{},0,0,0.86,0);
+  assert.ok(car.vx>29 && car.impacts[0].scrape>29);
+  car.resolve({nx:0,nz:-1,pen:0.1},()=>{},0,0,0.59,1.93);
+  assert.ok(car.r>0 && car.vx<12);
+});
+
+test('automatic quality backs off promptly and recovers only after sustained headroom', () => {
+  assert.equal(initialTier(4,2,true,2e6),0);
+  const m=new PerformanceMeter(2);
+  const sample=(fps,seconds,hidden=false)=>{
+    for(let i=0;i<fps*seconds;i++) m.sample(1/fps,hidden);
+  };
+  sample(16,5,true);
+  assert.equal(m.level,2);
+  sample(16,5);
+  assert.equal(m.level,1);
+  sample(60,6);
+  assert.equal(m.level,1);
+  sample(60,7);
+  assert.equal(m.level,2);
+});
+
+test('guided Sierra drive crosses the closed loop without leaving its lane', async () => {
+  const { World } = await import('../src/world.js');
+  const { sierra } = await import('../src/sierra.js');
+  const { rideAlong } = await import('../src/ride.js');
+  const world=Object.assign(Object.create(World.prototype),sierra);
+  world.buildRoad();
+  world.heightAt=(x,z)=>world.roadQuery(x,z).y+0.03;
+  const v=new Vehicle(world);
+  v.placeOnRoad(0);
+  let last=0, distance=0;
+  for(let f=0; f<13000 && distance<world.roadLen+20; f++) {
+    assert.ok(rideAlong(world,v,0.05));
+    const q=world.roadQuery(v.x,v.z);
+    assert.ok(q.d<2 && q.d>1.4);
+    const progress=2*(q.i+q.t);
+    const ds=progress-last;
+    distance+=ds-Math.round(ds/world.roadLen)*world.roadLen;
+    last=progress;
+  }
+  assert.ok(distance>world.roadLen, 'distance travelled '+distance);
 });
 
 test('wheel contact follows gradients immediately and resolves diagonal bumps', () => {

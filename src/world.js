@@ -31,6 +31,9 @@ export const PLACES = [
 export class World {
   constructor(scene, opts = {}) {
     this.scene = scene;
+    this.desert = !!opts.desert;
+    this.relief = opts.relief || rawHeight;
+    this.controls = opts.controls;
     this.group = new THREE.Group();
     scene.add(this.group);
     this.obstacles = new Map();
@@ -38,7 +41,7 @@ export class World {
     this.progress = opts.progress || (() => {});
     this.buildRoad();
     this.buildTerrain();
-    this.buildSea();
+    if (!this.desert) this.buildSea();
     this.buildRoadMesh();
     this.buildFar();
   }
@@ -46,7 +49,7 @@ export class World {
   // ---------------------------------------------------------------- road
   buildRoad() {
     const coastPt = (x, off = 52) => [x, coastZ(x) - off];
-    const ctrl = [
+    const ctrl = this.controls || [
       coastPt(-1450, 60), coastPt(-1150), coastPt(-850, 48), coastPt(-560), coastPt(-330, 40), coastPt(-60), coastPt(240, 46), coastPt(540), coastPt(820, 46), coastPt(1080), coastPt(1300, 70),
       [1520, 130], [1480, -130], [1260, -330], [980, -420], [760, -560], [600, -700], [380, -820], [80, -760], [-220, -880], [-560, -840], [-880, -700],
       [-1130, -520], [-1000, -350], [-1260, -240], [-1060, -120], [-1380, -10], [-1560, 140], [-1580, 270],
@@ -56,7 +59,7 @@ export class World {
     const n = Math.floor(len / 2);
     const pts = curve.getSpacedPoints(n);
     pts.pop();
-    const H = pts.map((p) => rawHeight(p.x, p.z));
+    const H = pts.map((p) => this.relief(p.x, p.z));
     // smooth the vertical profile so gradients stay drivable
     let h = H.slice();
     for (let pass = 0; pass < 4; pass++) {
@@ -82,8 +85,8 @@ export class World {
     for (const r of R) {
       // left = (tz, -tx) in xz... define side normal n = (-tz, tx)
       r.nx = -r.tz; r.nz = r.tx;
-      const hl = rawHeight(r.x + r.nx * 14, r.z + r.nz * 14), hr = rawHeight(r.x - r.nx * 14, r.z - r.nz * 14);
-      const coastal = coastZ(r.x) - r.z < 320;
+      const hl = this.relief(r.x + r.nx * 14, r.z + r.nz * 14), hr = this.relief(r.x - r.nx * 14, r.z - r.nz * 14);
+      const coastal = this.desert || coastZ(r.x) - r.z < 320;
       r.wallL = coastal && hl < r.y - 3.5; r.wallR = coastal && hr < r.y - 3.5;
     }
     // segment hash for nearest-road queries
@@ -129,7 +132,7 @@ export class World {
     const hgt = new Float32Array(V * V);
     const rd = new Float32Array(V * V).fill(1e9);
     const ry = new Float32Array(V * V);
-    for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) hgt[j * V + i] = rawHeight(-HALF + i * CELL, -HALF + j * CELL);
+    for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) hgt[j * V + i] = this.relief(-HALF + i * CELL, -HALF + j * CELL);
     // rasterise road distance
     const R = this.road, REACH = 40;
     for (let s = 0; s < R.length; s++) {
@@ -177,6 +180,12 @@ export class World {
       // texture layers: dry earth, rock, sand (grass is the remainder)
       let wd = clamp(0.25 + n1 * 1.6, 0, 1) * 0.85 + clamp(-n1 * 2 - 0.2, 0, 0.6) * 0.5, wr = rockAmt, ws = 1 - smooth(1.8, 3.0, y);
       wd = Math.max(wd, dustAmt); wr *= 1 - ws; wd *= (1 - wr) * (1 - ws);
+      if (this.desert) {
+        wr = smooth(0.28,0.76,slope);
+        wd = 1-wr; ws = 0;
+        c.copy(dust).lerp(red,clamp(0.21+n1*0.6,0,0.7)).lerp(rock,wr);
+        c.multiplyScalar(0.78+0.22*n2);
+      }
       spl[k * 3] = wd; spl[k * 3 + 1] = wr; spl[k * 3 + 2] = ws;
       col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
     }
@@ -192,7 +201,7 @@ export class World {
 
   heightRaw(x, z) {
     const fx = (x + HALF) / CELL, fz = (z + HALF) / CELL;
-    if (fx < 0 || fz < 0 || fx >= N || fz >= N) return rawHeight(x, z);
+    if (fx < 0 || fz < 0 || fx >= N || fz >= N) return this.relief(x, z);
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, V = N + 1, H = this.hgt;
     // match the triangle split used by PlaneGeometry (a-b-d / b-c-d)
     const h00 = H[j * V + i], h10 = H[j * V + i + 1], h01 = H[(j + 1) * V + i], h11 = H[(j + 1) * V + i + 1];
@@ -231,7 +240,7 @@ export class World {
         x.fillStyle = '#a79a7c'; x.fillRect(0,y,edge,1); x.fillRect(w-edge,y,edge,1);
         x.fillStyle = 'rgba(232,225,205,'+(0.57+random()*0.28)+')';
         for (const offset of [55,w-55]) x.fillRect(offset-3+random(),y,6+random(),1);
-        if (y < h*0.42) x.fillRect(w/2-4+random(),y,8+random(),1);
+        if (this.desert ? y < h*0.61 : y < h*0.42) x.fillRect(w/2-4+random(),y,8+random(),1);
       }
       for (let i=0; i<11000; i++) {
         x.fillStyle = random()>0.45 ? '#635e55' : '#968d7b';
@@ -370,19 +379,24 @@ export class World {
 
   // distant hills (Alpes-Maritimes) so the land doesn't stop at the edge
   buildFar() {
-    const S = 16000, M = 128;
+    const S = 16000, M = this.desert ? 224 : 128;
     const g = new THREE.PlaneGeometry(S, S, M, M).rotateX(-Math.PI / 2);
     const p = g.attributes.position.array, col = [];
     const c = new THREE.Color(), a = new THREE.Color(0x6e7448), b = new THREE.Color(0x8b8575);
     for (let i = 0; i < p.length; i += 3) {
       const x = p[i], z = p[i + 2];
       const inside = Math.abs(x) < HALF - 30 && Math.abs(z) < HALF - 30;
-      let h = rawHeight(x, z);
+      let h = this.relief(x, z);
       const d = coastZ(x) - z;
-      if (d > 0) h += 700 * smooth(1800, 6000, d) * (0.6 + 0.4 * noise(x / 1500, z / 1500));
+      if (this.desert) {
+        const r = Math.max(Math.abs(x),Math.abs(z));
+        h += 375*smooth(1950,3650,r)*(0.69+0.42*fbm(x/1220,z/900,3));
+      }
+      else if (d > 0) h += 700 * smooth(1800, 6000, d) * (0.6 + 0.4 * noise(x / 1500, z / 1500));
       if (inside) h = -60;
       p[i + 1] = h;
-      c.copy(a).lerp(b, clamp(h / 900, 0, 1));
+      if (this.desert) c.set(0x785343).lerp(b,clamp(h/750,0,1));
+      else c.copy(a).lerp(b, clamp(h / 900, 0, 1));
       col.push(c.r, c.g, c.b);
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -412,7 +426,7 @@ export class World {
     for (const o of arr) {
       if (o.r) {
         const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), m = o.r + r;
-        if (d < m && d > 1e-4) { hit = { nx: dx / d, nz: dz / d, pen: m - d }; }
+        if (d < m && d > 1e-4) { hit = { nx: dx / d, nz: dz / d, pen: m - d, width: o.r * 2 }; }
       } else {
         const c = Math.cos(o.rot), s = Math.sin(o.rot);
         const lx = (x - o.x) * c - (z - o.z) * s, lz = (x - o.x) * s + (z - o.z) * c;
@@ -421,7 +435,7 @@ export class World {
         if (d < r) {
           let nx, nz, pen;
           if (d > 1e-4) { nx = dx / d; nz = dz / d; pen = r - d; } else { nx = Math.sign(lx) || 1; nz = 0; pen = r; }
-          hit = { nx: nx * c + nz * s, nz: -nx * s + nz * c, pen };
+          hit = { nx: nx * c + nz * s, nz: -nx * s + nz * c, pen, width: 4 };
         }
       }
     }
@@ -429,7 +443,9 @@ export class World {
   }
 
   update(dt, env) {
+    for (const f of this.nightMats) f(env.night, dt);
     const u = this.seaUniforms;
+    if (!u) return;
     u.time.value += dt;
     u.lightDir.value.copy(env.lightDir);
     u.lightCol.value.copy(env.lightCol);
@@ -438,7 +454,6 @@ export class World {
     u.fogCol.value.copy(env.fogCol);
     u.fogDensity.value = env.fogDensity;
     u.ambient.value = env.ambient;
-    for (const f of this.nightMats) f(env.night, dt);
   }
 }
 

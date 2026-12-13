@@ -311,29 +311,27 @@ export class RoundMap {
     for (const p of this.places) { x.fillStyle = NUM; x.beginPath(); x.arc(toPx(p.x), toPx(p.z), 5, 0, TAU); x.fill(); }
     return c;
   }
-  draw(v, rally) {
+  draw(v, run) {
     const d = hidpi(this.c); if (!d) return;
     const px = d.W, x = this.x, R = px / 2, H = this.half, S = this.img.width;
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, px, px);
     x.save(); x.translate(R, R);
     x.save(); x.scale(0.96, 0.96); bezel(x, R); x.restore();
     x.beginPath(); x.arc(0, 0, R * 0.84, 0, TAU); x.clip();
-    const span = rally ? 650 : 1500, k = (R * 2 * 0.84) / (span / (2 * H) * S), a = v.yaw + Math.PI;
+    const span = run ? 310 : 1500, k = (R * 2 * 0.84) / (span / (2 * H) * S), a = v.yaw + Math.PI;
     x.save(); x.rotate(a); x.scale(k, k);
     x.translate(-((v.x + H) / (2 * H)) * S, -((v.z + H) / (2 * H)) * S);
     x.drawImage(this.img, 0, 0);
-    if (rally && !rally.finished) {
-      const px = val => (val + H) / (2 * H) * S;
-      x.beginPath();
-      for (let m = Math.max(0, rally.distance); m < rally.gate * 200; m += 4) {
-        const p = this.world.road[rally.index(m)];
-        x.lineTo(px(p.x), px(p.z));
+    if (run && !run.complete) {
+      x.fillStyle = '#ffd258';
+      x.strokeStyle = '#633b16';
+      x.lineWidth = 1/k;
+      for (const p of run.items) {
+        if (p.taken || Math.hypot(p.x-v.x,p.z-v.z) > span/2) continue;
+        x.beginPath();
+        x.arc((p.x+H)*S/(2*H),(p.z+H)*S/(2*H),R*0.031/k,0,TAU);
+        x.fill(); x.stroke();
       }
-      const p = rally.target;
-      x.lineTo(px(p.x), px(p.z));
-      x.strokeStyle = '#ffca56'; x.lineWidth = 4; x.stroke();
-      x.beginPath(); x.arc(px(p.x), px(p.z), 5, 0, TAU);
-      x.fillStyle = '#da3e29'; x.fill(); x.lineWidth = 1.6; x.strokeStyle = '#fff'; x.stroke();
     }
     x.restore();
     x.font = `500 ${Math.round(R * 0.085)}px ${FONT}`; x.textAlign = 'center'; x.fillStyle = NUM;

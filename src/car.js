@@ -1,3 +1,4 @@
+import { intact } from './damage.js';
 // Procedural Mercedes-Benz 190 SL (W121) — body lofted from cross sections
 // that follow the real car's proportions (length 4.29 m, width 1.74 m,
 // wheelbase 2.40 m, height 1.32 m with the top up).
@@ -300,7 +301,7 @@ export class Car {
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor + dust * 0.15, 0.7, clamp(vDmg * 1.4, 0.0, 1.0));')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= 1.0 - clamp(vDmg * 1.5, 0.0, 1.0);');
     };
-    this.damage = { hits: [], pull: 0 };
+    this.damage = intact();
     this.state = { roof: 'open', fold: 1, hard: 1, win: 0, lights: 0, brake: 0, steer: 0, spin: 0 };
     this.target = { roof: 'open' };
     this.build();
@@ -443,14 +444,17 @@ export class Car {
       bez.scale.z = 1.4;
       return g;
     };
+    this.parts = {};
     this.lampFront = [];
     for (const s of [-1, 1]) {
       const H = LAMP.head, T = LAMP.turn;
       this.lampFront.push(lamp(H.r - 0.004, m.head, H.x * s, H.y));
       // front indicators: clear lenses (amber only from June 1961)
-      lamp(T.r - 0.004, m.clearLens, T.x * s, T.y, 0.15);
+      const indicator = lamp(T.r - 0.004, m.clearLens, T.x * s, T.y, 0.15);
+      this.parts['front'+s] = [this.lampFront.at(-1),indicator];
       // tail lamp: a tall chrome housing on the end of each rear fender
       const tg = new THREE.Group();
+      this.parts['rear'+s] = [tg];
       mount(tg, 0.66 * s, 0.55, false);
       const hous = add(new RoundedBoxGeometry(0.097, 0.21, 0.052, 5, 0.025), m.chrome, tg);
       hous.position.z = 0.006;
@@ -462,6 +466,7 @@ export class Car {
 
     // ---------- bumpers ----------
     const bumper = (front) => {
+      const first = b.children.length;
       const y = front ? 0.392 : 0.375, pts = [];
       // Form the chrome blade from plan-view stations. Ray casting here
       // used to send the rear corners through the gap between the wings.
@@ -489,6 +494,7 @@ export class Car {
           pl.position.set(x - s * 0.042, yc + 0.07, zb);
         }
       }
+      this.parts[front ? 'front' : 'rear'] = b.children.slice(first);
       return pts;
     };
     bumper(true); bumper(false);
@@ -497,6 +503,7 @@ export class Car {
     const plateMat = new THREE.MeshStandardMaterial({ map: plateTexture('1957 SL 06'), roughness: 0.4, metalness: 0.2 });
     this.plateMat = plateMat;
     const pf = add(new THREE.PlaneGeometry(0.46, 0.1), plateMat, b, false);
+    this.parts.front.push(pf);
     pf.position.set(0, 0.36, 2.228);
     this.rearPlate = plateMat.clone();
     this.rearPlate.emissiveMap = plateMat.map;
@@ -589,7 +596,9 @@ export class Car {
     // chrome frame round the front plate (from July 1957)
     const pz = 2.222;
     for (const [w, h, x, y] of [[0.48, 0.012, 0, 0.416], [0.48, 0.012, 0, 0.304], [0.012, 0.12, 0.236, 0.36], [0.012, 0.12, -0.236, 0.36]]) {
-      add(new THREE.BoxGeometry(w, h, 0.01), m.chrome, b, false).position.set(x, y, pz);
+      const surround = add(new THREE.BoxGeometry(w, h, 0.01), m.chrome, b, false);
+      surround.position.set(x, y, pz);
+      this.parts.front.push(surround);
     }
     // chrome strip along the top of each door
     for (const s of [-1, 1]) {
@@ -598,6 +607,7 @@ export class Car {
       add(sweep(dp, rrect(0.034, 0.008, 8)), m.chrome, b, false);
     }
     // side mirror
+    const mirrorStart = b.children.length;
     const mir = new THREE.Group();
     mir.position.set(0.775, 0.963, 0.62); b.add(mir);
     const foot = V(0.755, yT(0.755, 0.62), 0.62);
@@ -617,6 +627,7 @@ export class Car {
     this.sideMirror.rotation.y = Math.PI;
     this.sideMirror.position.set(0, 0.03, 0.008);
     this.sideMirror.visible = false;
+    this.parts.mirror = b.children.slice(mirrorStart);
     // exhaust
     const pipe = [V(0.465, 0.275, -1.72), V(0.465, 0.25, -1.55), V(0.48, 0.235, -1.36)];
     add(sweep(pipe, circle(0.025, 12)), m.darkChrome, b, false);
@@ -910,6 +921,7 @@ export class Car {
       const s = Math.sign(x);
       for (const [g, mat] of wheel) { const mesh = add(g, mat, spin); mesh.scale.x = s; }
       const corner = (front ? 0 : 2) + (x < 0 ? 1 : 0);
+      this.parts['wheel'+corner] = [pivot];
       this.wheels.push({ pivot, spin, front, x, corner, restY: pivot.position.y });
     }
 
@@ -1179,7 +1191,7 @@ export class Car {
         if (!g.boundingSphere) g.computeBoundingSphere();
         const c = g.boundingSphere.center.clone().applyMatrix4(rel);
         const r = g.boundingSphere.radius * rel.getMaxScaleOnAxis();
-        out.push({ g, rel, inv: rel.clone().invert(), c, r });
+        out.push({ g, rel, rel3: new THREE.Matrix3().setFromMatrix4(rel), inv: rel.clone().invert(), c, r });
       }
       for (const k of o.children) walk(k);
     };
@@ -1188,16 +1200,22 @@ export class Car {
   }
 
   // p, dir in frame coordinates (dir points into the car); sev 0..1
-  dent(p, dir, sev, batch = false) {
+  dent(p, dir, sev, batch = false, width = 1.4) {
     dir = dir.clone().setY(0).normalize();
-    // find the panel the blow lands on
-    const h = this._hitN(p.clone().addScaledVector(dir, -1.5), dir);
-    if (!h) return false;
-    const cp = h.p;
-    const R = 0.16 + 0.38 * sev, D = 0.012 + 0.11 * sev, MAXD = 0.17;
+    // A grille aperture or a wheel arch can let a ray reach the opposite
+    // skin. Anchor such blows at the actual bumper or sill instead.
+    const h = this._hitN(p.clone().addScaledVector(dir,-1.5),dir);
+    const cp = h && h.p.distanceTo(p)<0.38 ? h.p : p;
+    const end = Math.abs(dir.z)>0.62 && Math.abs(cp.z)>1.4;
+    const narrow = width < 1.3;
+    const R = 0.23 + (narrow ? 0.49 : 0.83)*sev;
+    const depth = 0.21 + (end ? 1.02 : 0.58)*sev;
+    const height = 0.17 + 0.46*sev;
+    const D = 0.006 + (end ? 0.53 : 0.265)*sev*sev;
+    const MAXD = end ? 0.61 : 0.3;
     const v = new THREE.Vector3(), w = new THREE.Vector3(), dl = new THREE.Vector3();
     for (const t of this.damageTargets()) {
-      if (t.c.distanceTo(cp) > t.r + R) continue;
+      if (t.c.distanceTo(cp) > t.r + Math.max(R,depth)*1.5) continue;
       const g = t.g, pa = g.attributes.position, arr = pa.array;
       const ud = g.userData;
       if (!ud.rest) { ud.rest = arr.slice(); ud.restN = g.attributes.normal ? g.attributes.normal.array.slice() : null; ud.moved = new Uint8Array(pa.count); }
@@ -1206,28 +1224,32 @@ export class Car {
       let any = false;
       for (let i = 0; i < pa.count; i++) {
         v.fromArray(arr, i * 3).applyMatrix4(t.rel);
-        const dx = v.x - cp.x, dy = (v.y - cp.y) * 1.25, dz = v.z - cp.z;
-        const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 > R * R) continue;
-        const f = Math.pow(1 - d2 / (R * R), 2);
-        // creases: buckling ripples across the dent
-        const rip = Math.sin(v.x * 23 + v.y * 31) * Math.sin(v.z * 27 - v.y * 13);
-        w.copy(dir).multiplyScalar(D * f * (1 + 0.3 * rip));
-        w.y -= D * f * 0.25 * sev; // panels sag as they fold
+        const dx = v.x-cp.x, dy = v.y-cp.y, dz = v.z-cp.z;
+        const along = dx*dir.x+dz*dir.z;
+        const across = dx*dir.z-dz*dir.x;
+        const d2 = (across/R)**2 + (dy/height)**2 + (Math.max(0,along)/depth)**2;
+        if (d2 >= 1 || along < -0.38) continue;
+        const f = (1-d2)**2;
+        // Fold the bonnet or boot upward behind the impact, while trim
+        // below the load line bends downward. Work in metres, before scale.
+        const fold = Math.sin(24*along+4*across)*Math.sin(16*across+22*dy);
+        w.copy(dir).multiplyScalar(D*f*(1+0.11*fold));
+        const ridge = smooth(0.08,0.38,along)*smooth(0.02,0.19,dy);
+        w.y = D*f*(0.19*fold - 0.12 + (end ? 1.28 : 0.4)*ridge);
+        const spread = D*f*across/R*0.36;
+        w.x += dir.z*spread;
+        w.z -= dir.x*spread;
         dl.copy(w).applyMatrix3(m3);
         let x = arr[i * 3] + dl.x, y = arr[i * 3 + 1] + dl.y, z = arr[i * 3 + 2] + dl.z;
         const rx = x - ud.rest[i * 3], ry = y - ud.rest[i * 3 + 1], rz = z - ud.rest[i * 3 + 2];
-        const rl = Math.hypot(rx, ry, rz);
+        const rl = w.set(rx,ry,rz).applyMatrix3(t.rel3).length();
         if (rl > MAXD) { const k = MAXD / rl; x = ud.rest[i * 3] + rx * k; y = ud.rest[i * 3 + 1] + ry * k; z = ud.rest[i * 3 + 2] + rz * k; }
         arr[i * 3] = x; arr[i * 3 + 1] = y; arr[i * 3 + 2] = z;
         ud.moved[i] = 1; any = true;
-        if (dmg) dmg.array[i] = Math.min(1, dmg.array[i] + f * f * (0.25 + 0.8 * sev));
+        if (dmg) dmg.array[i] = Math.min(1, dmg.array[i] + f * (0.16 + 1.32 * sev));
       }
       if (any) { ud.dirty = true; pa.needsUpdate = true; if (dmg) dmg.needsUpdate = true; }
     }
-    // a hard knock near a front wheel bends the steering: the car pulls
-    if (sev > 0.3 && Math.abs(cp.z - AXLE_F) < 0.75 && Math.abs(cp.x) > 0.3)
-      this.damage.pull = clamp(this.damage.pull + Math.sign(cp.x) * 0.035 * sev, -0.09, 0.09);
     if (!batch) this.finishDamage();
     return true;
   }
@@ -1236,8 +1258,7 @@ export class Car {
   scrape(p, dir, amt) {
     dir = dir.clone().setY(0).normalize();
     const h = this._hitN(p.clone().addScaledVector(dir, -1.5), dir);
-    if (!h) return false;
-    const cp = h.p, R = 0.34, v = new THREE.Vector3();
+    const cp = h && h.p.distanceTo(p)<0.4 ? h.p : p, R = 0.65, v = new THREE.Vector3();
     for (const t of this.damageTargets()) {
       const dmg = t.g.attributes.aDmg;
       if (!dmg || t.c.distanceTo(cp) > t.r + R) continue;
@@ -1245,7 +1266,7 @@ export class Car {
       for (let i = 0; i < dmg.count; i++) {
         v.fromArray(arr, i * 3).applyMatrix4(t.rel);
         // a long, low band: the scrape follows the wall along the flank
-        const dy = (v.y - cp.y) * 3.2, d2 = (v.x - cp.x) ** 2 + dy * dy + (v.z - cp.z) ** 2;
+        const dy = (v.y - cp.y) * 5.2, d2 = (v.x - cp.x) ** 2 + dy * dy + (v.z - cp.z) ** 2;
         if (d2 < R * R) dmg.array[i] = Math.min(1, dmg.array[i] + amt * (1 - d2 / (R * R)));
       }
       dmg.needsUpdate = true;
@@ -1269,9 +1290,9 @@ export class Car {
 
   // hits: [[x, y, z, dx, dz, sev], ...] in frame coordinates
   applyHits(hits) {
-    for (const [x, y, z, dx, dz, sv, sc] of hits) {
+    for (const [x, y, z, dx, dz, sv, sc, width] of hits) {
       if (sc) this.scrape(new THREE.Vector3(x, y, z), new THREE.Vector3(dx, 0, dz), sc);
-      else this.dent(new THREE.Vector3(x, y, z), new THREE.Vector3(dx, 0, dz), sv, true);
+      else this.dent(new THREE.Vector3(x, y, z), new THREE.Vector3(dx, 0, dz), sv, true, width);
     }
     this.finishDamage();
   }
@@ -1279,13 +1300,21 @@ export class Car {
   repair() {
     for (const t of this.damageTargets()) {
       const g = t.g, ud = g.userData;
+      // Paint-only scrapes do not allocate a rest-position buffer.
+      if (g.attributes.aDmg) { g.attributes.aDmg.array.fill(0); g.attributes.aDmg.needsUpdate = true; }
       if (!ud.rest) continue;
       g.attributes.position.array.set(ud.rest); g.attributes.position.needsUpdate = true;
       if (ud.restN) { g.attributes.normal.array.set(ud.restN); g.attributes.normal.needsUpdate = true; }
-      if (g.attributes.aDmg) { g.attributes.aDmg.array.fill(0); g.attributes.aDmg.needsUpdate = true; }
       ud.moved.fill(0); g.computeBoundingSphere();
     }
-    this.damage = { hits: [], pull: 0 };
+    this.damage = intact();
+    this.syncParts();
+  }
+
+  syncParts() {
+    for (const [key,parts] of Object.entries(this.parts)) {
+      for (const part of parts) part.visible = !this.damage.detached.includes(key);
+    }
   }
 
   update(dt, d) {
@@ -1313,6 +1342,7 @@ export class Car {
     s.spin += (d.speed / DIM.wheelR) * dt;
     for (const w of this.wheels) {
       w.spin.rotation.x = s.spin;
+      w.pivot.rotation.z = -Math.sign(w.x)*this.damage.wheels[w.corner]*0.32;
       if (w.front) {
         // Ackermann steering gives the inside tyre a tighter turning arc.
         const tangent = Math.tan(d.steer * 0.55);
@@ -1337,7 +1367,9 @@ export class Car {
     this.mats.tail.emissiveIntensity = L * 0.8 + d.brake * 3;
     for (const g of this.gaugeFaces) g.emissiveIntensity = L * 0.12;
     this.radioDial.emissiveIntensity = L * 0.15;
-    for (const b of this.beams) b.intensity = L * 590;
+    this.beams.forEach((beam,i) => {
+      beam.intensity = this.damage.detached.includes('front'+(i ? 1 : -1)) ? 0 : L*590;
+    });
     // scarf flutter (only when the top is open)
     const open = s.fold > 0.9 && s.hard > 0.9;
     const pa = this.scarfTail.geometry.attributes.position;

@@ -48,7 +48,8 @@ export class TyreEffects {
     const dust = v.offroad > 0.45 && !wet;
     const slide = v.hand || v.slip > 0.16;
     const strength = smooth(4, 26, speed) * (wet || dust ? 1 : slide ? 0.64 : 0);
-    this.credit += strength * dt * 144;
+    const steam = v.damage?.engine >= 0.85;
+    this.credit += (steam ? 19 : strength*144)*dt;
     const s = Math.sin(v.yaw), c = Math.cos(v.yaw);
     while (this.credit >= 1) {
       this.credit--;
@@ -60,8 +61,14 @@ export class TyreEffects {
       const back = v.vx * (Math.random() - 0.62) * 0.24;
       p.velocity.set(c*spread + s*back, 0.6 + Math.random() * 1.9, -s*spread + c*back);
       p.life = p.duration = (wet ? 0.44 : 0.82) * (0.6 + Math.random()*0.7);
-      p.dust = dust;
-      p.wet = wet;
+      p.steam = steam;
+      if (steam) {
+        p.pos.set(v.x+s*1.28+0.28*c,v.y+0.81,v.z+c*1.28-0.28*s);
+        p.velocity.set(spread*0.12+0.28,0.7+Math.random()*0.54,0.24);
+        p.life = p.duration = 1.5 + Math.random()*0.85;
+      }
+      p.dust = dust && !steam;
+      p.wet = wet && !steam;
     }
     const g = this.cloud.geometry, attr = g.attributes;
     let count = 0;
@@ -75,7 +82,7 @@ export class TyreEffects {
       attr.position.setXYZ(count,p.pos.x,p.pos.y,p.pos.z);
       attr.tint.setXYZ(count,light * (p.dust ? 0.76 : 0.89), light * (p.dust ? 0.54 : 0.96), light * (p.dust ? 0.31 : 1));
       attr.size.setX(count,0.09 + t * (p.wet ? 0.67 : 1.12));
-      attr.opacity.setX(count, (1 - t) * (p.wet ? 0.19 : 0.24));
+      attr.opacity.setX(count, (1 - t) * (p.steam ? 0.135 : p.wet ? 0.19 : 0.24));
       count++;
     }
     g.setDrawRange(0,count);

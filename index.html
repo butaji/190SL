@@ -32,9 +32,10 @@
     <p class="sub">Drag to orbit · Scroll to zoom · H for a photo</p>
   </header>
   <section>
-    <h3>PARCOURS <em>free drive or time trial</em></h3>
-    <div class="seg" id="routes"><button data-route="-1">Cruise</button><button data-route="0">Coast</button><button data-route="1">Cape</button><button data-route="2">Pass</button></div>
+    <h3>PARCOURS <em>tours &amp; souvenirs</em></h3>
+    <div class="seg" id="routes"><button data-route="3">Sierra</button><button data-route="-1">Cruise</button><button data-route="0">Coast</button><button data-route="1">Cape</button><button data-route="2">Pass</button></div>
     <p id="route-info" class="note"></p>
+    <div id="passport" hidden aria-label="Souvenir ribbons"></div>
     <h4>STEERING</h4>
     <div class="seg"><button data-handling="touring">Touring · assisted</button><button data-handling="sport">Sport · direct</button></div>
   </section>
@@ -86,9 +87,9 @@
     </div>
   </section>
   <section>
-    <h3>IMAGE <em>render quality</em></h3>
+    <h3>IMAGE <em id="quality-status">render quality</em></h3>
     <div class="seg" id="quality">
-      <button data-quality="Low">Low</button><button data-quality="Medium">Medium</button>
+      <button data-quality="Auto">Auto</button><button data-quality="Low">Low</button><button data-quality="Medium">Medium</button>
       <button data-quality="High">High</button><button data-quality="Ultra">Ultra</button>
     </div>
   </section>
@@ -98,10 +99,12 @@
 </aside>
 
 <div id="hud">
+  <button id="ride" hidden>Ride along</button>
+  <button id="breakdown" hidden><strong></strong> · Atelier &amp; repair (G)</button>
   <header class="roll">
     <button class="knob" id="help-btn" title="Keys"><b>i</b></button>
     <h2 id="place">CORNICHE</h2>
-    <button id="timing" hidden title="Restart trial (Y)"><strong></strong><span></span></button>
+    <button id="collection" hidden title="Find a missing badge or replay a completed tour (Y)"><strong></strong><span></span></button>
     <button class="knob" id="atelier-btn" title="Atelier (G)"><b>G</b></button>
   </header>
   <div class="cluster" title="Rev counter · speedometer · oil · water">
@@ -137,7 +140,8 @@
   <h3>LES COMMANDES</h3>
   <p>Drive <b>WASD</b> / <b>ZQSD</b> / arrows · handbrake <b>Space</b></p>
   <p>Roof <b>R</b> · camera <b>C</b> · headlights <b>L</b> · back to road <b>B</b></p>
-  <p>Trial <b>Y</b> or tap timer to restart · <b>B</b> or tap map to recover (+3s) · impact +2s</p>
+  <p>Sierra · <b>V</b> for Ride along · Steer or use the pedals to take over</p>
+  <p>Collect sun badges in any order · <b>Y</b> or tap the count to find a missing badge · <b>B</b> or tap map to recover</p>
   <p>Gamepad · left stick to steer, triggers to drive and brake, bottom face button for handbrake</p>
   <p>Gears: <b>X</b> auto / manual, <b>E</b> up, <b>F</b> down</p>
   <p>Hour <b>[ ]</b> or drag the knob of the 24 h dial · day length <b>T</b></p>
