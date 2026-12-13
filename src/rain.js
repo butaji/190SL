@@ -1,3 +1,4 @@
+import { wind, drift } from './weather.js';
 import * as THREE from 'three';
 import { rng } from './util.js';
 
@@ -14,14 +15,14 @@ export class Rain {
     this.time = { value: 0 };
     const mat = new THREE.LineBasicMaterial({ color: 0xc1daeb, transparent: true, depthWrite: false });
     mat.onBeforeCompile = sh => {
-      sh.uniforms.elapsed = this.time;
-      sh.vertexShader = 'uniform float elapsed;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+      Object.assign(sh.uniforms, {wind, drift, elapsed: this.time});
+      sh.vertexShader = 'uniform vec2 wind,drift; uniform float elapsed;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
         vec3 size = vec3(32.0,12.0,32.0);
-        vec3 delta = vec3(1.4,-10.5,0.0)*elapsed-modelMatrix[3].xyz;
+        vec3 delta = vec3(drift.x,-10.5*elapsed,drift.y)-modelMatrix[3].xyz;
         vec3 transformed = mod(position+delta,size)-size*0.5;
         // Keep streaks outside the cabin.
         if (abs(transformed.x)<0.85 && abs(transformed.z)<0.85 && transformed.y<1.35) transformed.y -= 2.0;
-        if (gl_VertexID % 2 == 1) transformed.xy += vec2(0.024,-0.12-position.y*0.008);`);
+        if (gl_VertexID % 2 == 1) transformed += vec3(wind.x*.014,-0.12-position.y*0.008,wind.y*.014);`);
     };
     this.lines = new THREE.LineSegments(g, mat);
     this.lines.frustumCulled = false;

@@ -1,3 +1,4 @@
+import { wind } from './weather.js';
 // The south of France: a coast road (corniche) above the Mediterranean,
 // a perched village, lavender on the plateau and hairpins back down.
 import * as THREE from 'three';
@@ -220,8 +221,8 @@ export class World {
   // ---------------------------------------------------------------- road mesh
   buildRoadMesh() {
     const R = this.road, n = R.length;
-    const random = rng(1931);
-    const tex = canvasTex(512, 1024, (x, w, h) => {
+    const random = rng(1958);
+    const tex = canvasTex(512, 4096, (x, w, h) => {
       x.fillStyle = '#5d5a55'; x.fillRect(0, 0, w, h);
       const img = x.getImageData(0, 0, w, h);
       for (let i = 0; i < w * h; i++) { const v = (random() - 0.5) * 34; img.data[i * 4] += v; img.data[i * 4 + 1] += v; img.data[i * 4 + 2] += v; }
@@ -240,13 +241,30 @@ export class World {
         x.fillStyle = '#a79a7c'; x.fillRect(0,y,edge,1); x.fillRect(w-edge,y,edge,1);
         x.fillStyle = 'rgba(232,225,205,'+(0.57+random()*0.28)+')';
         for (const offset of [55,w-55]) x.fillRect(offset-3+random(),y,6+random(),1);
-        if (this.desert ? y < h*0.61 : y < h*0.42) x.fillRect(w/2-4+random(),y,8+random(),1);
+        if (y % (h/4) < (h/4)*(this.desert ? 0.61 : 0.42)) x.fillRect(w/2-4+random(),y,8+random(),1);
       }
       for (let i=0; i<11000; i++) {
         x.fillStyle = random()>0.45 ? '#635e55' : '#968d7b';
         const side = random()>0.5 ? 0 : w;
         x.fillRect(side+(side ? -1 : 1)*random()**1.5*68,random()*h,random()*3,random()*3);
       }
+      // Break up the paint and cut fine branching seams through the aggregate.
+      x.fillStyle='rgba(72,67,61,.47)';
+      for (let i=0;i<18000;i++) x.fillRect(random()*w,random()*h,random()*4,1+random()*6);
+      x.strokeStyle='rgba(35,32,29,.56)';
+      for (let i=0;i<42;i++) {
+        let a=random()*w, b=random()*h;
+        const drift=random()*6-3;
+        x.lineWidth=.5+random()*1.8;
+        x.beginPath(); x.moveTo(a,b);
+        for (let j=0;j<26;j++) {
+          a+=drift+random()*10-5; b+=random()*7;
+          x.lineTo(a,b);
+          if (random()<.11) { x.lineTo(a+random()*26-13,b+12); x.moveTo(a,b); }
+        }
+        x.stroke();
+      }
+      x.fillStyle = 'rgba(40,36,30,0.09)'; x.fillRect(w * 0.22, 0, w * 0.1, h); x.fillRect(w * 0.68, 0, w * 0.1, h);
     });
     const t = new THREE.CanvasTexture(tex);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; t.colorSpace = THREE.SRGBColorSpace;
@@ -256,7 +274,7 @@ export class World {
       const r = R[i % n];
       for (const s of [-1, 1]) {
         pos.push(r.x + r.nx * half * s, r.y + 0.03, r.z + r.nz * half * s);
-        uv.push(s < 0 ? 0 : 1, (i * 2) / 16);
+        uv.push(s < 0 ? 0 : 1, (i * 2) / 64);
       }
     }
     for (let i = 0; i < n; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
@@ -280,7 +298,7 @@ export class World {
           float wear = texture2D(dMap, vDW.xz*0.029).r;
           float repairMask = smoothstep(0.58,0.65,wear);
           diffuseColor.rgb *= 0.92 + 0.19*wear - 0.17*repairMask;
-          roughnessFactor -= 0.12*repairMask;
+          roughnessFactor = clamp(texture2D(dRough,duv).r - .08 - .12*repairMask,.1,.96);
           float basin = texture2D(dMap, vDW.xz*0.043).g;
           float film = wetness * (0.35 + 0.65*smoothstep(0.49,0.78,basin));
           diffuseColor.rgb *= 1.0 - 0.50*film;
@@ -307,6 +325,7 @@ export class World {
     depthTex.magFilter = depthTex.minFilter = THREE.LinearFilter;
     depthTex.needsUpdate = true;
     this.seaUniforms = {
+      wind,
       time: { value: 0 }, depthTex: { value: depthTex }, worldHalf: { value: HALF },
       lightDir: { value: new THREE.Vector3(0, 1, 0) }, lightCol: { value: new THREE.Color(1, 1, 1) },
       skyCol: { value: new THREE.Color(0.5, 0.7, 1) }, horizonCol: { value: new THREE.Color(0.8, 0.85, 0.9) },
@@ -318,6 +337,7 @@ export class World {
         varying vec3 vW;
         void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */`
+        uniform vec2 wind;
         uniform float time, worldHalf, fogDensity, ambient;
         uniform sampler2D depthTex;
         uniform vec3 lightDir, lightCol, skyCol, horizonCol, fogCol;
@@ -342,7 +362,7 @@ export class World {
           float fade = clamp(1.0 - dist/1800.0, 0.15, 1.0);
           // Dampen subpixel wavelets before evaluating the sun reflection.
           float footprint = max(length(dFdx(vW.xz)),length(dFdy(vW.xz)));
-          vec2 g = waveGrad(vW.xz) * fade * mix(1.0,0.13,smoothstep(0.25,6.0,footprint));
+          vec2 g = waveGrad(vW.xz) * fade * (.78 + .075*length(wind)) * mix(1.0,0.13,smoothstep(0.25,6.0,footprint));
           vec3 N = normalize(vec3(-g.x*0.35, 1.0, -g.y*0.35));
           vec2 uv = (vW.xz + worldHalf) / (2.0*worldHalf);
           float ground = (uv.x>0.0&&uv.x<1.0&&uv.y>0.0&&uv.y<1.0) ? texture2D(depthTex, uv).r * 40.0 - 30.0 : -40.0;
@@ -357,11 +377,13 @@ export class World {
           water = mix(sand*0.8, water, smoothstep(0.0, 1.6, depth));
           float sunAmt = max(lightDir.y, 0.0);
           vec3 lit = water * (lightCol * (0.25 + 0.75*sunAmt) * 0.9 + skyCol * 0.35) * ambient;
+          float caustic = pow(1.-abs(vn(vW.xz*1.3+g*2.)-.5),18.);
+          lit += shallow*caustic*.28*sunAmt*(1.-smoothstep(.4,4.,depth));
           vec3 col = mix(lit, refl, fres);
           vec3 H = normalize(lightDir + V);
           float spec = pow(max(dot(N, H), 0.0), 420.0) * 22.0 + pow(max(dot(N, H), 0.0), 60.0) * 0.5;
           col += lightCol * spec * step(0.0, lightDir.y + 0.03);
-          float foamBand = (1.0-smoothstep(0.15,1.4,depth)) * (0.55 + 0.45*sin(time*1.6 - depth*4.0 + vn(vW.xz*0.3)*6.0));
+          float foamBand = (1.0-smoothstep(.12,1.6+.24*sin(time+vn(vW.xz*.2)*5.),depth)) * (0.55 + 0.45*sin(time*1.6 - depth*4.0 + vn(vW.xz*0.3)*6.0));
           float foamTex = vn(vW.xz*2.0 + time*0.3) * vn(vW.xz*0.7 - time*0.2);
           col = mix(col, vec3(0.95) * (lightCol*0.6 + skyCol*0.4) * ambient, clamp(foamBand * (0.4 + foamTex*1.4), 0.0, 0.9) * step(0.02, depth));
           float f = 1.0 - exp(-pow(fogDensity * dist, 2.0));
@@ -421,9 +443,9 @@ export class World {
   // push a circle out of obstacles; returns normal of the last hit or null
   collide(x, z, r) {
     const C = 20, arr = this.obstacles.get(Math.floor(x / C) * 100000 + Math.floor(z / C));
-    if (!arr) return null;
+    if (!arr && !this.moving?.length) return null;
     let hit = null;
-    for (const o of arr) {
+    for (const o of this.moving?.length ? this.moving.concat(arr || []) : arr) {
       if (o.r) {
         const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), m = o.r + r;
         if (d < m && d > 1e-4) { hit = { nx: dx / d, nz: dz / d, pen: m - d, width: o.r * 2 }; }

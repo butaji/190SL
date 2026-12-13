@@ -1,10 +1,11 @@
+import { sway } from './weather.js';
 // Trees, lavender, Provençal houses, the perched village, harbour café,
 // lighthouse, sailing boats and roadside furniture.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, smooth, noise, rng, canvasTex } from './util.js';
 import { coastZ, ROAD_W, HALF, PLACES } from './world.js';
-import { boxUV, detailMaterial, leafMaterial, leafTime, barkMaterial, tuftTexture } from './pbr.js';
+import { boxUV, detailMaterial, leafMaterial, barkMaterial, tuftTexture } from './pbr.js';
 
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), tmpE = new THREE.Euler();
 
@@ -475,8 +476,23 @@ export function buildScenery(world, scene) {
       world.addObstacle({x,z,r:T[type].r*size});
     }
   }
+  // Break up the open banks with patches of low scrub and olive trees.
+  const scrub = rng(608);
+  for (let i=0; i<R.length; i+=6) {
+    const p=R[i];
+    const side=scrub()<.5?-1:1;
+    const distance=side*(9+scrub()*26);
+    const x=p.x+distance*p.nx, z=p.z+distance*p.nz;
+    if (world.heightRaw(x,z)<3 || world.collide(x,z,4) || !freeOfRoad(x,z,7)) continue;
+    if (scrub()<.32) put('olive',x,z,.56+scrub()*.57);
+    for (let k=0;k<6;k++) {
+      const bx=x+scrub()*7-3.5, bz=z+scrub()*7-3.5;
+      if (freeOfRoad(bx,bz,5) && world.heightRaw(bx,bz)>2) put('bush',bx,bz,.32+scrub()*.95);
+    }
+  }
 
   // ---------- trees: instanced ----------
+  const detailMeshes = [];
   const chunk = 400;
   for (const [type, list] of Object.entries(inst)) {
     const def = T[type];
@@ -495,19 +511,20 @@ export function buildScenery(world, scene) {
         const c = new THREE.Color();
         items.forEach(([x, y, z, s, rot, tilt], i) => {
           tmpQ.setFromEuler(tmpE.set(tilt, rot, tilt * 0.5));
-          m.setMatrixAt(i, tmpM.compose(tmpP.set(x, y, z), tmpQ, tmpS.set(s, s * (0.9 + 0.2 * ((x * 7 + z) % 1 + 1) % 1), s)));
+          m.setMatrixAt(i, tmpM.compose(tmpP.set(x, y, z), tmpQ, tmpS.set(s, s * (0.96 + 0.16 * Math.sin(x * 7 + z)), s * (1 + .18*Math.cos(x-z)))));
           const v = 0.83 + 0.38 * Math.abs(Math.sin(x * 12.9 + z * 78.2));
           m.setColorAt(i, c.setRGB(v * (1 + 0.25 * Math.sin(x)), v, v * (0.91 + 0.21 * Math.cos(z))));
         });
         m.castShadow = type !== 'bush';
         m.receiveShadow = true;
         m.computeBoundingSphere();
+        if (kind === 'leaf') detailMeshes.push(m);
         scene.add(m);
       }
     });
   }
 
-  buildGroundCover(world, scene, inst, r, slopeAt, houses);
+  buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes);
 
   // ---------- festoon lights + bunting in the square ----------
   if (square.length > 1) buildFestoon(world, scene, square, lights);
@@ -519,7 +536,7 @@ export function buildScenery(world, scene) {
 
 // Soft contact shadows under every tree (the sun's shadow map only reaches
 // the car's surroundings), grass tufts along the verges and limestone rocks.
-function buildGroundCover(world, scene, inst, r, slopeAt, houses) {
+function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes) {
   // chunked instancing so off-screen parts are culled
   const chunked = (items, geo, mat, set, shadow = false) => {
     const by = new Map();
@@ -528,6 +545,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses) {
       const m = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach((it, i) => set(m, it, i));
       m.castShadow = shadow; m.receiveShadow = true;
+      detailMeshes.push(m);
       m.computeBoundingSphere(); scene.add(m);
     }
   };
@@ -572,12 +590,11 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses) {
     colors.setXYZ(i, colors.getX(i)*f, colors.getY(i)*f, colors.getZ(i)*f);
   }
   // grass tufts along both verges of the whole road
-  const R = world.road, tufts = [], breeze = { value: 0 };
-  world.nightMats.push((_, dt) => { breeze.value += dt; leafTime.value = breeze.value; });
+  const R = world.road, tufts = [];
   for (let i = 0; i < R.length; i++) {
     const p = R[i];
-    for (const s of [-1, 1]) for (let k = 0; k < 4; k++) {
-      const d = ROAD_W + 1.6 + Math.pow(r(), 1.6) * 16, x = p.x + p.nx * d * s + p.tx * (r() - 0.5) * 2, z = p.z + p.nz * d * s + p.tz * (r() - 0.5) * 2;
+    for (const s of [-1, 1]) for (let k = 0; k < 10; k++) {
+      const d = ROAD_W + 1.35 + Math.pow(r(), 1.6) * 16, x = p.x + p.nx * d * s + p.tx * (r() - 0.5) * 2, z = p.z + p.nz * d * s + p.tz * (r() - 0.5) * 2;
       const y = world.heightRaw(x, z);
       if (y < 2.4 || (s > 0 ? p.wallL : p.wallR) && d < ROAD_W + 2.4 || world.roadQuery(x, z).d < ROAD_W + 1.3) continue;
       tufts.push({ x, y, z, s: 0.22 + r() * 0.42, a: r() * Math.PI, c: r() });
@@ -594,18 +611,61 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses) {
   const tn = tg.attributes.normal; for (let i = 0; i < tn.count; i++) tn.setXYZ(i, 0, 1, 0);
   const tm = new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.22, side: THREE.DoubleSide, roughness: 0.95 });
   // lit like the ground they grow from, whichever side faces the camera
-  tm.onBeforeCompile = (sh) => {
-    sh.uniforms.breeze = breeze;
-    sh.vertexShader = 'uniform float breeze;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      float wave = dot(instanceMatrix[3].xz, vec2(0.53,0.31));
-      transformed.x += position.y * (0.16*sin(wave+breeze*2.2)+0.08*sin(3.7*wave+breeze*4.1));`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); };
-  const cA = new THREE.Color(0xbab76a), cB = new THREE.Color(0x979953), cC = new THREE.Color(0xe8ca84), cc = new THREE.Color();
+  tm.onBeforeCompile = (sh) => { sway(sh, 0.035); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); };
+  const cA = new THREE.Color(0x8c8a4a), cB = new THREE.Color(0x5f6c34), cC = new THREE.Color(0xb3a066), cc = new THREE.Color();
   chunked(tufts, tg, tm, (m, it, i) => {
     tmpQ.setFromEuler(tmpE.set((scatter() - 0.5) * 0.2, it.a, (scatter() - 0.5) * 0.2));
     m.setMatrixAt(i, tmpM.compose(tmpP.set(it.x, it.y - 0.05, it.z), tmpQ, tmpS.set(it.s * 1.2, it.s, it.s * 1.2)));
     m.setColorAt(i, it.c < 0.5 ? cc.copy(cA).lerp(cB, it.c * 2) : cc.copy(cA).lerp(cC, it.c * 2 - 1));
   });
+  // Clusters of tapered blades, streamed in 32-metre road sections.
+  const bladeRandom = rng(430), blades = [], shades = [];
+  for (let i=0; i<42; i++) {
+    const x=bladeRandom()-.5, z=bladeRandom()-.5, a=bladeRandom()*Math.PI;
+    const dx=.014*Math.cos(a), dz=.014*Math.sin(a);
+    const y=.13+.35*bladeRandom();
+    blades.push(x-dx,0,z-dz,x+dx,0,z+dz,x+z*.35,y,z+x*.18);
+    shades.push(.24,.22,.15,.24,.22,.15,1.7,1.52,.83);
+  }
+  const grass = new THREE.BufferGeometry();
+  grass.setAttribute('position',new THREE.Float32BufferAttribute(blades,3));
+  grass.setAttribute('color',new THREE.Float32BufferAttribute(shades,3));
+  grass.computeVertexNormals();
+  const bladeMat = new THREE.MeshStandardMaterial({side:THREE.DoubleSide,vertexColors:true,roughness:.94});
+  bladeMat.onBeforeCompile = sh => {
+    sway(sh,.046);
+    sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      transformed.y *= 1.-smoothstep(38.,65.,distance(cameraPosition,instanceMatrix[3].xyz));`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+      normal=normalize(mat3(viewMatrix)*vec3(0.,1.,0.));`);
+  };
+  const strips = [];
+  for (let k=0;k<R.length;k+=16) {
+    const strip=new THREE.InstancedMesh(grass,bladeMat,16*2*22);
+    let count=0;
+    for (const p of R.slice(k,k+16)) for (const sign of [-1,1]) for (let j=0;j<22;j++) {
+      const d=sign*(4.86+bladeRandom()**1.5*6), a=bladeRandom()*2-1;
+      const x=p.x+p.nx*d+p.tx*a, z=p.z+p.nz*d+p.tz*a, y=world.heightRaw(x,z);
+      if (y<2.4 || world.roadQuery(x,z).d<4.82) continue;
+      const size=.5+.47*noise(x*.22,z*.22)+bladeRandom()*.6;
+      tmpQ.setFromEuler(tmpE.set(0,bladeRandom()*6,0));
+      strip.setMatrixAt(count,tmpM.compose(tmpP.set(x,y-.025,z),tmpQ,tmpS.set(1,size,1)));
+      strip.setColorAt(count++,cc.copy(cB).lerp(cC,bladeRandom()));
+    }
+    strip.count=count;
+    strip.receiveShadow=true;
+    strip.computeBoundingSphere();
+    strip.visible=false;
+    strips.push(strip);
+    scene.add(strip);
+  }
+  world.updateGroundCover = focus => {
+    for (const mesh of detailMeshes) {
+      const bounds = mesh.boundingSphere;
+      mesh.visible = bounds.center.distanceToSquared(focus) < (bounds.radius + 320) ** 2;
+    }
+    for (const strip of strips) strip.visible=strip.boundingSphere.center.distanceToSquared(focus)<95*95;
+  };
   // limestone rocks: on steep ground and scattered in the garrigue
   const rocks = [];
   for (let k = 0; k < 26000 && rocks.length < 2600; k++) {
@@ -634,6 +694,12 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses) {
         rocks.push({x:a,z:b,s:scale*(0.3+ledge()),ledge:true});
       }
     }
+  }
+  for (let i=0;i<R.length;i+=3) {
+    const p=R[i], d=(r()<.5?-1:1)*(7+r()*18);
+    const x=p.x+p.nx*d, z=p.z+p.nz*d;
+    if (world.heightRaw(x,z)<2 || world.roadQuery(x,z).d<8 || world.collide(x,z,3)) continue;
+    for (let j=0;j<6;j++) rocks.push({x:x+r()*2,z:z+r()*2,s:.08+r()**3*.8});
   }
   const rg = boxUV(colorize(clean(lumpy(new THREE.IcosahedronGeometry(1, 2), 0.35, 1.4, 3)), 0xcfc4ad), 1.6);
   rg.translate(0, 0.25, 0);

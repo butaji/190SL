@@ -33,6 +33,7 @@ Any static host works too (GitHub Pages, Netlify…).
 | R | Roof: open → soft top → hardtop |
 | C | Camera: chase / cockpit / cinema / far |
 | L | Headlights |
+| V on the Riviera or PLUIE | Toggle rain |
 | E or Shift / F or Ctrl | Gear up / down (manual) |
 | X | Automatic / manual gearbox |
 | [ ] | Time −/+ 1 hour |
@@ -48,7 +49,7 @@ On phones and tablets, on-screen buttons appear. Drag with the mouse to look aro
 
 The instruments can be used directly: drag the hands of the glovebox clock to set the hour (one
 turn is one hour), use the bakelite knobs on the instrument panel to switch the gearbox (A / M)
-and the day length, the radio's chrome piano keys for the roof, camera and headlights, its left
+and the day length, the radio's chrome piano keys for the roof, camera, headlights and rain, its left
 knob to mute and its right knob to change the track.
 
 ## Driving and collecting
@@ -93,9 +94,21 @@ On fully wet pavement the tyres have 19% less grip. Brake earlier before bends.
 
 **Auto** chooses a starting profile from the screen and hardware, then adjusts
 resolution and graphics settings as frame rate changes. Low also disables bloom.
+Desktop rendering adds temporal anti-aliasing and two 1536 px shadow cascades in place of the single shadow map listed above.
 Picking a specific tier locks it until you select Auto again. Local reflections
 refresh one face per frame as the car moves or the light changes. The two cockpit
 mirrors share one rear camera. The side mirror crops the left side of that view.
+
+## Driving conditions
+
+Open the roof with **R** and use the chase camera to see the scarf trail in the breeze.
+Both ends respond to the car’s forward and lateral speed, its heading and the wind.
+The fabric settles as the roof closes. The **Passenger** checkbox in the Atelier adds
+a second occupant. On the Riviera, **V** brings in a shower. The pavement dries gradually when it clears.
+Traffic follows both lanes, and pedestrians walk outside the carriageway near the port
+and village.
+
+Run the scarf regression tests with Node.js 24 using `node --test tests/scarf.test.mjs`.
 
 ## Interface
 
@@ -171,7 +184,12 @@ the left radio knob to change volume, press **M** to mute or resume, and **N** t
 
 ## Code
 
-- `src/car.js`: procedural 190 SL model, roof mechanism, interior and driver
+- `src/car.js` builds the 190 SL, roof mechanism, interior and occupants.
+- `src/scarf.js` animates two fabric strips in the local airflow.
+- `src/weather.js` shares wind and rain drift with the road, ocean and vegetation.
+- `src/reflections.js` and `src/shadows.js` handle the reflection scene and shadow cascades.
+- `src/optics.js` adds depth effects, temporal reprojection and FXAA.
+- `src/traffic.js` animates saloons and pedestrians.
 - `src/vehicle.js`: driving physics (bicycle model, M121 torque curve, 4-speed gearbox)
 - `src/souvenirs.js` and `src/badges.js` manage collectible trails and their artwork
 - `src/ride.js` and `src/sierra.js` provide the guided camera and desert scenery
@@ -195,8 +213,9 @@ three.js is MIT licensed (`vendor/three/LICENSE`).
 Surface textures in `tex/` are CC0 scans from [Poly Haven](https://polyhaven.com):
 `sparse_grass`, `dry_ground_rocks`, `rock_face_03`, `coast_sand_01`,
 `asphalt_04`, `yellow_plaster`, `ceramic_roof_01`, `yellow_stone_wall`,
-`pine_bark`. They are resized to 512 px and normalised to a mean of 1, so the
-scene's own colours set the palette and the scans add the detail.
+`pine_bark`. The base textures use 512 px maps. The larger [asphalt scan](https://polyhaven.com/a/asphalt_04)
+uses a brightness-adjusted 4096 px diffuse map, 2048 px OpenGL normal map and
+1024 px roughness map. The FXAA shader and CSM modules come from Three.js r170.
 
 ## Reference photos
 

@@ -1,3 +1,4 @@
+import { sway } from './weather.js';
 // Photographic surface detail. The textures in tex/ are CC0 scans from
 // Poly Haven, normalised so their mean is 1 (stored as mid grey): the
 // scene's own colours stay in charge of the overall palette and the scans
@@ -25,6 +26,19 @@ export async function loadTextures(renderer) {
     }, () => { TEX[n + s] = s ? flat([128, 128, 255]) : flat([188, 188, 188]); }));
   }
   await Promise.all(jobs);
+  // Keep the original maps as fallbacks for small GPUs and offline caches.
+  if (renderer.capabilities.maxTextureSize >= 4096 && !matchMedia('(pointer: coarse)').matches) {
+    await Promise.all([['4k','asphalt'],['gl','asphalt_n'],['rough','rough']].map(async ([file,key]) => {
+      try {
+        const t = await loader.loadAsync('tex/asphalt_' + file + '.jpg');
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.anisotropy = aniso;
+        if (key === 'asphalt') t.colorSpace = THREE.SRGBColorSpace;
+        TEX[key] = t;
+      } catch { /* retain lower-resolution maps */ }
+    }));
+  }
+  TEX.rough ||= flat([235,235,235]);
 }
 
 // UVs for merged architecture, from each face's dominant axis (in the
@@ -63,16 +77,23 @@ const NOISE = `
 // used for the asphalt grain on the road.
 export function addWorldDetail(mat, name, scale, strength = 1, normal = 1) {
   mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { dRough: { value: TEX.rough } });
     sh.uniforms.dMap = { value: TEX[name] }; sh.uniforms.dNor = { value: TEX[name + '_n'] };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vDW; uniform sampler2D dMap, dNor;`)
+      varying vec3 vDW; uniform sampler2D dMap, dNor, dRough;
+      ${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       vec2 duv = vDW.xz / ${scale.toFixed(2)};
-      diffuseColor.rgb *= mix(vec3(1.0), texture2D(dMap, duv).rgb * 2.0, ${strength.toFixed(2)});`)
+      diffuseColor.rgb *= mix(vec3(1.0), texture2D(dMap, duv).rgb * 2.0, ${strength.toFixed(2)});
+      float wearPattern = pbN(vDW.xz*.18) * .62 + pbN(vDW.xz*1.8)*.38;
+
+      float shoulder = smoothstep(.385,.43,abs(vMapUv.x-.5)+.035*(pbN(vDW.xz*4.)-.5));
+      diffuseColor.rgb *= (.76+.46*wearPattern);
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.33,.25,.145)*(.55+wearPattern),shoulder*.45);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      { vec3 tn = texture2D(dNor, duv).xyz * 2.0 - 1.0;
+      { vec3 tn = (texture2D(dNor, duv).xyz * 2.0 - 1.0);
         vec3 wn = normalize(vec3(tn.x * ${normal.toFixed(2)}, 1.0, -tn.y * ${normal.toFixed(2)}));
         normal = normalize(normal + (viewMatrix * vec4(wn - vec3(0,1,0), 0.0)).xyz); }`);
   };
@@ -103,7 +124,9 @@ export function terrainMaterial() {
       float mixk = 0.35 + 0.3 * pbN(vTW.xz / 40.0);
       // steep faces: sample the rock from the side so it does not smear
       vec2 ur = abs(vTN.x) > abs(vTN.z) ? vec2(vTW.z, vTW.y) / 5.0 : vec2(vTW.x, vTW.y) / 5.0;
-      float wd = vSplat.x, wr = vSplat.y, ws = vSplat.z, wg = max(0.0, 1.0 - wd - wr - ws);
+      float wr = vSplat.y, ws = vSplat.z;
+      float wd = clamp(vSplat.x + (pbN(vTW.xz*.64)-.5)*.46,0.,max(0.,1.-wr-ws));
+      float wg = max(0.0, 1.0 - wd - wr - ws);
       vec3 alb = vec3(0.0); vec3 tn = vec3(0.0);
       if (wg > 0.01) { alb += wg * two(map, ua, ub, mixk); tn += wg * (texture2D(nGrass, ua).xyz * 2.0 - 1.0); }
       if (wd > 0.01) { alb += wd * two(tDry, ua * 0.8, ub, mixk); tn += wd * (texture2D(nDry, ua * 0.8).xyz * 2.0 - 1.0); }
@@ -196,17 +219,13 @@ export function leafAtlas() {
 // leaf-card material: alpha-tested, both sides lit with the card's
 // outward (canopy-radial) normal so the crown shades like a soft volume
 let _leaf, _bark;
-export const leafTime = {value: 0};
+
 export function leafMaterial() {
   if (_leaf) return _leaf;
   const m = _leaf = new THREE.MeshStandardMaterial({ vertexColors: true, map: leafAtlas(), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.8 });
   m.color.setScalar(2.2);
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.leafTime = leafTime;
-    sh.vertexShader = 'uniform float leafTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      float phase = dot(instanceMatrix[3].xz,vec2(0.18,0.31)) + position.y;
-      transformed.x += min(0.09,position.y*0.026)*sin(phase+leafTime*1.7);
-      transformed.z += 0.014*sin(position.x*4.0+phase+leafTime*3.4);`);
+    sway(sh, 0.003);
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       normal = normalize(vNormal);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>

@@ -3,6 +3,10 @@ import { rideAlong, director } from './ride.js';
 import { crush, damageSystems } from './damage.js';
 import { Debris } from './debris.js';
 import { PerformanceMeter, initialTier, tiers } from './quality.js';
+import { configureShadows } from './shadows.js';
+import { Traffic } from './traffic.js';
+import { updateWind, wind } from './weather.js';
+import { addOptics } from './optics.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -56,6 +60,7 @@ const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.08, 4
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
+const optics = addOptics(composer, camera);
 composer.addPass(new OutputPass());
 // bloom on the tone-mapped image so only genuinely bright things glow
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.3, 0.5, 0.82);
@@ -80,6 +85,8 @@ const grade = new ShaderPass({
     }`,
 });
 composer.addPass(grade);
+composer.addPass(optics.fxaa);
+let updateShadows;
 
 // ------------------------------------------------------------------ state
 const saved = (() => { try { return JSON.parse(localStorage.getItem('190sl-config') || '{}'); } catch { return {}; } })();
@@ -152,6 +159,8 @@ function landscape(desert) {
     const land = new THREE.Group();
     const map = new World(land, desert ? sierra : {});
     const scenery = desert ? scrubland(map,land) : buildScenery(map,land);
+    if (!desert) scenery.traffic = new Traffic(map, land, scenery, map.roadQuery(scenery.port.x,scenery.port.z).i);
+    updateShadows?.register?.(land);
     regions.set(desert,{land,map,scenery});
     scene.add(land);
   }
@@ -237,15 +246,20 @@ async function init() {
   roundMap = new RoundMap($('#map'), world, places, HALF);
   syncRotary();
   buildGarageUI();
+  updateShadows = configureShadows(scene,camera,sky);
   status('Warming up the engine…'); await wait();
   // compile every shader before the first frame; in parallel where the browser allows it
   try { await renderer.compileAsync(scene, camera); } catch (e) { renderer.compile(scene, camera); }
   status('Prêt.');
   // warm-up render
-  sky.update(0, new THREE.Vector3(vehicle.x, 0, vehicle.z));
+  const origin = new THREE.Vector3(vehicle.x, vehicle.y, vehicle.z);
+  world.updateGroundCover?.(origin);
+  scen.traffic?.update(0,vehicle,0);
+  sky.update(0, origin);
   placeCar(0);
   mode = 'garage';
   updateCamera(0, true);
+  updateShadows();
   composer.render();
   $('#loading').classList.add('done');
   $('#garage').classList.add('open');
@@ -265,6 +279,7 @@ function applyConfig() {
   car.setSoftTop(SOFTTOPS.find((t) => t.name === cfg.top) || SOFTTOPS[0]);
   car.setHardtop(HARDTOPS.find((h) => h.name === cfg.hard) || HARDTOPS[0]);
   car.setWhitewall(cfg.whitewall);
+  car.passenger.visible = !!cfg.passenger;
   const L = (LEATHERS.find((l) => l.name === cfg.leather) || LEATHERS[0]).hex, P = (PAINTS.find((p) => p.code === cfg.paint) || PAINTS[0]).hex;
   setTheme({ leather: L, paint: P });
   document.documentElement.style.setProperty('--leather', L);
@@ -329,6 +344,7 @@ function syncControls() {
     b.classList.toggle('on', cfg.handling === b.dataset.handling);
     b.setAttribute('aria-pressed', String(cfg.handling === b.dataset.handling));
   });
+  $('#k-rain').classList.toggle('on', cfg.weather === 'rain');
   document.querySelectorAll('[data-weather]').forEach(b => {
     b.classList.toggle('on', b.dataset.weather === cfg.weather);
     b.setAttribute('aria-pressed', String(b.dataset.weather === cfg.weather));
@@ -336,6 +352,7 @@ function syncControls() {
   document.querySelectorAll('.chip').forEach((b) => b.classList.toggle('on', cfg[b.dataset.k] === b.dataset.v));
   document.querySelectorAll('[data-roof]').forEach((b) => b.classList.toggle('on', car.target.roof === b.dataset.roof));
   $('#ww').checked = cfg.whitewall;
+  $('#passenger').checked = !!cfg.passenger;
   const start = world.desert ? sky.time : cfg.start;
   $('#start').value = start;
   $('#start-out').textContent = fmtTime(start);
@@ -364,6 +381,7 @@ document.addEventListener('click', (e) => {
   const d = e.target.closest('[data-day]');
   if (d) { cfg.day = +d.dataset.day; save(); syncControls(); return; }
 });
+$('#passenger').addEventListener('change', (e) => { cfg.passenger = e.target.checked; applyConfig(); });
 $('#ww').addEventListener('change', (e) => { cfg.whitewall = e.target.checked; applyConfig(); });
 $('#start').addEventListener('input', (e) => { cfg.start = +e.target.value; sky.time = cfg.start; save(); syncControls(); });
 $('#go').addEventListener('click', () => startDriving());
@@ -372,6 +390,14 @@ $('#rnext').addEventListener('click', () => audio.next());
 document.querySelectorAll('.keysrow button, .seg button').forEach((b) => b.classList.add('key'));
 $('#k-roof').addEventListener('click', () => setRoof(car.cycleRoof()));
 $('#k-cam').addEventListener('click', () => cycleCam());
+function toggleRain() {
+  cfg.weather = cfg.weather === 'rain' ? 'clear' : 'rain';
+  reflections.invalidate();
+  save();
+  syncControls();
+  toast(cfg.weather === 'rain' ? 'Rain approaching' : 'Clearing skies');
+}
+$('#k-rain').addEventListener('click', toggleRain);
 $('#k-lights').addEventListener('click', () => cycleLights());
 $('#help-btn').addEventListener('click', () => $('#help').classList.toggle('on'));
 $('#help').addEventListener('click', () => $('#help').classList.remove('on'));
@@ -497,6 +523,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (k === 'enter' && mode === 'garage') { e.preventDefault(); startDriving(); return; }
   if (k === 'g' || k === 'escape') { if (mode === 'drive') openGarage(); else if (mode === 'garage' && k === 'g') startDriving(); return; }
+  if (k === 'v' && !world.desert) toggleRain();
   if (k === 'r') setRoof(car.cycleRoof());
   if (k === 'c') cycleCam();
   if (k === 'v' && mode==='drive' && world.desert) setGuided(!guided);
@@ -788,7 +815,7 @@ function frame() {
   if (cfg.quality === 'Auto' && meter.sample(elapsed, document.hidden)) applyTier();
   const dt = Math.min(elapsed, 0.05);
   const x0 = vehicle.x, z0 = vehicle.z;
-  world.wetness.value = cfg.weather === 'clear' ? 0 : 1;
+  world.wetness.value = cfg.weather === 'clear' ? Math.max(0,world.wetness.value-dt*.08) : 1;
   if (mode === 'drive') {
     const input = readInput();
     if (guided && (input.throttle || input.brake || input.steer || input.hand || !rideAlong(world,vehicle,dt))) setGuided(false);
@@ -821,15 +848,18 @@ function frame() {
   else if (cfg.day > 0) sky.time = (sky.time + dt * (24 / (cfg.day * 60))) % 24;
   if (sky.time < prevT - 12) dayIdx++; else if (sky.time > prevT + 12) dayIdx = (dayIdx + 6) % 7;
   const focus = new THREE.Vector3(vehicle.x, vehicle.y, vehicle.z);
+  world.updateGroundCover?.(focus);
   const raining = cfg.weather === 'rain';
+  updateWind(dt,raining);
   sky.update(dt, focus, raining);
   if (world.desert && !raining) scene.fog.density = 0.00034;
   rain.update(dt, focus, raining, sky.night);
   tyres.update(dt, vehicle, world.wetness.value, sky.night, renderer.domElement.height);
   const lightsOn = lightsMode === 'on' || (lightsMode === 'auto' && (raining || sky.env.elev < 5));
-  car.update(dt, { rain: raining, clock: sky.time, speed: vehicle.vx, steer: vehicle.steer, rpm: vehicle.rpm, lights: lightsOn ? 1 : 0, brake: (vehicle.gear === 0 && vehicle.auto ? vehicle.throttle : vehicle.brake) > 0.1 ? 1 : 0 });
+  car.update(dt, { wind: wind.value, lateral: vehicle.vy, yaw: vehicle.yaw, rain: raining, clock: sky.time, speed: vehicle.vx, steer: vehicle.steer, rpm: vehicle.rpm, lights: lightsOn ? 1 : 0, brake: (vehicle.gear === 0 && vehicle.auto ? vehicle.throttle : vehicle.brake) > 0.1 ? 1 : 0 });
   placeCar(dt);
   car.root.updateMatrixWorld(true);
+  scen.traffic?.update(mode === 'drive' ? dt : 0, vehicle, sky.night);
   world.update(dt, sky.env);
   // Follow translation directly, leaving the camera springs to handle turns
   // and bumps. Otherwise smoothing pulls the camera back metres at speed.
@@ -845,6 +875,9 @@ function frame() {
   bloom.strength = lerp(0.12, 0.5, sky.night);
   bloom.threshold = lerp(0.97, 0.72, sky.night);
   reflections.update(sky.time, mode === 'drive' && !guided && camMode === 'cockpit');
+  const cinematic = mode === 'garage' || camMode === 'cinema';
+  updateShadows();
+  optics.update(cinematic ? 0 : vehicle.vx, cinematic ? camera.position.distanceTo(car.root.position) : 0, sky);
   composer.render();
   if (audio) audio.updateCar(vehicle, car.state.fold > 0.9 && car.state.hard > 0.9, camMode === 'cockpit', 1 - sky.night);
   hudT += dt;
@@ -865,6 +898,7 @@ function resize() {
   renderer.setSize(innerWidth, innerHeight);
   composer.setPixelRatio(pixelRatio);
   composer.setSize(innerWidth, innerHeight);
+  optics.resize();
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
