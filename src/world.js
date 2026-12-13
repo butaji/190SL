@@ -203,8 +203,8 @@ export class World {
   heightAt(x, z, q) {
     q = q || this.roadQuery(x, z);
     const th = this.heightRaw(x, z);
-    if (q.d < ROAD_W + 1.2) return q.y + 0.04;
-    if (q.d < ROAD_W + 3) return lerp(q.y + 0.04, Math.max(th, q.y - 0.4), smooth(ROAD_W + 1.2, ROAD_W + 3, q.d));
+    if (q.d < ROAD_W + 1.2) return q.y + 0.03;
+    if (q.d < ROAD_W + 3) return lerp(q.y + 0.03, Math.max(th, q.y - 0.4), smooth(ROAD_W + 1.2, ROAD_W + 3, q.d));
     return th;
   }
 
@@ -267,6 +267,11 @@ export class World {
       sh.uniforms.wetness = this.wetness;
       sh.fragmentShader = 'uniform float wetness;\n' + sh.fragmentShader
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          // Aggregate, faded repairs and varying polish along the road.
+          float wear = texture2D(dMap, vDW.xz*0.029).r;
+          float repairMask = smoothstep(0.58,0.65,wear);
+          diffuseColor.rgb *= 0.92 + 0.19*wear - 0.17*repairMask;
+          roughnessFactor -= 0.12*repairMask;
           float basin = texture2D(dMap, vDW.xz*0.043).g;
           float film = wetness * (0.35 + 0.65*smoothstep(0.49,0.78,basin));
           diffuseColor.rgb *= 1.0 - 0.50*film;
@@ -326,7 +331,9 @@ export class World {
         void main(){
           vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
           float fade = clamp(1.0 - dist/1800.0, 0.15, 1.0);
-          vec2 g = waveGrad(vW.xz) * fade;
+          // Dampen subpixel wavelets before evaluating the sun reflection.
+          float footprint = max(length(dFdx(vW.xz)),length(dFdy(vW.xz)));
+          vec2 g = waveGrad(vW.xz) * fade * mix(1.0,0.13,smoothstep(0.25,6.0,footprint));
           vec3 N = normalize(vec3(-g.x*0.35, 1.0, -g.y*0.35));
           vec2 uv = (vW.xz + worldHalf) / (2.0*worldHalf);
           float ground = (uv.x>0.0&&uv.x<1.0&&uv.y>0.0&&uv.y<1.0) ? texture2D(depthTex, uv).r * 40.0 - 30.0 : -40.0;
@@ -345,7 +352,7 @@ export class World {
           vec3 H = normalize(lightDir + V);
           float spec = pow(max(dot(N, H), 0.0), 420.0) * 22.0 + pow(max(dot(N, H), 0.0), 60.0) * 0.5;
           col += lightCol * spec * step(0.0, lightDir.y + 0.03);
-          float foamBand = smoothstep(1.4, 0.15, depth) * (0.55 + 0.45*sin(time*1.6 - depth*4.0 + vn(vW.xz*0.3)*6.0));
+          float foamBand = (1.0-smoothstep(0.15,1.4,depth)) * (0.55 + 0.45*sin(time*1.6 - depth*4.0 + vn(vW.xz*0.3)*6.0));
           float foamTex = vn(vW.xz*2.0 + time*0.3) * vn(vW.xz*0.7 - time*0.2);
           col = mix(col, vec3(0.95) * (lightCol*0.6 + skyCol*0.4) * ambient, clamp(foamBand * (0.4 + foamTex*1.4), 0.0, 0.9) * step(0.02, depth));
           float f = 1.0 - exp(-pow(fogDensity * dist, 2.0));

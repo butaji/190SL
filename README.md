@@ -9,6 +9,8 @@ jazz and bossa nova. Built with three.js (vendored, r170) and nothing else.
 
 [Rear three-quarter view](docs/previews/rear.jpg) · [Cockpit in rain](docs/previews/cockpit.jpg) · [Strawberry red after rain](docs/previews/after-rain.jpg)
 
+[Coastal villas](docs/previews/coast.jpg) · [Hill village](docs/previews/village.jpg)
+
 ## Run
 
 It needs a static web server, because ES modules don't load from `file://`:

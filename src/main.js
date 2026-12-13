@@ -530,6 +530,7 @@ function placeCar(dt) {
   car.root.rotation.set(-vehicle.pitch, vehicle.yaw, vehicle.roll, 'YXZ');
   car.body.rotation.set(vehicle.susp.pitch, 0, vehicle.susp.roll);
   car.body.position.y = vehicle.susp.h;
+  for (const w of car.wheels) w.pivot.position.y = w.restY + vehicle.travel[w.corner];
 }
 function updateCamera(dt, snap) {
   const p = car.root.position, f = new THREE.Vector3(Math.sin(vehicle.yaw), 0, Math.cos(vehicle.yaw));

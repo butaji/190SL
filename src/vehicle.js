@@ -19,6 +19,7 @@ export class Vehicle {
     this.pitch = 0; this.roll = 0; this.ax = 0; this.ay = 0;
     this.slip = 0; this.offroad = 0; this.bump = 0; this.shiftT = 0;
     this.impacts = []; this.pull = 0; // pull: steering knocked off-centre by crash damage
+    this.travel = new Float32Array(4);
     this.susp = { pitch: 0, roll: 0, vp: 0, vr: 0, h: 0, vh: 0 };
   }
 
@@ -230,9 +231,15 @@ export class Vehicle {
     const pts = [[DIM.trackF, DIM.axleF], [-DIM.trackF, DIM.axleF], [DIM.trackR, DIM.axleR], [-DIM.trackR, DIM.axleR]].map(([lx, lz]) => w.heightAt(this.x + lx * c + lz * s, this.z - lx * s + lz * c));
     const front = (pts[0] + pts[1]) / 2, rear = (pts[2] + pts[3]) / 2, left = (pts[0] + pts[2]) / 2, right = (pts[1] + pts[3]) / 2;
     const gp = Math.atan2(front - rear, L), gr = Math.atan2(left - right, (DIM.trackF + DIM.trackR));
-    const ground = (front + rear) / 2;
-    this.y = this.y + (ground - this.y) * Math.min(1, dt * 25);
-    if (Math.abs(ground - this.y) > 1) this.y = ground;
+    // The axle plane must follow the road without damping. Only the
+    // sprung body lags behind. Resolve diagonal bumps at individual hubs.
+    this.y = (front*B + rear*A)/L;
+    const crossSlope = Math.tan(gr);
+    for (let i=0; i<4; i++) {
+      const frontWheel = i < 2;
+      const x = (i%2 ? -1 : 1)*(frontWheel ? DIM.trackF : DIM.trackR);
+      this.travel[i] = clamp(pts[i] - (frontWheel ? front : rear) - x*crossSlope, -0.065, 0.065);
+    }
     this.pitch = gp; this.roll = gr;
     // body motion: squat / dive and lean on springs
     const S = this.susp;

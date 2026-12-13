@@ -243,7 +243,7 @@ export class Car {
       brushed: new THREE.MeshStandardMaterial({ color: 0xdcdcdc, metalness: 1, roughness: 0.28, side: THREE.DoubleSide }),
       darkChrome: new THREE.MeshStandardMaterial({ color: 0x8a8d92, metalness: 1, roughness: 0.25 }),
       black: new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.6 }),
-      rubber: new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.92 }),
+      rubber: new THREE.MeshStandardMaterial({ color: 0x222120, roughness: 0.84 }),
       white: new THREE.MeshStandardMaterial({ color: 0xeeeadf, roughness: 0.55 }),
       leather: new THREE.MeshStandardMaterial({ color: 0x8e1c1c, roughness: 0.48 }),
       leatherDark: new THREE.MeshStandardMaterial({ color: 0x5e1212, roughness: 0.6 }),
@@ -842,10 +842,14 @@ export class Car {
     const chg = add(new THREE.SphereGeometry(0.008, 10, 8), new THREE.MeshStandardMaterial({ color: 0x8a1a10, emissive: 0xff2010, emissiveIntensity: 0 }), b, false);
     chg.position.set(0.33, 0.88, 0.183); this.chargeLamp = chg.material;
     // glovebox lid line and chrome handle
+    const gloveLid = roundPoly([[-0.642,0.731],[-0.269,0.731],[-0.269,0.887],[-0.642,0.887]],0.022,true);
+    add(sweep(gloveLid.map(([x,y]) => V(x,y,0.189)),circle(0.0016,6),true),m.black,b,false);
     const gh = add(new THREE.CapsuleGeometry(0.008, 0.07, 4, 8), m.chrome, b, false);
     gh.rotation.z = Math.PI / 2; gh.position.set(-0.43, 0.875, 0.183);
     // black bakelite pull knobs along the lower edge
     for (const kx of [0.55, 0.47, 0.19, 0.11, -0.16, -0.24]) {
+      const bezel = add(new THREE.TorusGeometry(0.014,0.0025,6,20),m.chrome,b,false);
+      bezel.position.set(kx,0.725,0.187);
       const k = add(new THREE.CylinderGeometry(0.011, 0.013, 0.025, 14), m.black, b, false);
       k.rotation.x = Math.PI / 2; k.position.set(kx, 0.725, 0.178);
     }
@@ -855,6 +859,19 @@ export class Car {
     const dial = add(new THREE.PlaneGeometry(0.235, 0.0734), new THREE.MeshStandardMaterial({ map: radioTexture(), roughness: 0.25, metalness: 0.4, emissive: 0xffc070, emissiveIntensity: 0.0 }), b, false);
     dial.position.set(0.0, 0.8, 0.1795); dial.rotation.y = Math.PI;
     this.radioDial = dial.material;
+    for (const sign of [-1,1]) {
+      const knob = add(new THREE.CylinderGeometry(0.015,0.016,0.019,24),m.black,b,false);
+      knob.rotation.x = Math.PI/2;
+      knob.position.set(sign*0.095,0.813,0.17);
+      const bezel = add(new THREE.TorusGeometry(0.015,0.0012,6,24),m.chrome,b,false);
+      bezel.position.set(sign*0.095,0.813,0.161);
+      const button = add(new THREE.SphereGeometry(0.004,12,8),m.brushed,b,false);
+      button.position.set(sign*0.095,0.813,0.16);
+    }
+    for (let i=-2; i<=2; i++) {
+      const key = add(new RoundedBoxGeometry(0.025,0.016,0.016,2,0.002),m.ivory,b,false);
+      key.position.set(i*0.029,0.78,0.173);
+    }
     // steering wheel (ivory, thin rim, chrome horn ring)
     const sw = new THREE.Group();
     sw.position.set(0.33, 0.87, 0.0);
@@ -868,6 +885,10 @@ export class Car {
     }
     const horn = add(new THREE.TorusGeometry(0.15, 0.0045, 6, 48, Math.PI * 1.15), m.chrome, sws, false); horn.position.z = -0.025; horn.rotation.z = Math.PI * 0.925;
     const hub = add(new THREE.CylinderGeometry(0.04, 0.05, 0.05, 20), m.ivory, sws, false); hub.rotation.x = Math.PI / 2; hub.position.z = -0.01;
+    for (const r of [0.026,0.039]) {
+      const ring = add(new THREE.TorusGeometry(r,0.0017,6,44),m.chrome,sws,false);
+      ring.position.z = -0.036;
+    }
     const hs = starMesh(0.022, m.chrome, 0.004); hs.position.z = -0.04; hs.rotation.y = Math.PI; sws.add(hs);
     const col = add(new THREE.CylinderGeometry(0.025, 0.03, 0.5), m.black, sw, false); col.rotation.x = Math.PI / 2; col.position.z = 0.25;
     // gear lever
@@ -888,7 +909,8 @@ export class Car {
       const spin = new THREE.Group(); pivot.add(spin);
       const s = Math.sign(x);
       for (const [g, mat] of wheel) { const mesh = add(g, mat, spin); mesh.scale.x = s; }
-      this.wheels.push({ pivot, spin, front, x });
+      const corner = (front ? 0 : 2) + (x < 0 ? 1 : 0);
+      this.wheels.push({ pivot, spin, front, x, corner, restY: pivot.position.y });
     }
 
     // dark wheel-house liners so the arches read as deep openings
@@ -1055,11 +1077,26 @@ export class Car {
     this.scarfTail.position.set(0.33, 1.15, -0.68);
     this.scarfTailBase = tail.attributes.position.array.slice();
     // sunglasses
-    const sg = add(new THREE.BoxGeometry(0.17, 0.035, 0.01), m.black); sg.position.set(0.33, 1.19, -0.485);
+    const lenses = new THREE.MeshStandardMaterial({color:0x30251c,roughness:0.13,metalness:0.5});
+    for (const sign of [-1,1]) {
+      const lens = add(new THREE.SphereGeometry(1,16,10), lenses);
+      lens.scale.set(0.036,0.024,0.008);
+      lens.position.set(0.33+sign*0.041,1.187,-0.487);
+      lens.rotation.y = sign*0.31;
+      const temple = add(new THREE.CylinderGeometry(0.003,0.003,0.094,6),m.black);
+      temple.rotation.x = Math.PI/2;
+      temple.position.set(0.33+sign*0.079,1.19,-0.54);
+    }
+    const bridge = add(new THREE.BoxGeometry(0.024,0.004,0.005),m.darkChrome);
+    bridge.position.set(0.33,1.19,-0.476);
+    const nose = add(new THREE.SphereGeometry(0.012,12,8),m.skin);
+    nose.scale.set(0.8,1.6,1.3); nose.position.set(0.33,1.166,-0.485);
     // arms
     const arm = (s) => {
       const sh = new THREE.Vector3(0.33 + s * 0.17, 0.98, -0.55);
-      const hand = new THREE.Vector3(0.33 + s * 0.17, 0.93, -0.06);
+      const hand = new THREE.Vector3(0.33 + s * 0.19, 0.936, 0.03);
+      const palm = add(new THREE.SphereGeometry(0.041,12,8),m.skin);
+      palm.scale.set(0.82,1.25,0.87); palm.position.copy(hand);
       const mid = sh.clone().lerp(hand, 0.5); mid.y -= 0.12;
       for (const [a, c] of [[sh, mid], [mid, hand]]) {
         const len = a.distanceTo(c);
@@ -1098,7 +1135,7 @@ export class Car {
     this.mats.hard.metalness = src.metal ? 0.55 : 0;
     this.mats.hard.roughness = src.metal ? 0.34 : 0.2;
   }
-  setWhitewall(on) { this.wallMat.color.set(on ? 0xefebe0 : 0x0c0c0c); this.wallMat.roughness = on ? 0.6 : 0.92; }
+  setWhitewall(on) { this.wallMat.color.set(on ? 0xe5ddc8 : 0x222120); this.wallMat.roughness = on ? 0.6 : 0.92; }
   setRoof(mode) { this.target.roof = mode; }
   cycleRoof() {
     const order = ['open', 'soft', 'hard'];
@@ -1276,7 +1313,11 @@ export class Car {
     s.spin += (d.speed / DIM.wheelR) * dt;
     for (const w of this.wheels) {
       w.spin.rotation.x = s.spin;
-      if (w.front) w.pivot.rotation.y = d.steer * 0.55;
+      if (w.front) {
+        // Ackermann steering gives the inside tyre a tighter turning arc.
+        const tangent = Math.tan(d.steer * 0.55);
+        w.pivot.rotation.y = Math.atan(tangent / (1 - w.x*tangent/DIM.wheelbase));
+      }
     }
     this.wheelSteer.rotation.z = -d.steer * 0.55 * 14 / 3;
     // gauges

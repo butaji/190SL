@@ -61,15 +61,17 @@ export class DaySky {
         }`)
       .replace('gl_FragColor = vec4( retColor, 1.0 );', `
         float day = smoothstep(-0.09,0.18,vSunDirection.y);
-        float rise = smoothstep(0.0,0.47,direction.y);
-        vec3 clearSky = mix(vec3(1.65,2.1,2.55),vec3(0.19,0.62,1.44),rise);
-        retColor = mix(retColor,clearSky,day*0.76*(1.0-smoothstep(0.74,1.0,cosTheta)));
+        float rise = smoothstep(-0.05,0.36,direction.y);
+        vec3 clearSky = mix(vec3(1.23,1.76,2.35),vec3(0.14,0.53,1.34),rise);
+        retColor = mix(retColor,clearSky,day*0.87*(1.0-smoothstep(0.74,1.0,cosTheta)));
         vec2 p = direction.xz * 1.45 / max(0.06, direction.y + 0.085) + vec2(drift,0.0);
         float density = clouds(p);
+        float relief = density - clouds(p + vSunDirection.xz*0.14);
+        retColor = mix(retColor, mix(vec3(0.02,0.028,0.054),vec3(0.59,0.71,0.85),day),overcast*0.85);
         float cloud = smoothstep(0.53-overcast*0.38,0.72-overcast*0.38,density);
         vec3 light = mix(vec3(0.04,0.05,0.09),vec3(3.5,3.45,3.25),day);
         light += vec3(1.5,0.55,0.23)*smoothstep(-0.09,0.0,vSunDirection.y)*(1.0-day);
-        vec3 veil = light * (1.36-density*0.72) * (1.0-0.61*overcast);
+        vec3 veil = light * (1.31-density*0.75-relief*0.95) * (1.0-0.74*overcast);
         retColor = mix(retColor,veil,cloud*smoothstep(0.0,0.1,direction.y)*0.93);
         gl_FragColor = vec4(retColor,1.0);`);
     scene.add(this.sky);
@@ -175,7 +177,7 @@ export class DaySky {
     const amb = sample(elev, 'amb');
     this.hemi.intensity = 0.6 * amb;
     const fog = sample(elev, 'fog');
-    this.scene.fog.density = rain ? 0.0023 : 0.00053;
+    this.scene.fog.density = rain ? 0.0032 : 0.00087;
     this.scene.fog.color.copy(fog);
     this.renderer.toneMappingExposure = sample(elev, 'exp');
 

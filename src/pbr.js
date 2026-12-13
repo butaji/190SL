@@ -113,7 +113,7 @@ export function terrainMaterial() {
       vec3 det = max(mix(vec3(1.0), alb * 2.0, 1.45), vec3(0.15));
       // patchy macro variation so big slopes are not one flat colour
       float mac = pbN(vTW.xz / 23.0) * 0.6 + pbN(vTW.xz / 7.0) * 0.4;
-      diffuseColor.rgb *= mix(det, vec3(1.0), fade * 0.6) * (0.8 + 0.4 * mac);
+      diffuseColor.rgb *= mix(det, vec3(1.0), fade * 0.6) * (0.59 + 0.76 * mac);
       diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.85);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { float k = 1.0 - fade;
@@ -177,9 +177,14 @@ export function leafAtlas() {
   });
   // 3: cypress / garrigue: dense scale sprays
   cell(3, () => {
-    for (let k = 0; k < 1400; k++) {
-      const [cx, cy] = inDisc(104), v = 90 + R() * 150;
-      x.fillStyle = grey(v); x.beginPath(); x.ellipse(cx, cy, 2.2 + R() * 2.5, 4 + R() * 4, R() * Math.PI, 0, 7); x.fill();
+    // Preserve gaps between sprays even in the mipmapped silhouettes.
+    for (let k = 0; k < 42; k++) {
+      const a = R()*Math.PI*2, len = 56+R()*66;
+      const cx = 128+Math.cos(a)*len*0.44, cy = 128+Math.sin(a)*len*0.44;
+      for (let j = 0; j < 21; j++) {
+        const d = j*len*0.026, v = 120+R()*115;
+        leaf(cx+Math.cos(a)*d,cy+Math.sin(a)*d,a-Math.PI/2+(j%2 ? 0.68 : -0.68),12+R()*12,6+R()*7,v);
+      }
     }
   });
   const t = new THREE.CanvasTexture(c);
@@ -191,16 +196,22 @@ export function leafAtlas() {
 // leaf-card material: alpha-tested, both sides lit with the card's
 // outward (canopy-radial) normal so the crown shades like a soft volume
 let _leaf, _bark;
+export const leafTime = {value: 0};
 export function leafMaterial() {
   if (_leaf) return _leaf;
   const m = _leaf = new THREE.MeshStandardMaterial({ vertexColors: true, map: leafAtlas(), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.8 });
   m.color.setScalar(2.2);
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.leafTime = leafTime;
+    sh.vertexShader = 'uniform float leafTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float phase = dot(instanceMatrix[3].xz,vec2(0.18,0.31)) + position.y;
+      transformed.x += min(0.09,position.y*0.026)*sin(phase+leafTime*1.7);
+      transformed.z += 0.014*sin(position.x*4.0+phase+leafTime*3.4);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       normal = normalize(vNormal);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       // light through the leaves
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.12;`);
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.14 * irradiance;`);
   };
   m.customProgramCacheKey = () => 'leaf-cards';
   return m;
@@ -234,11 +245,4 @@ export function tuftTexture() {
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return t;
-}
-export function blobShadowTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.55, 'rgba(0,0,0,0.75)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
-  return new THREE.CanvasTexture(c);
 }

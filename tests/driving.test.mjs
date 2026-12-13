@@ -95,3 +95,19 @@ test('trial requires gates in order, supports recovery and saves weather-specifi
   assert.equal(bestTime(stage,'rain'), null);
   assert.equal(stamp(59.999), '1:00.00');
 });
+
+test('wheel contact follows gradients immediately and resolves diagonal bumps', () => {
+  const world = straight();
+  world.heightAt = (x, z) => 5 + 0.08*z - 0.04*x;
+  const car = new Vehicle(world);
+  car.z = 18;
+  car.updateSuspension(1/120);
+  assert.ok(Math.abs(car.y - 6.44) < 1e-6);
+  assert.ok(Math.abs(Math.tan(car.pitch) - 0.08) < 1e-6);
+  assert.ok(Math.abs(Math.tan(car.roll) + 0.04) < 1e-6);
+  assert.ok(car.travel.every(t => Math.abs(t) < 1e-6));
+  world.heightAt = (x, z) => x > 0 && z > car.z ? 5.08 : 5;
+  car.updateSuspension(1/60);
+  assert.ok(car.travel[0] > 0 && car.travel[1] < 0);
+  assert.ok(car.travel[2] < 0 && car.travel[3] > 0);
+});
