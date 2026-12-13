@@ -51,20 +51,40 @@ test('Touring keeps taps small and responds consistently to held steering', () =
   }
 });
 
-test('automatic brake stops, waits, then reverses at low speed', () => {
-  const car = new Vehicle(straight());
-  car.vx = 12;
-  const pedal = { throttle: 0, steer: 0, brake: 1 };
-  for (let i = 0; i < 240 && car.vx > 0; i++) car.update(1/60, pedal);
-  assert.equal(car.vx, 0);
-  for (let i = 0; i < 30; i++) car.update(1/60, pedal);
-  assert.equal(car.gear, 1);
-  for (let i = 0; i < 300; i++) car.update(1/60, pedal);
-  assert.equal(car.gear, 0);
-  assert.ok(car.vx < 0 && car.vx >= -6);
-  car.placeOnRoad(0);
-  assert.equal(car.vx, 0);
-  assert.equal(car.gear, 1);
+test('Down selects reverse from rest and Up drives forward again', () => {
+  for (const fps of [20,60,120]) {
+    const car = new Vehicle(straight());
+    const down = { throttle: 0, steer: 0, brake: 1 };
+    car.update(1/fps, down);
+    assert.equal(car.gear, 0);
+    for (let i=0; i<fps/2; i++) car.update(1/fps, down);
+    assert.ok(car.z < -0.2);
+    for (let i=0; i<fps*2; i++) car.update(1/fps, { throttle: 1, steer: 0, brake: 0 });
+    assert.equal(car.gear, 1);
+    assert.ok(car.vx > 0);
+  }
+});
+
+test('holding Down brakes to a stop before reversing, including on a grade', () => {
+  for (const grade of [0,-0.16,0.16]) {
+    const road = straight();
+    road.heightAt = (x,z) => 5 + grade*z;
+    const car = new Vehicle(road);
+    car.vx = 12;
+    car.gear = 2;
+    const pedal = { throttle: 0, steer: 0, brake: 1 };
+    for (let i = 0; i < 240 && car.vx > 0.01; i++) {
+      car.update(1/60, pedal);
+      assert.ok(car.gear > 0);
+    }
+    assert.ok(Math.abs(car.vx) <= 0.01);
+    car.update(1/60, pedal);
+    assert.equal(car.gear, 0);
+    for (let i = 0; i < 300; i++) car.update(1/60, pedal);
+    assert.ok(car.vx < -1 && car.vx >= -6);
+    car.placeOnRoad(0);
+    assert.equal(car.gear, 1);
+  }
 });
 
 test('souvenirs wrap around the road, never duplicate and persist across replays', () => {

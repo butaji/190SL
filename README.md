@@ -55,7 +55,9 @@ knob to mute and its right knob to change the track.
 
 **Touring** is the default. Steering becomes gentler as speed increases. Tap for
 small corrections and hold for tighter corners. **Sport** gives a more direct response.
-In automatic, hold the brake for 0.7 seconds after stopping to reverse. On a standard
+In automatic, press **↓** or **S** to reverse from rest. While moving forward,
+hold it to brake and then reverse. Press **↑** or **W** to drive forward again.
+The gearbox knob shows **R** in reverse. On a standard
 gamepad, steer with the left stick and use the right trigger for gas and the left for braking.
 
 Choose **Cruise** to explore freely. **Coast**, **Cape** and **Pass** have 36, 48 and

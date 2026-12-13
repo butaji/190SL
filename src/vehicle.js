@@ -29,7 +29,7 @@ export class Vehicle {
     this.yaw = Math.atan2(R1.x - R0.x, R1.z - R0.z);
     this.vx = this.vy = this.r = 0; this.gear = 1;
     this.y = this.world.heightAt(this.x, this.z);
-    this.throttle = this.brake = this.inputSteer = this.steer = this.revHold = this.shiftT = 0;
+    this.throttle = this.brake = this.inputSteer = this.steer = this.shiftT = 0;
     this.ax = this.ay = this.bump = this.offroad = this.slip = 0;
     this.impacts.length = 0;
     this.rpm = IDLE;
@@ -101,15 +101,19 @@ export class Vehicle {
     this.brake = lerp(this.brake, inp.brake, 1 - Math.exp(-dt * 14));
     let thr = this.throttle, brk = this.brake;
     if (this.auto) {
-      // Stop first. A sustained brake press at rest deliberately selects reverse.
-      if (this.gear > 0 && Math.abs(this.vx) < 0.15 && inp.brake > 0.5 && !inp.throttle) {
-        this.revHold = (this.revHold || 0) + dt;
-        if (this.revHold > 0.7) this.gear = 0;
-      } else this.revHold = 0;
-      if (this.gear === 0 && inp.throttle > 0.1 && this.vx > -0.3) this.gear = 1;
+      // Down brakes while travelling forward, then drives backwards.
+      // Switch at the stop, clearing any downshift or stale pedal pressure.
+      if (this.gear > 0 && this.vx <= 0.01 && inp.brake > 0.1 && !inp.throttle && !this.hand) {
+        this.gear = 0;
+        this.shiftT = this.throttle = 0;
+      } else if (this.gear === 0 && this.vx >= -0.01 && inp.throttle > 0.1 && !inp.brake) {
+        this.gear = 1;
+        this.shiftT = this.brake = brk = 0;
+      }
       if (this.gear === 0) {
-        thr = this.brake * 0.55 * (1 - smooth(4, 6, -this.vx));
-        brk = Math.max(this.throttle, (1 - inp.brake) * 0.22);
+        const limit = smooth(4, 6, -this.vx);
+        thr = inp.brake && !this.hand ? this.brake * (1 - limit) : 0;
+        brk = Math.max(this.throttle, inp.brake ? 0 : 0.35, limit * 0.65);
       }
     }
     const sub = Math.max(2, Math.ceil(dt * 120)), h = dt / sub;

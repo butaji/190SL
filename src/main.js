@@ -763,7 +763,7 @@ function updateHeader() {
   for (const p of places) { const d = Math.hypot(p.x - vehicle.x, p.z - vehicle.z); if (d < bd) { bd = d; best = p; } }
   const name = best ? best.name : world.desert ? 'Sierra del Sol' : vehicle.y > 120 ? 'Route des Crêtes' : coastZ(vehicle.x) - vehicle.z < 420 ? 'Corniche du Soleil' : 'Arrière-pays';
   setText('#place', name.toUpperCase());
-  setText('#box-lab', vehicle.auto ? 'A' : 'M');
+  setText('#box-lab', vehicle.gear === 0 ? 'R' : vehicle.auto ? 'A' : 'M');
   $('#k-roof').classList.toggle('on', car.target.roof !== 'open');
   $('#k-lights').classList.toggle('on', lightsMode === 'on');
   $('#k-cam').classList.toggle('on', camMode === 'cockpit');
