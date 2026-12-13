@@ -211,19 +211,33 @@ export class World {
   // ---------------------------------------------------------------- road mesh
   buildRoadMesh() {
     const R = this.road, n = R.length;
-    const tex = canvasTex(256, 1024, (x, w, h) => {
+    const random = rng(1931);
+    const tex = canvasTex(512, 1024, (x, w, h) => {
       x.fillStyle = '#5d5a55'; x.fillRect(0, 0, w, h);
       const img = x.getImageData(0, 0, w, h);
-      for (let i = 0; i < w * h; i++) { const v = (Math.random() - 0.5) * 34; img.data[i * 4] += v; img.data[i * 4 + 1] += v; img.data[i * 4 + 2] += v; }
+      for (let i = 0; i < w * h; i++) { const v = (random() - 0.5) * 34; img.data[i * 4] += v; img.data[i * 4 + 1] += v; img.data[i * 4 + 2] += v; }
       x.putImageData(img, 0, 0);
-      // tar patches
-      for (let i = 0; i < 18; i++) { x.fillStyle = `rgba(30,28,26,${0.05 + Math.random() * 0.08})`; x.beginPath(); x.ellipse(Math.random() * w, Math.random() * h, 10 + Math.random() * 40, 20 + Math.random() * 80, 0, 0, 7); x.fill(); }
-      // shoulders
-      const sh = w * 0.09;
-      x.fillStyle = '#a79a7c'; x.fillRect(0, 0, sh, h); x.fillRect(w - sh, 0, sh, h);
-      x.fillStyle = '#e9e4d6'; x.fillRect(sh + 4, 0, 6, h); x.fillRect(w - sh - 10, 0, 6, h);
-      x.fillRect(w / 2 - 3, 0, 6, h * 0.42);
-      x.fillStyle = 'rgba(40,36,30,0.25)'; x.fillRect(w * 0.22, 0, w * 0.1, h); x.fillRect(w * 0.68, 0, w * 0.1, h);
+      // Faded paint, soft wheel tracks and broken gravel shoulders.
+      for (const center of [0.175, 0.342, 0.658, 0.825]) {
+        const left = (center-0.064)*w;
+        const track = x.createLinearGradient(left,0,left+w*0.128,0);
+        track.addColorStop(0, 'rgba(32,29,26,0)');
+        track.addColorStop(0.5, 'rgba(32,29,26,0.28)');
+        track.addColorStop(1, 'rgba(32,29,26,0)');
+        x.fillStyle = track; x.fillRect(left,0,w*0.128,h);
+      }
+      for (let y = 0; y < h; y++) {
+        const edge = 44 + noise(1.4,y*0.021)*5 + random()*5;
+        x.fillStyle = '#a79a7c'; x.fillRect(0,y,edge,1); x.fillRect(w-edge,y,edge,1);
+        x.fillStyle = 'rgba(232,225,205,'+(0.57+random()*0.28)+')';
+        for (const offset of [55,w-55]) x.fillRect(offset-3+random(),y,6+random(),1);
+        if (y < h*0.42) x.fillRect(w/2-4+random(),y,8+random(),1);
+      }
+      for (let i=0; i<11000; i++) {
+        x.fillStyle = random()>0.45 ? '#635e55' : '#968d7b';
+        const side = random()>0.5 ? 0 : w;
+        x.fillRect(side+(side ? -1 : 1)*random()**1.5*68,random()*h,random()*3,random()*3);
+      }
     });
     const t = new THREE.CanvasTexture(tex);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; t.colorSpace = THREE.SRGBColorSpace;
@@ -246,6 +260,19 @@ export class World {
     const nm = g.attributes.normal;
     if (nm.getY(0) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; g.setIndex(idx); g.computeVertexNormals(); }
     const mesh = new THREE.Mesh(g, addWorldDetail(new THREE.MeshStandardMaterial({ map: t, roughness: 0.88, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'asphalt', 3.5, 0.8, 0.6));
+    this.wetness = { value: 0 };
+    const detail = mesh.material.onBeforeCompile;
+    mesh.material.onBeforeCompile = sh => {
+      detail(sh);
+      sh.uniforms.wetness = this.wetness;
+      sh.fragmentShader = 'uniform float wetness;\n' + sh.fragmentShader
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          float basin = texture2D(dMap, vDW.xz*0.043).g;
+          float film = wetness * (0.35 + 0.65*smoothstep(0.49,0.78,basin));
+          diffuseColor.rgb *= 1.0 - 0.50*film;
+          roughnessFactor = mix(roughnessFactor,0.085,film);`)
+        .replace('vec3 wn = normalize', 'tn.xy *= 1.0 - 0.94*film; vec3 wn = normalize');
+    };
     mesh.receiveShadow = true;
     this.group.add(mesh);
   }

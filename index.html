@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>190 SL · La Route du Soleil</title>
 <meta name="claude:search" content="A browser driving game where you drive a 1950s Mercedes-Benz 190 SL roadster along an invented Côte d'Azur coast road, through a hill village and lavender fields. Choose factory paint, leather, soft top or hardtop, raise or lower the roof, and watch the day pass from golden hour to starry night with an original procedural French jazz radio. Interface copied from the car's own dashboard: black VDO-style dials with chrome bezels, a glovebox clock, a chrome valve radio with piano keys and bakelite knobs; a 3D open-road cruiser in the spirit of classic car touring games.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -28,7 +29,7 @@
     <div class="medal"><span>190 SL</span></div>
     <p class="over">MERCEDES-BENZ · W 121</p>
     <h2>L'ATELIER</h2>
-    <p class="sub">Choose her colours, then take the coast road.</p>
+    <p class="sub">Drag to orbit · Scroll to zoom · H for a photo</p>
   </header>
   <section>
     <h3>CARROSSERIE <em>body paint</em></h3>
@@ -62,6 +63,20 @@
     <label class="range"><span>Departure <b id="start-out"></b></span><input type="range" id="start" min="5" max="23.5" step="0.25"></label>
     <h4>A FULL DAY LASTS</h4>
     <div class="seg"><button data-day="6">6 min</button><button data-day="12">12 min</button><button data-day="24">24 min</button><button data-day="48">48 min</button><button data-day="0">Still</button></div>
+  </section>
+  <section>
+    <h3>MÉTÉO <em>weather</em></h3>
+    <div class="seg">
+      <button data-weather="clear">Clear</button><button data-weather="rain">Rain</button>
+      <button data-weather="wet">After rain</button>
+    </div>
+  </section>
+  <section>
+    <h3>IMAGE <em>render quality</em></h3>
+    <div class="seg" id="quality">
+      <button data-quality="Low">Low</button><button data-quality="Medium">Medium</button>
+      <button data-quality="High">High</button><button data-quality="Ultra">Ultra</button>
+    </div>
   </section>
   <button id="go">EN ROUTE <span>↵</span></button>
   <p class="keys">Drive <b>WASD</b>/<b>ZQSD</b>/arrows · handbrake <b>Space</b> · roof <b>R</b> · camera <b>C</b> · lights <b>L</b> · time speed <b>T</b> · hour <b>[ ]</b> · radio <b>N</b> next, <b>M</b> mute · gears <b>X</b> auto/manual, <b>E</b>/<b>F</b> · back to road <b>B</b> · hide UI <b>H</b> · atelier <b>G</b></p>

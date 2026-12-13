@@ -43,7 +43,7 @@ button { font: inherit; cursor: pointer; color: inherit; }
 #loading { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; transition: opacity 1.2s ease, visibility 1.2s; overflow: hidden;
   background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--paint), #fff 12%), var(--paint) 55%, #000); }
 #loading::after { content: ''; position: absolute; left: 0; right: 0; bottom: 9%; height: 6px; background: var(--chrome); opacity: 0.85; }
-#loading.done { opacity: 0; visibility: hidden; }
+#loading.done { pointer-events: none; opacity: 0; visibility: hidden; }
 .load-inner { position: relative; z-index: 1; display: grid; justify-items: center; gap: 12px; padding: 24px; text-align: center; color: var(--num); }
 .load-inner .kicker { margin: 0; font: 500 14px var(--cond); letter-spacing: 0.24em; opacity: 0.75; }
 #load-dial { width: min(270px, 62vw); aspect-ratio: 1; }
@@ -114,7 +114,7 @@ button { font: inherit; cursor: pointer; color: inherit; }
 #hud { position: fixed; inset: 0; z-index: 5; pointer-events: none; opacity: 0; transition: opacity 0.6s; }
 #hud.on { opacity: 1; }
 #hud > * { pointer-events: auto; }
-body.photo #hud, body.photo #toast, body.photo #help { opacity: 0 !important; pointer-events: none; }
+body.photo #garage, body.photo #hud, body.photo #toast, body.photo #help { opacity: 0 !important; pointer-events: none; }
 
 /* top of the dash: padded roll with a chrome strip, place name as a chrome badge */
 .roll { position: absolute; top: 0; left: 50%; translate: -50% 0; width: min(520px, calc(100vw - 230px)); height: 62px; padding: 0 64px;
@@ -211,8 +211,21 @@ body.touch .glove { bottom: 128px; width: 130px; }
   .knobs .knob { width: 26px; height: 26px; } .knobs .knob b { font-size: 11px; } .knobs .knob span { display: none; }
   body.touch .cluster { width: min(250px, calc(100vw - 140px)); bottom: 92px; }
   body.touch .glove { width: 104px; bottom: 124px; }
-  #garage { top: 8px; left: 8px; bottom: 8px; width: calc(100vw - 16px); padding: 0 16px 20px; }
+  #garage { top: 39vh; left: 8px; bottom: 8px; width: calc(100vw - 16px); padding: 0 16px 20px; }
   #garage h2 { font-size: 36px; }
   #toast { top: auto; bottom: 260px; font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Leave the driver's sightline and working dashboard visible. */
+@media (min-width: 721px) {
+  body.cockpit .cluster { width: min(25vw, 295px); }
+  body.cockpit .glove { width: min(13vw, 156px); }
+  body.cockpit .radio { transform: scale(0.76); transform-origin: bottom center; }
+}
+body.photo #hud > *, body.photo #hud .knob { pointer-events: none; }
+#stage canvas { touch-action: none; }
+#hud:not(.on) { visibility: hidden; }
+@media (pointer: coarse) {
+  #garage .sub { display: none; }
+}

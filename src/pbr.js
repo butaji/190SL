@@ -225,8 +225,8 @@ export function tuftTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const x = c.getContext('2d');
   let seed = 3; const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let k = 0; k < 90; k++) {
-    const bx = 128 + (R() - 0.5) * 150, h = 90 + R() * 150, lean = (R() - 0.5) * 90, w = 2.5 + R() * 3;
+  for (let k = 0; k < 42; k++) {
+    const bx = 128 + (R() - 0.5) * 150, h = 48 + R() * 185, lean = (R() - 0.5) * 154, w = 1.6 + R() * 2;
     const v = 110 + R() * 140;
     x.fillStyle = `rgb(${v | 0},${v | 0},${(v * 0.92) | 0})`;
     x.beginPath(); x.moveTo(bx - w, 256); x.quadraticCurveTo(bx + lean * 0.3, 256 - h * 0.6, bx + lean, 256 - h); x.quadraticCurveTo(bx + lean * 0.3 + w * 0.5, 256 - h * 0.6, bx + w, 256); x.fill();

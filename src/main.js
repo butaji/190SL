@@ -4,6 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { Rain } from './rain.js';
+import { CarReflections } from './reflections.js';
 import { Car } from './car.js';
 import { World, PLACES, coastZ, HALF } from './world.js';
 import { buildScenery } from './scenery.js';
@@ -51,7 +53,7 @@ composer.addPass(new OutputPass());
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.3, 0.5, 0.82);
 composer.addPass(bloom);
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, warmth: { value: 0.5 }, vig: { value: 0.9 } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, warmth: { value: 0.5 }, vig: { value: 0.52 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: `
     uniform sampler2D tDiffuse; uniform float time, warmth, vig; varying vec2 vUv;
@@ -62,10 +64,10 @@ const grade = new ShaderPass({
       float l = dot(c, vec3(0.299,0.587,0.114));
       c = mix(c, c * vec3(1.06, 1.0, 0.9), warmth * smoothstep(0.35, 1.0, l));
       c = mix(c, c * vec3(0.92, 1.0, 1.06), warmth * 0.6 * (1.0 - smoothstep(0.0, 0.35, l)));
-      c = mix(vec3(l), c, 1.06);
+      c = mix(vec3(l), c, 1.015);
       c = c * 1.03 - 0.008;
       vec2 d = vUv - 0.5; c *= 1.0 - vig * dot(d, d) * 0.9;
-      c += (h(vUv * 931.7) - 0.5) * 0.028;
+      c += (h(vUv * 931.7) - 0.5) * 0.006;
       gl_FragColor = vec4(c, 1.0);
     }`,
 });
@@ -73,13 +75,44 @@ composer.addPass(grade);
 
 // ------------------------------------------------------------------ state
 const saved = (() => { try { return JSON.parse(localStorage.getItem('190sl-config') || '{}'); } catch { return {}; } })();
-const cfg = Object.assign({ paint: 'DB 040', leather: 'Red', top: 'Beige canvas', hard: 'Body colour', whitewall: true, roof: 'open', start: 17, day: 12 }, saved);
+const cfg = Object.assign({ weather: 'clear', paint: 'DB 040', leather: 'Red', top: 'Beige canvas', hard: 'Body colour', whitewall: true, roof: 'open', start: 17, day: 12 }, saved);
 const save = () => { try { localStorage.setItem('190sl-config', JSON.stringify(cfg)); } catch {} };
 // crash damage persists between drives and visits
 const DKEY = '190sl-damage';
 const loadDamage = () => { try { return JSON.parse(localStorage.getItem(DKEY) || 'null') || { hits: [], pull: 0 }; } catch { return { hits: [], pull: 0 }; } };
 const saveDamage = () => { try { localStorage.setItem(DKEY, JSON.stringify({ hits: car.damage.hits, pull: car.damage.pull })); } catch {} };
 let dentT = 0, scrapeT = 0, saveDmgT = 0;
+
+const profiles = {
+  Low:    { cube: 0, samples: 0, ratio: 1, shadow: 1024 },
+  Medium: { cube: 128, samples: 0, ratio: 1.25, shadow: 2048 },
+  High:   { cube: 256, samples: 4, ratio: 1.5, shadow: 2048 },
+  Ultra:  { cube: 256, samples: 4, ratio: 2, shadow: 4096 },
+};
+let reflections, maxRatio, rain;
+function setQuality(name) {
+  cfg.quality = name;
+  const q = profiles[name];
+  reflections.configure(q.cube);
+  for (const target of [composer.renderTarget1, composer.renderTarget2]) {
+    target.dispose();
+    target.samples = Math.min(renderer.capabilities.maxSamples, q.samples);
+  }
+  const shadow = sky.sun.shadow;
+  shadow.mapSize.setScalar(q.shadow);
+  shadow.map?.dispose();
+  shadow.map = null;
+  maxRatio = Math.min(devicePixelRatio, q.ratio);
+  pixelRatio = maxRatio;
+  resize();
+  document.querySelectorAll('[data-quality]').forEach(b => {
+    b.classList.toggle('on', b.dataset.quality === name);
+    b.setAttribute('aria-pressed', String(b.dataset.quality === name));
+  });
+}
+$('#quality').addEventListener('click', e => {
+  if (e.target.dataset.quality) { setQuality(e.target.dataset.quality); save(); }
+});
 
 let world, car, vehicle, sky, audio, scen;
 const keys = new Set();
@@ -103,6 +136,10 @@ async function init() {
   status('Polishing the chrome…'); await wait();
   car = new Car();
   scene.add(car.root);
+  rain = new Rain(scene);
+  reflections = new CarReflections(renderer, scene, car);
+  setQuality(Object.hasOwn(profiles, cfg.quality) ? cfg.quality :
+    matchMedia('(pointer: coarse)').matches ? 'Low' : 'High');
   car.root.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
   applyConfig();
   car.state.fold = cfg.roof === 'soft' ? 0 : 1; car.state.hard = cfg.roof === 'hard' ? 0 : 1; car.state.win = cfg.roof === 'open' ? 0 : 1;
@@ -125,10 +162,10 @@ async function init() {
   // warm-up render
   sky.update(0, new THREE.Vector3(vehicle.x, 0, vehicle.z));
   placeCar(0);
+  mode = 'garage';
   updateCamera(0, true);
   composer.render();
   $('#loading').classList.add('done');
-  mode = 'garage';
   $('#garage').classList.add('open');
   window.DONE = true;
   window.__g = { renderer, audio, vehicle, sky, world, car, scen, cfg, nearestRoadIndex, setCam: (m) => { camMode = m; cineCam = null; }, tp: (x, z) => { vehicle.placeOnRoad(nearestRoadIndex(x, z)); placeCar(0); car.root.updateMatrixWorld(true); camYaw = vehicle.yaw; updateCamera(0.016, true); } };
@@ -168,6 +205,10 @@ function buildGarageUI() {
   syncControls();
 }
 function syncControls() {
+  document.querySelectorAll('[data-weather]').forEach(b => {
+    b.classList.toggle('on', b.dataset.weather === cfg.weather);
+    b.setAttribute('aria-pressed', String(b.dataset.weather === cfg.weather));
+  });
   document.querySelectorAll('.chip').forEach((b) => b.classList.toggle('on', cfg[b.dataset.k] === b.dataset.v));
   document.querySelectorAll('[data-roof]').forEach((b) => b.classList.toggle('on', car.target.roof === b.dataset.roof));
   $('#ww').checked = cfg.whitewall;
@@ -184,6 +225,11 @@ document.addEventListener('click', (e) => {
   if (c) { cfg[c.dataset.k] = c.dataset.v; applyConfig(); syncControls(); if (c.dataset.k === 'hard' && car.target.roof !== 'hard') setRoof('hard'); if (c.dataset.k === 'top' && car.target.roof !== 'soft') setRoof('soft'); return; }
   const p = e.target.closest('.preset');
   if (p) { const pr = PRESETS[+p.dataset.i]; cfg.paint = pr.paint; cfg.leather = pr.leather; cfg.top = pr.top; applyConfig(); syncControls(); return; }
+  if (e.target.dataset.weather) {
+    cfg.weather = e.target.dataset.weather;
+    reflections.invalidate();
+    save(); syncControls(); return;
+  }
   const r = e.target.closest('[data-roof]');
   if (r) { setRoof(r.dataset.roof); return; }
   const d = e.target.closest('[data-day]');
@@ -218,12 +264,17 @@ function startDriving() {
   audio.start();
   if (vehicle.gear === 0) vehicle.gear = 1;
   mode = 'drive';
+  look.yaw = look.pitch = 0;
+  updateCamera(0, true);
   $('#garage').classList.remove('open');
   $('#hud').classList.add('on');
   toast('Bonne route ! Arrows / WASD to drive');
 }
 function openGarage() {
   mode = 'garage';
+  hideUI = false;
+  document.body.classList.remove('photo');
+  look.yaw = look.pitch = 0;
   $('#garage').classList.add('open');
   $('#hud').classList.remove('on');
   syncControls();
@@ -244,7 +295,7 @@ const fmtTime = (t) => { const h = Math.floor(t) % 24, m = Math.floor((t % 1) * 
 
 // ------------------------------------------------------------------ input
 addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT' && e.target.type === 'range') return;
+  if (e.target.type === 'range' && e.key.startsWith('Arrow')) return;
   const k = e.key.toLowerCase();
   keys.add(k);
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
@@ -294,7 +345,10 @@ function readInput() {
 
 // ------------------------------------------------------------------ camera
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
-let camYaw = 0, cineCam = null, garageAng = 0.7;
+let camYaw = 0, cineCam = null, garageAng = 0.78, zoom = 1;
+renderer.domElement.addEventListener('wheel', e => {
+  if (mode === 'garage') zoom = clamp(zoom * Math.exp(e.deltaY * 0.001), 0.42, 1.24);
+});
 // turn the vehicle's collisions into dents and scrapes on the body
 function takeImpacts(dt) {
   dentT -= dt; scrapeT -= dt; saveDmgT -= dt;
@@ -353,14 +407,20 @@ function updateCamera(dt, snap) {
   const p = car.root.position, f = new THREE.Vector3(Math.sin(vehicle.yaw), 0, Math.cos(vehicle.yaw));
   let want = new THREE.Vector3(), target = new THREE.Vector3();
   let fov = 55;
-  car.driver.visible = true;
+  car.driver.visible = mode !== 'garage';
+  if (camera.view?.enabled && mode !== 'garage') camera.clearViewOffset();
   if (mode === 'garage') {
-    garageAng += dt * 0.12;
+    if (!drag && zoom > 0.85 && !hideUI) garageAng += dt * 0.075;
     const a = vehicle.yaw + garageAng + look.yaw;
-    want.set(p.x + Math.sin(a) * 6.8, p.y + 1.6 + look.pitch * 3, p.z + Math.cos(a) * 6.8);
-    target.set(p.x, p.y + 0.6, p.z);
-    fov = 38;
-    snap = snap || false;
+    const panel = !hideUI && innerWidth > 720 ? $('#garage').offsetWidth + 16 : 0;
+    // Compose in the space beside the atelier, including on narrow laptops.
+    const bottom = !hideUI && innerWidth <= 720 ? innerHeight * 0.61 : 0;
+    camera.setViewOffset(innerWidth, innerHeight, -panel / 2, bottom / 2, innerWidth, innerHeight);
+    const distance = 7.6;
+    want.set(p.x + Math.sin(a) * distance, p.y + 1.28 + look.pitch * 2, p.z + Math.cos(a) * distance);
+    target.set(p.x - f.x * 0.36, p.y + 0.65, p.z - f.z * 0.36);
+    fov = THREE.MathUtils.radToDeg(2 * Math.atan(zoom * Math.max(0.167 * innerHeight / (innerHeight - bottom), 0.35 * innerHeight / (innerWidth - panel))));
+    snap = true;
   } else if (camMode === 'cockpit') {
     const m = car.cab.matrixWorld;
     car.driver.visible = false;
@@ -395,13 +455,13 @@ function updateCamera(dt, snap) {
     camYaw += Math.atan2(Math.sin(moveYaw - camYaw), Math.cos(moveYaw - camYaw)) * (snap ? 1 : 1 - Math.exp(-dt * 3.2));
     const back = vehicle.vx < -1 ? -1 : 1;
     const a = camYaw + look.yaw + (back < 0 ? Math.PI : 0);
-    const dist = (far ? 11 : 6.4) + Math.abs(vehicle.vx) * 0.03;
+    const dist = (far ? 11 : 6.85) + Math.abs(vehicle.vx) * 0.03;
     want.set(p.x - Math.sin(a) * dist, p.y + (far ? 3.6 : 1.85) + look.pitch * 4, p.z - Math.cos(a) * dist);
     // keep the camera out of houses and trees
     for (let k = 0; k < 6 && world.collide(want.x, want.z, 0.5); k++) want.lerp(new THREE.Vector3(p.x, want.y, p.z), 0.3);
     const gh = world.heightRaw(want.x, want.z) + 0.6;
     if (want.y < gh) want.y = gh;
-    target.set(p.x + Math.sin(a) * 2.5, p.y + 0.95, p.z + Math.cos(a) * 2.5);
+    target.set(p.x + Math.sin(a) * 2.5, p.y + 0.58, p.z + Math.cos(a) * 2.5);
     fov = 52 + Math.min(14, Math.abs(vehicle.vx) * 0.25);
   }
   if (snap) { camPos.copy(want); camLook.copy(target); }
@@ -409,7 +469,7 @@ function updateCamera(dt, snap) {
   camera.position.copy(camPos);
   camera.lookAt(camLook);
   camera.fov = lerp(camera.fov, fov, snap ? 1 : 0.08); camera.updateProjectionMatrix();
-  if (!drag) { look.yaw *= Math.exp(-dt * (mode === 'garage' ? 0.2 : 1.5)); look.pitch *= Math.exp(-dt * 1.5); }
+  if (!drag && mode !== 'garage') { look.yaw *= Math.exp(-dt * 1.5); look.pitch *= Math.exp(-dt * 1.5); }
 }
 
 // ------------------------------------------------------------------ HUD
@@ -440,7 +500,16 @@ let fpsAcc = 0, fpsN = 0, hudT = 0;
 function frame() {
   requestAnimationFrame(frame);
   if (mode === 'loading') return;
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.getDelta();
+  // Resize before drawing. A resize clears the WebGL drawing buffer.
+  fpsAcc += elapsed; fpsN++;
+  if (fpsAcc > 3) {
+    const fps = fpsN / fpsAcc;
+    if (!hideUI && fps < 38 && pixelRatio > 0.85) { pixelRatio = Math.max(0.85, pixelRatio - 0.15); resize(); }
+    else if (fps > 58 && pixelRatio < maxRatio) { pixelRatio = Math.min(maxRatio, pixelRatio + 0.1); resize(); }
+    fpsAcc = 0; fpsN = 0;
+  }
+  const dt = Math.min(elapsed, 0.05);
   if (mode === 'drive') { vehicle.update(dt, readInput()); odo += Math.abs(vehicle.vx) * dt; }
   else vehicle.update(dt, { throttle: 0, brake: 0, steer: 0, hand: true });
   takeImpacts(dt);
@@ -448,18 +517,23 @@ function frame() {
   if (cfg.day > 0) sky.time = (sky.time + dt * (24 / (cfg.day * 60))) % 24;
   if (sky.time < prevT - 12) dayIdx++; else if (sky.time > prevT + 12) dayIdx = (dayIdx + 6) % 7;
   const focus = new THREE.Vector3(vehicle.x, vehicle.y, vehicle.z);
-  sky.update(dt, focus);
-  const lightsOn = lightsMode === 'on' || (lightsMode === 'auto' && sky.env.elev < 5);
-  car.update(dt, { clock: sky.time, speed: vehicle.vx, steer: vehicle.steer, rpm: vehicle.rpm, lights: lightsOn ? 1 : 0, brake: vehicle.brake > 0.1 && vehicle.vx > 0.2 ? 1 : 0 });
+  const raining = cfg.weather === 'rain';
+  sky.update(dt, focus, raining);
+  rain.update(dt, focus, raining, sky.night);
+  world.wetness.value = cfg.weather === 'clear' ? 0 : 1;
+  const lightsOn = lightsMode === 'on' || (lightsMode === 'auto' && (raining || sky.env.elev < 5));
+  car.update(dt, { rain: raining, clock: sky.time, speed: vehicle.vx, steer: vehicle.steer, rpm: vehicle.rpm, lights: lightsOn ? 1 : 0, brake: vehicle.brake > 0.1 && vehicle.vx > 0.2 ? 1 : 0 });
   placeCar(dt);
   car.root.updateMatrixWorld(true);
   world.update(dt, sky.env);
   updateCamera(dt);
+  document.body.classList.toggle('cockpit', mode === 'drive' && camMode === 'cockpit');
   car.contactShadow.material.opacity = 0.75 * (1 - sky.night * 0.6);
   grade.uniforms.time.value = (grade.uniforms.time.value + dt) % 100;
   grade.uniforms.warmth.value = lerp(0.45, 0.2, sky.night);
   bloom.strength = lerp(0.12, 0.5, sky.night);
   bloom.threshold = lerp(0.97, 0.72, sky.night);
+  reflections.update(sky.time, mode === 'drive' && camMode === 'cockpit');
   composer.render();
   if (audio) audio.updateCar(vehicle, car.state.fold > 0.9 && car.state.hard > 0.9, camMode === 'cockpit', 1 - sky.night);
   hudT += dt;
@@ -467,14 +541,6 @@ function frame() {
     hudT = 0;
     cluster.draw(vehicle, { odo, lights: lightsOn, night: sky.env.elev < 5 && lightsMode !== 'off', brake: vehicle.hand });
     gloveClock.draw(dayIdx); roundMap.draw(vehicle); updateHeader(); checkPlaces();
-  }
-  // adaptive resolution
-  fpsAcc += dt; fpsN++;
-  if (fpsAcc > 3) {
-    const fps = fpsN / fpsAcc;
-    if (fps < 38 && pixelRatio > 0.7) { pixelRatio = Math.max(0.7, pixelRatio - 0.15); resize(); }
-    else if (fps > 58 && pixelRatio < Math.min(devicePixelRatio, 1.5)) { pixelRatio = Math.min(devicePixelRatio, 1.5, pixelRatio + 0.1); resize(); }
-    fpsAcc = 0; fpsN = 0;
   }
 }
 function resize() {

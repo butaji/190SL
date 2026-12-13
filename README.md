@@ -5,6 +5,10 @@ stretch of the Côte d'Azur and Provence: coastal corniche, a hill village, lave
 a lighthouse cape and a mountain col. The time of day runs while you drive, and an original
 manouche-style jazz soundtrack plays. Built with three.js (vendored, r170) and nothing else.
 
+![Silver 190 SL on the coast road](docs/previews/190sl.jpg)
+
+[Rear three-quarter view](docs/previews/rear.jpg) · [Cockpit in rain](docs/previews/cockpit.jpg) · [Strawberry red after rain](docs/previews/after-rain.jpg)
+
 ## Run
 
 It needs a static web server, because ES modules don't load from `file://`:
@@ -40,6 +44,27 @@ The instruments can be used directly: drag the hands of the glovebox clock to se
 turn is one hour), use the bakelite knobs on the instrument panel to switch the gearbox (A / M)
 and the day length, the radio's chrome piano keys for the roof, camera and headlights, its left
 knob to mute and its right knob to change the track.
+
+## Inspect the car
+
+In the Atelier, drag the scene to orbit the car and scroll over the scene to zoom.
+Press **H** to hide the panel and stop the automatic orbit. Press **H** again to
+restore it. The **Still** day length holds the sun in place.
+
+Choose **Clear**, **Rain** or **After rain** under Météo. Rain starts the wipers
+and the automatic headlights. After rain keeps the road wet under a clearing sky.
+Weather changes the appearance of the drive. Tyre grip stays the same.
+
+| Quality | Scenery reflections on the car | Shadow map | Multisampling |
+|---|---|---|---|
+| Low | Sky and ground only | 1024 | Off |
+| Medium | 128 px per cube face | 2048 | Off |
+| High | 256 px per cube face | 2048 | Up to 4× |
+| Ultra | 256 px per cube face | 4096 | Up to 4× |
+
+The default is High on desktop and Low on coarse pointer devices. Local reflections
+refresh one face per frame as the car moves or the light changes. The two cockpit
+mirrors share one rear camera. The side mirror crops the left side of that view.
 
 ## Interface
 
@@ -111,7 +136,9 @@ clarinet or guitar lead. No recordings or existing compositions are used.
 - `src/vehicle.js`: driving physics (bicycle model, M121 torque curve, 4-speed gearbox)
 - `src/world.js`: terrain, road loop, sea and collisions
 - `src/scenery.js`: vegetation, villages, lavender, lighthouse, boats
-- `src/sky.js`: sun and moon path, lighting keys, stars
+- `src/sky.js` controls the sun, moon, clouds, lighting and stars
+- `src/rain.js` renders the rain around the moving vehicle
+- `src/reflections.js` captures the local environment and cockpit mirrors
 - `src/audio.js`: engine sound and soundtrack
 - `src/main.js`: renderer, post-processing, cameras, input and Atelier UI
 - `src/hud.js`: replica instruments (rev counter, speedometer, oil and water gauges, glovebox
@@ -146,9 +173,14 @@ overlaid on orthographic renders of the model:
 
 The outline was then fitted to the side, top, front and rear views of the
 *Mercedes-Benz 190 SL (1960)* four-view drawing from getoutlines.com
-(CC BY 4.0), calibrated to the 2.40 m wheelbase and 1.74 m width. A script
-measures the model's silhouette against the drawing; the fit error went from
-18 cm to 4 cm on the side profile and from 6.6 cm to 1.9 cm on the plan width.
+(CC BY 4.0), calibrated to the 2.40 m wheelbase and 1.74 m width. The updated desktop mesh was checked against the
+[190 SL Club specification sheet](https://190sl-club-italia.mercedes-benz-clubs.com/wp-content/uploads/sites/47/2017/10/Scheda-tecnica-190-SL-.pdf).
+The intact model measures 4.290 m front to back and 1.740 m across the body.
+Wheelbase is 2.400 m, with tracks of 1.430 m front and 1.475 m rear. The raised
+roof reaches about 1.32 m. The shape and trim are photo-based approximations.
+The [1957 side view](https://www.classicargarage.com/assets/images/8/mercedes-benz-190sl-1957-silver-02-14130bd8.jpg)
+and [rear view](https://www.carola-daimler.de/_Resources/Persistent/f/a/8/4/fa8409776f3831d1a288ce8492b57accce01190d/Exterieur_Ansicht_004b-1200x801.jpg)
+helped place the fender ridges, lights, trim and bumper corners.
 
 The instruments and dashboard follow these Commons photos:
 

@@ -465,24 +465,37 @@ function buildGroundCover(world, scene, inst, r, slopeAt) {
     m.setMatrixAt(i, tmpM.compose(tmpP.set(it.x, world.heightRaw(it.x, it.z) + 0.08, it.z), tmpQ, tmpS.set(it.s, 1, it.s)));
   });
   // grass tufts along both verges of the whole road
-  const R = world.road, tufts = [];
+  const R = world.road, tufts = [], breeze = { value: 0 };
+  world.nightMats.push((_, dt) => { breeze.value += dt; });
   for (let i = 0; i < R.length; i++) {
     const p = R[i];
     for (const s of [-1, 1]) for (let k = 0; k < 4; k++) {
       const d = ROAD_W + 1.6 + Math.pow(r(), 1.6) * 16, x = p.x + p.nx * d * s + p.tx * (r() - 0.5) * 2, z = p.z + p.nz * d * s + p.tz * (r() - 0.5) * 2;
       const y = world.heightRaw(x, z);
       if (y < 2.4 || (s > 0 ? p.wallL : p.wallR) && d < ROAD_W + 2.4 || world.roadQuery(x, z).d < ROAD_W + 1.3) continue;
-      tufts.push({ x, y, z, s: 0.35 + r() * 0.5, a: r() * Math.PI, c: r() });
+      tufts.push({ x, y, z, s: 0.17 + r() * 0.34, a: r() * Math.PI, c: r() });
+    }
+  }
+  const scatter = rng(1420);
+  for (const t of tufts.slice()) {
+    for (let i = 0; i < 3; i++) {
+      const x = t.x + scatter() - 0.5, z = t.z + scatter() - 0.5;
+      tufts.push({ x, y: world.heightRaw(x,z), z, a: scatter()*Math.PI, c: t.c, s: 0.1 + scatter()*0.24 });
     }
   }
   const tg = mergeGeometries([new THREE.PlaneGeometry(1.2, 1, 1, 1).translate(0, 0.5, 0), new THREE.PlaneGeometry(1.2, 1, 1, 1).translate(0, 0.5, 0).rotateY(Math.PI / 2)]);
   const tn = tg.attributes.normal; for (let i = 0; i < tn.count; i++) tn.setXYZ(i, 0, 1, 0);
   const tm = new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.95 });
   // lit like the ground they grow from, whichever side faces the camera
-  tm.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); };
-  const cA = new THREE.Color(0x8c8a4a), cB = new THREE.Color(0x5f6c34), cC = new THREE.Color(0xb3a066), cc = new THREE.Color();
+  tm.onBeforeCompile = (sh) => {
+    sh.uniforms.breeze = breeze;
+    sh.vertexShader = 'uniform float breeze;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float wave = dot(instanceMatrix[3].xz, vec2(0.53,0.31));
+      transformed.x += position.y * (0.16*sin(wave+breeze*2.2)+0.08*sin(3.7*wave+breeze*4.1));`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); };
+  const cA = new THREE.Color(0xbab76a), cB = new THREE.Color(0x979953), cC = new THREE.Color(0xe8ca84), cc = new THREE.Color();
   chunked(tufts, tg, tm, (m, it, i) => {
-    tmpQ.setFromEuler(tmpE.set((r() - 0.5) * 0.2, it.a, (r() - 0.5) * 0.2));
+    tmpQ.setFromEuler(tmpE.set((scatter() - 0.5) * 0.2, it.a, (scatter() - 0.5) * 0.2));
     m.setMatrixAt(i, tmpM.compose(tmpP.set(it.x, it.y - 0.05, it.z), tmpQ, tmpS.set(it.s * 1.2, it.s, it.s * 1.2)));
     m.setColorAt(i, it.c < 0.5 ? cc.copy(cA).lerp(cB, it.c * 2) : cc.copy(cA).lerp(cC, it.c * 2 - 1));
   });
@@ -578,7 +591,13 @@ function buildHouses(world, scene, houses, r) {
           return g.applyMatrix4(m);
         };
         const isLit = r() < 0.45;
-        (isLit ? winLit : winDark).push(place(colorize(clean(win), isLit ? 0xffc27a : 0x1d2226)));
+        (isLit ? winLit : winDark).push(place(colorize(clean(win), isLit ? 0x485058 : 0x1d2226)));
+        if (open) {
+          // Recessed casements, kept in the existing merged trim batch.
+          for (const [w,h,v] of [[0.042,1.3,0],[0.9,0.035,0.22],[0.9,0.035,-0.22]]) {
+            shutters.push(place(colorize(clean(new THREE.BoxGeometry(w,h,0.034).translate(0,v,0.054)),0xcabda4)));
+          }
+        }
         // pale stone surround and sill
         const sur = boxUV(colorize(clean(new THREE.BoxGeometry(1.18, 1.56, 0.05).translate(0, 0, -0.01)), 0xefe7d6), 2.6);
         const sill = boxUV(colorize(clean(new THREE.BoxGeometry(1.3, 0.09, 0.2).translate(0, -0.78, 0.04)), 0xe6dcc8), 2.6);
