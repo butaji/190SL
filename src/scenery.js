@@ -524,6 +524,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt) {
 
 function buildHouses(world, scene, houses, r) {
   const walls = [], stones = [], roofs = [], shutters = [], winDark = [], winLit = [];
+  const detail = rng(1753);
   const wallCols = [0xe6b07a, 0xeec9a3, 0xf1e4c8, 0xdca08c, 0xeed39a, 0xe8d9bd, 0xd8b98f, 0xf3ede0];
   const shutCols = [0x6b8fb5, 0x8aa387, 0x4b8a8c, 0x3f6e9e, 0x9a8bb8, 0x6b7b4a, 0xc8b45a, 0x9b5b4a];
   const roofCols = [0xb25a3c, 0xc46e48, 0xa8533a, 0xbd7a52, 0x9e4d35];
@@ -596,6 +597,30 @@ function buildHouses(world, scene, houses, r) {
           // Recessed casements, kept in the existing merged trim batch.
           for (const [w,h,v] of [[0.042,1.3,0],[0.9,0.035,0.22],[0.9,0.035,-0.22]]) {
             shutters.push(place(colorize(clean(new THREE.BoxGeometry(w,h,0.034).translate(0,v,0.054)),0xcabda4)));
+          }
+        }
+        // Iron balconies, terracotta window boxes and striped sun shades.
+        // Use a separate seed so these decorations leave the route unchanged.
+        if (open && h.kind !== 'church' && detail() < 0.28) {
+          const trim = (w,h,d,x,y,z,col) => shutters.push(place(colorize(clean(
+            new THREE.BoxGeometry(w,h,d).translate(x,y,z)),col)));
+          if (f > 0) {
+            trim(1.65,0.12,0.64,0,-0.78,0.31,0xc9b598);
+            for (const dy of [-0.64,-0.08]) trim(1.56,0.036,0.035,0,dy,0.6,0x343533);
+            for (let j=-5; j<=5; j++) trim(0.019,0.65,0.019,j*0.15,-0.4,0.6,0x343533);
+            for (const s of [-1,1]) trim(0.033,0.036,0.58,s*0.75,-0.08,0.31,0x343533);
+            trim(0.92,0.18,0.22,0,-0.25,0.66,0x9a4a32);
+            for (let j=-2; j<=2; j++) {
+              const bloom = new THREE.IcosahedronGeometry(0.125,0).scale(1,0.72,1).translate(j*0.17,-0.12,0.66);
+              shutters.push(place(colorize(clean(bloom),j%2 ? 0xac2732 : 0x496332)));
+            }
+          } else {
+            for (let j=-4; j<=4; j++) {
+              const fabric = j%2 ? 0xf3e1ba : sc;
+              const shade = new THREE.BoxGeometry(0.24,0.04,0.97).rotateX(0.38).translate(j*0.24,0.86,0.44);
+              shutters.push(place(colorize(clean(shade),fabric)));
+              trim(0.24,0.15,0.03,j*0.24,0.62,0.88,fabric);
+            }
           }
         }
         // pale stone surround and sill
@@ -700,10 +725,11 @@ function buildRoadside(world, scene, r, lights) {
       if (!flag) continue;
       const d = ROAD_W + 1.6;
       const x = p.x + p.nx * d * s, z = p.z + p.nz * d * s;
-      const g = new THREE.BoxGeometry(0.42, 0.62, 4.1);
-      g.rotateY(Math.atan2(p.tx, p.tz)).translate(x, p.y + 0.24, z);
+      const slope = (R[(i+1)%R.length].y - R[(i+R.length-1)%R.length].y) / 4;
+      const g = new THREE.BoxGeometry(0.42, 0.85, 4.1).rotateX(-Math.atan(slope));
+      g.rotateY(Math.atan2(p.tx, p.tz)).translate(x, p.y + 0.125, z);
       walls.push(boxUV(colorize(clean(g), [0xc9bc9f, 0xbfb196, 0xd0c4a8][i % 3]), 2.4));
-      const cap = new THREE.BoxGeometry(0.52, 0.08, 4.12);
+      const cap = new THREE.BoxGeometry(0.52, 0.08, 4.12).rotateX(-Math.atan(slope));
       cap.rotateY(Math.atan2(p.tx, p.tz)).translate(x, p.y + 0.58, z);
       walls.push(boxUV(colorize(clean(cap), 0xe6ddc8), 2.4));
     }

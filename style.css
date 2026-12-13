@@ -57,10 +57,14 @@ button { font: inherit; cursor: pointer; color: inherit; }
   overflow-y: auto; overflow-x: hidden; padding: 0 24px 24px;
   background: linear-gradient(100deg, rgba(255, 255, 255, 0.55), transparent 30%), linear-gradient(#f6f0de, var(--ivory) 40%, var(--ivory2));
   border-radius: 18px; box-shadow: 0 0 0 4px #d3d6da, 0 0 0 5px #6a6f74, 0 30px 60px -20px rgba(0, 0, 0, 0.7);
-  transform: translateX(calc(-100% - 40px)); transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+  visibility: hidden; pointer-events: none;
+  transform: translateX(calc(-100% - 120px)); transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s 0.7s;
   scrollbar-width: thin; scrollbar-color: #a89f84 transparent;
 }
-#garage.open { transform: none; }
+#garage.open { transform: none; visibility: visible; pointer-events: auto; transition-delay: 0s; }
+#garage .range + .range { margin-top: 14px; }
+#garage .credit a { color: inherit; }
+#rmute.on { opacity: 0.6; }
 #garage header { position: relative; padding: 24px 0 14px; text-align: center; }
 /* horn-pad medallion: ivory hub in a chrome ring */
 .medal { width: 82px; height: 82px; margin: 0 auto 10px; border-radius: 50%; display: grid; place-content: center;
@@ -134,7 +138,7 @@ body.photo #garage, body.photo #hud, body.photo #toast, body.photo #help { opaci
 .knobs .knob span { top: auto; bottom: calc(100% + 7px); }
 .glove { position: absolute; right: 14px; bottom: 14px; width: 190px; touch-action: none; cursor: grab; }
 .glove canvas { display: block; width: 100%; aspect-ratio: 1 / 1.08; }
-.mapdial { position: absolute; right: 14px; top: 14px; width: 176px; }
+.mapdial { background: none; border: 0; padding: 0; border-radius: 50%; position: absolute; right: 14px; top: 14px; width: 176px; }
 .mapdial canvas { display: block; width: 100%; aspect-ratio: 1; }
 
 /* valve radio: chrome fascia, black dial glass, two big knobs, piano keys */
@@ -151,9 +155,8 @@ body.photo #garage, body.photo #hud, body.photo #toast, body.photo #help { opaci
 .radio .window::after { content: ''; position: absolute; inset: 0; background: linear-gradient(165deg, rgba(255, 255, 255, 0.16), transparent 38%); pointer-events: none; }
 .radio .scale { position: relative; display: flex; justify-content: space-between; height: 20px; margin: 0 4px 3px; padding-top: 1px; font: 500 10px/1 var(--font); color: #d8ccaa;
   background: repeating-linear-gradient(90deg, rgba(216, 204, 170, 0.7) 0 1px, transparent 1px 7px) bottom / 100% 5px no-repeat; }
-#needle { position: absolute; top: 0; bottom: -2px; left: 30%; width: 2px; background: #e0301e; box-shadow: 0 0 6px #e0301e; animation: tune 9s ease-in-out infinite alternate; }
-@keyframes tune { to { left: 72%; } }
-.radio b { font: 500 19px/1.15 var(--cond); letter-spacing: 0.12em; color: #f3e7c4; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 8px rgba(255, 210, 140, 0.35); }
+#needle { position: absolute; top: 0; bottom: -2px; left: 30%; width: 2px; background: #e0301e; box-shadow: 0 0 6px #e0301e; transition: left 0.35s ease; }
+.radio b { font: 500 16px/1.2 var(--cond); letter-spacing: 0.05em; color: #f3e7c4; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 8px rgba(255, 210, 140, 0.35); }
 .radio em { font: italic 400 12.5px var(--font); color: #a99f84; }
 .keysrow { display: flex; gap: 5px; margin-top: 10px; padding: 3px; border-radius: 3px; background: #0d0d0e; }
 .keysrow button { flex: 1 1 0; height: 30px; padding: 0 4px; }
@@ -228,4 +231,36 @@ body.photo #hud > *, body.photo #hud .knob { pointer-events: none; }
 #hud:not(.on) { visibility: hidden; }
 @media (pointer: coarse) {
   #garage .sub { display: none; }
+}
+
+#routes { display: grid; grid-template-columns: repeat(4,1fr); }
+#routes button { padding-inline: 3px; }
+#route-info { margin: 9px 0 0; line-height: 1.4; }
+#timing { width: 100%; background: none; border: 0; color: var(--num); text-align: center; padding: 0; }
+#timing strong, #timing span { display: block; }
+#timing strong { font: 600 20px/1.1 var(--cond); font-variant-numeric: tabular-nums; letter-spacing: 0.07em; }
+#timing span { color: #efd59f; font: 500 14px/1.2 var(--cond); letter-spacing: 0.07em; }
+@media (max-width: 720px) {
+  #timing strong { font-size: 15px; }
+  #timing span { font-size: 12px; letter-spacing: 0; }
+  #timing { white-space: nowrap; }
+}
+
+@media (max-width: 365px) {
+  body.touch .touchpad button { width: 54px; height: 56px; }
+  body.touch .touchpad [data-touch="left"], body.touch .touchpad [data-touch="right"] { width: 52px; }
+  body.touch .touchpad [data-touch="right"] { left: 78px; }
+  body.touch .touchpad [data-touch="brake"] { right: 78px; }
+  body.touch .touchpad [data-touch="gas"] { width: 52px; height: 78px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  body.touch .cluster { width: 152px; bottom: 104px; }
+  body.touch .glove { display: none; }
+  body.touch .radio { top: auto; bottom: 8px; left: 50%; right: auto; translate: -50% 0; width: 220px; min-width: 0; max-width: none; padding: 3px; }
+  body.touch .radio .front { display: none; }
+  body.touch .keysrow { margin-top: 0; }
+  .mapdial { width: 80px; }
+  .roll { left: 50%; translate: -50% 0; width: min(360px, 62vw); height: 46px; }
+  .roll .knob { top: 6px; width: 32px; height: 32px; }
+  #toast { top: 62px; bottom: auto; }
 }

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <title>190 SL · La Route du Soleil</title>
-<meta name="claude:search" content="A browser driving game where you drive a 1950s Mercedes-Benz 190 SL roadster along an invented Côte d'Azur coast road, through a hill village and lavender fields. Choose factory paint, leather, soft top or hardtop, raise or lower the roof, and watch the day pass from golden hour to starry night with an original procedural French jazz radio. Interface copied from the car's own dashboard: black VDO-style dials with chrome bezels, a glovebox clock, a chrome valve radio with piano keys and bakelite knobs; a 3D open-road cruiser in the spirit of classic car touring games.">
+<meta name="claude:search" content="A browser driving game where you drive a 1950s Mercedes-Benz 190 SL roadster along an invented Côte d'Azur coast road, through a hill village and lavender fields. Choose factory paint, leather, soft top or hardtop, raise or lower the roof, and watch the day pass from golden hour to starry night with a jazz and bossa nova radio. Interface copied from the car's own dashboard: black VDO-style dials with chrome bezels, a glovebox clock, a chrome valve radio with piano keys and bakelite knobs; a 3D open-road cruiser in the spirit of classic car touring games.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;400;500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
@@ -31,6 +31,13 @@
     <h2>L'ATELIER</h2>
     <p class="sub">Drag to orbit · Scroll to zoom · H for a photo</p>
   </header>
+  <section>
+    <h3>PARCOURS <em>free drive or time trial</em></h3>
+    <div class="seg" id="routes"><button data-route="-1">Cruise</button><button data-route="0">Coast</button><button data-route="1">Cape</button><button data-route="2">Pass</button></div>
+    <p id="route-info" class="note"></p>
+    <h4>STEERING</h4>
+    <div class="seg"><button data-handling="touring">Touring · assisted</button><button data-handling="sport">Sport · direct</button></div>
+  </section>
   <section>
     <h3>CARROSSERIE <em>body paint</em></h3>
     <p class="note" id="paint-name"></p>
@@ -65,6 +72,13 @@
     <div class="seg"><button data-day="6">6 min</button><button data-day="12">12 min</button><button data-day="24">24 min</button><button data-day="48">48 min</button><button data-day="0">Still</button></div>
   </section>
   <section>
+    <h3>SON <em>sound</em></h3>
+    <label class="range"><span>Radio <b id="volume-out"></b></span><input id="volume" type="range" min="0" max="100"></label>
+    <label class="range"><span>Engine <b id="engineVolume-out"></b></span><input id="engineVolume" type="range" min="0" max="100"></label>
+    <p class="credit">Music by <a href="https://incompetech.com/music/royalty-free/" target="_blank" rel="noopener">Kevin MacLeod</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>
+      Bossa Antigua, George Street Shuffle, Shades of Spring, Off to Osaka and Night on the Docks - Sax. Volume normalized and files re-encoded.</p>
+  </section>
+  <section>
     <h3>MÉTÉO <em>weather</em></h3>
     <div class="seg">
       <button data-weather="clear">Clear</button><button data-weather="rain">Rain</button>
@@ -80,13 +94,14 @@
   </section>
   <button id="go">EN ROUTE <span>↵</span></button>
   <p class="keys">Drive <b>WASD</b>/<b>ZQSD</b>/arrows · handbrake <b>Space</b> · roof <b>R</b> · camera <b>C</b> · lights <b>L</b> · time speed <b>T</b> · hour <b>[ ]</b> · radio <b>N</b> next, <b>M</b> mute · gears <b>X</b> auto/manual, <b>E</b>/<b>F</b> · back to road <b>B</b> · hide UI <b>H</b> · atelier <b>G</b></p>
-  <p class="credit">Paint and leather from period 190 SL charts. Music is original and generated live.</p>
+  <p class="credit">Paint and leather from period 190 SL charts.</p>
 </aside>
 
 <div id="hud">
   <header class="roll">
     <button class="knob" id="help-btn" title="Keys"><b>i</b></button>
     <h2 id="place">CORNICHE</h2>
+    <button id="timing" hidden title="Restart trial (Y)"><strong></strong><span></span></button>
     <button class="knob" id="atelier-btn" title="Atelier (G)"><b>G</b></button>
   </header>
   <div class="cluster" title="Rev counter · speedometer · oil · water">
@@ -97,15 +112,15 @@
     </div>
   </div>
   <div class="glove" title="Glovebox clock: drag to set the hour"><canvas id="clock"></canvas></div>
-  <div class="mapdial"><canvas id="map"></canvas></div>
+  <button class="mapdial" id="recover" title="Back on road (B)" aria-label="Back on road"><canvas id="map"></canvas></button>
   <div class="radio">
     <div class="front">
-      <button class="rknob" id="rmute" title="Volume: mute (M)"></button>
+      <button class="rknob" id="rmute" title="Mute (M) · Scroll for volume" aria-label="Mute radio"></button>
       <div class="window">
         <div class="scale"><span>52</span><span>60</span><span>70</span><span>80</span><span>100</span><span>120</span><span>160</span><i id="needle"></i></div>
         <b id="track">—</b><em id="style"></em>
       </div>
-      <button class="rknob" id="rnext" title="Tuning: next track (N)"></button>
+      <button class="rknob" id="rnext" title="Tuning: next track (N)" aria-label="Next track"></button>
     </div>
     <div class="keysrow">
       <button id="k-roof" title="Roof (R)">TOIT</button>
@@ -122,6 +137,8 @@
   <h3>LES COMMANDES</h3>
   <p>Drive <b>WASD</b> / <b>ZQSD</b> / arrows · handbrake <b>Space</b></p>
   <p>Roof <b>R</b> · camera <b>C</b> · headlights <b>L</b> · back to road <b>B</b></p>
+  <p>Trial <b>Y</b> or tap timer to restart · <b>B</b> or tap map to recover (+3s) · impact +2s</p>
+  <p>Gamepad · left stick to steer, triggers to drive and brake, bottom face button for handbrake</p>
   <p>Gears: <b>X</b> auto / manual, <b>E</b> up, <b>F</b> down</p>
   <p>Hour <b>[ ]</b> or drag the knob of the 24 h dial · day length <b>T</b></p>
   <p>Radio <b>N</b> next, <b>M</b> mute · hide interface <b>H</b> · atelier <b>G</b></p>

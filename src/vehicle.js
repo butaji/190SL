@@ -14,6 +14,7 @@ export class Vehicle {
     this.x = 0; this.z = 0; this.y = 0; this.yaw = 0;
     this.vx = 0; this.vy = 0; this.r = 0;
     this.gear = 1; this.rpm = IDLE; this.auto = true;
+    this.touring = true; this.inputSteer = 0;
     this.steer = 0; this.throttle = 0; this.brake = 0; this.hand = 0;
     this.pitch = 0; this.roll = 0; this.ax = 0; this.ay = 0;
     this.slip = 0; this.offroad = 0; this.bump = 0; this.shiftT = 0;
@@ -27,6 +28,12 @@ export class Vehicle {
     this.yaw = Math.atan2(R1.x - R0.x, R1.z - R0.z);
     this.vx = this.vy = this.r = 0; this.gear = 1;
     this.y = this.world.heightAt(this.x, this.z);
+    this.throttle = this.brake = this.inputSteer = this.steer = this.revHold = this.shiftT = 0;
+    this.ax = this.ay = this.bump = this.offroad = this.slip = 0;
+    this.impacts.length = 0;
+    this.rpm = IDLE;
+    for (const key in this.susp) this.susp[key] = 0;
+    this.updateSuspension(0);
   }
 
   shift(d) {
@@ -36,28 +43,62 @@ export class Vehicle {
     if (g !== this.gear) { this.gear = g; this.shiftT = 0.25; }
   }
 
+  steerInput(dt, input) {
+    const speed = Math.abs(this.vx);
+    const turn = clamp(input, -1, 1);
+    const returning = turn * this.inputSteer < 0 || Math.abs(turn) < Math.abs(this.inputSteer);
+    const rate = returning ? 6.8 : this.touring ? 2.45 : 3.8;
+    this.inputSteer += clamp(turn - this.inputSteer, -dt * rate, dt * rate);
+    // Limit lateral acceleration, retaining full steering lock at parking
+    // speeds. The second term accounts for the front/rear tyre stiffness.
+    const ratio = L / Math.max(1, speed * speed) + MASS / L * (B / 62000 - A / 72000);
+    const lock = Math.min(0.55, Math.atan(ratio * (this.touring ? 8.6 : 11.5)));
+    const demand = this.inputSteer * (0.58 + 0.42 * Math.abs(this.inputSteer));
+    let assist = 0;
+    if (this.touring && !this.hand && this.vx > 4) {
+      const q = this.world.roadQuery(this.x, this.z);
+      if (q.d < 4.4) {
+        const road = this.world.road;
+        const sign = Math.cos(this.yaw) * q.tz + Math.sin(this.yaw) * q.tx >= 0 ? 1 : -1;
+        const look = Math.round(speed * 0.19);
+        const p = road[(q.i + sign * look + road.length) % road.length];
+        const error = Math.sin(Math.atan2(sign * p.tx, sign * p.tz) - this.yaw);
+        // Ease out of a correction and nudge away from the shoulder.
+        // Leave lane changes and tighter bends to the driver.
+        const edge = sign * (q.side - clamp(q.side, -2.1, 2.1));
+        const correction = speed * error * 2.6 + edge * 2.3;
+        assist = clamp(correction, -3.6, 3.6) * ratio * smooth(4, 10, speed)
+          * (1 - smooth(0.25, 0.65, Math.abs(error))) * (1 - Math.abs(demand));
+      }
+    }
+    const target = clamp((demand + this.pull) * lock + assist, -lock, lock);
+    this.steer = lerp(this.steer, target / 0.55, 1 - Math.exp(-dt * 24));
+  }
+
   update(dt, inp) {
     if (!(dt > 0)) return;
-    // input smoothing
-    const steerRate = 2.6;
-    const target = clamp(clamp(inp.steer, -1, 1) + this.pull, -1, 1) / (1 + Math.abs(this.vx) / 24);
-    this.steer += clamp(target - this.steer, -steerRate * dt, steerRate * dt);
-    this.throttle = lerp(this.throttle, inp.throttle, 1 - Math.exp(-dt * 8));
-    this.brake = lerp(this.brake, inp.brake, 1 - Math.exp(-dt * 10));
     this.hand = inp.hand ? 1 : 0;
-    // reverse logic for the automatic: hold brake at standstill
+
+    this.throttle = lerp(this.throttle, inp.throttle, 1 - Math.exp(-dt * 8));
+    this.brake = lerp(this.brake, inp.brake, 1 - Math.exp(-dt * 14));
     let thr = this.throttle, brk = this.brake;
     if (this.auto) {
-      if (this.gear > 0 && this.vx < 0.6 && inp.brake > 0.5 && inp.throttle < 0.1) { this.revHold = (this.revHold || 0) + dt; if (this.revHold > 0.35) this.gear = 0; }
-      else this.revHold = 0;
+      // Stop first. A sustained brake press at rest deliberately selects reverse.
+      if (this.gear > 0 && Math.abs(this.vx) < 0.15 && inp.brake > 0.5 && !inp.throttle) {
+        this.revHold = (this.revHold || 0) + dt;
+        if (this.revHold > 0.7) this.gear = 0;
+      } else this.revHold = 0;
+      if (this.gear === 0 && inp.throttle > 0.1 && this.vx > -0.3) this.gear = 1;
       if (this.gear === 0) {
-        if (inp.throttle > 0.1 && this.vx > -0.6) { this.gear = 1; }
-        thr = inp.brake; brk = inp.throttle;
+        thr = this.brake * 0.55 * (1 - smooth(4, 6, -this.vx));
+        brk = Math.max(this.throttle, (1 - inp.brake) * 0.22);
       }
-    } else if (this.gear === 0) { /* manual reverse: throttle drives backwards */ }
-
-    const sub = 4, h = dt / sub;
-    for (let s = 0; s < sub; s++) this.step(h, thr, brk);
+    }
+    const sub = Math.max(2, Math.ceil(dt * 120)), h = dt / sub;
+    for (let s = 0; s < sub; s++) {
+      this.steerInput(h, inp.steer);
+      this.step(h, thr, brk);
+    }
     this.shiftT = Math.max(0, this.shiftT - dt);
     this.autoShift();
     this.updateSuspension(dt);
@@ -67,8 +108,9 @@ export class Vehicle {
     const w = this.world;
     const q = w.roadQuery(this.x, this.z);
     const onRoad = q.d < 4.8;
-    this.offroad = lerp(this.offroad, onRoad ? 0 : 1, 0.05);
-    const mu = lerp(1.0, 0.62, this.offroad);
+    this.offroad = lerp(this.offroad, onRoad ? 0 : 1, 1 - Math.exp(-dt * 12));
+    const wet = w.wetness.value;
+    const mu = lerp(1 - 0.19 * wet, 0.62 - 0.1 * wet, this.offroad);
     const ratio = GEARS[this.gear] * FINAL;
     // engine
     const wheelRpm = (this.vx / R) * 60 / (2 * Math.PI);
@@ -77,7 +119,7 @@ export class Vehicle {
     const launch = this.gear !== 0 ? this.gear === 1 : true;
     if (rpm < 1400 && launch) rpm = lerp(rpm, IDLE + thr * 2600, 1 - smooth(0, 1400, rpm));
     rpm = Math.max(rpm, IDLE);
-    this.rpm = lerp(this.rpm, Math.min(rpm, REDLINE + 250), 0.3);
+    this.rpm = lerp(this.rpm, Math.min(rpm, REDLINE + 250), 1 - Math.exp(-dt * 72));
     let torque = TORQUE(this.rpm) * thr;
     if (this.rpm > REDLINE) torque *= 0.1;
     const engineBrake = (1 - thr) * (14 + this.rpm * 0.004);
@@ -119,7 +161,7 @@ export class Vehicle {
     this.vx = vx;
 
     const ay = (Fyf * Math.cos(delta) + Fyr) / MASS;
-    const dyn = smooth(1.5, 4.5, speed);
+    const dyn = this.vx > 0 ? smooth(2.5, 5.5, speed) : 0;
     const rKin = (this.vx * Math.tan(delta)) / L;
     this.vy += (ay - this.vx * this.r) * dt * dyn;
     this.vy *= dyn > 0.01 ? 1 : 0.5;
@@ -133,7 +175,7 @@ export class Vehicle {
     let nx = this.x + (this.vx * s + this.vy * c) * dt;
     let nz = this.z + (this.vx * c - this.vy * s) * dt;
 
-    // collisions: two circles along the car
+    // collisions: three circles along the car
     this.bump = Math.max(0, this.bump - dt);
     for (const off of [1.35, 0, -1.35]) {
       const cx = nx + s * off, cz = nz + c * off;

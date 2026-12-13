@@ -4,6 +4,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { Rally, STAGES, bestTime, stamp } from './rally.js';
+import { timingBoards } from './gate.js';
+import { TyreEffects } from './tyres.js';
 import { Rain } from './rain.js';
 import { CarReflections } from './reflections.js';
 import { Car } from './car.js';
@@ -75,7 +78,7 @@ composer.addPass(grade);
 
 // ------------------------------------------------------------------ state
 const saved = (() => { try { return JSON.parse(localStorage.getItem('190sl-config') || '{}'); } catch { return {}; } })();
-const cfg = Object.assign({ weather: 'clear', paint: 'DB 040', leather: 'Red', top: 'Beige canvas', hard: 'Body colour', whitewall: true, roof: 'open', start: 17, day: 12 }, saved);
+const cfg = Object.assign({ handling: 'touring', volume: 70, engineVolume: 50, musicOn: true, weather: 'clear', paint: 'DB 040', leather: 'Red', top: 'Beige canvas', hard: 'Body colour', whitewall: true, roof: 'open', start: 17, day: 12 }, saved);
 const save = () => { try { localStorage.setItem('190sl-config', JSON.stringify(cfg)); } catch {} };
 // crash damage persists between drives and visits
 const DKEY = '190sl-damage';
@@ -89,7 +92,7 @@ const profiles = {
   High:   { cube: 256, samples: 4, ratio: 1.5, shadow: 2048 },
   Ultra:  { cube: 256, samples: 4, ratio: 2, shadow: 4096 },
 };
-let reflections, maxRatio, rain;
+let reflections, maxRatio, rain, tyres, boards, rally = null, route = -1;
 function setQuality(name) {
   cfg.quality = name;
   const q = profiles[name];
@@ -137,6 +140,8 @@ async function init() {
   car = new Car();
   scene.add(car.root);
   rain = new Rain(scene);
+  boards = timingBoards(scene);
+  tyres = new TyreEffects(scene);
   reflections = new CarReflections(renderer, scene, car);
   setQuality(Object.hasOwn(profiles, cfg.quality) ? cfg.quality :
     matchMedia('(pointer: coarse)').matches ? 'Low' : 'High');
@@ -149,7 +154,20 @@ async function init() {
   const startIdx = nearestRoadIndex(-330, coastZ(-330) - 50);
   vehicle.placeOnRoad(startIdx);
   audio = new Audio();
-  audio.onTrack = (t) => { $('#track').textContent = t.title; $('#style').textContent = t.style; };
+  audio.onError = toast;
+  audio.onTrack = updateRadio;
+  audio.musicOn = cfg.musicOn;
+  for (const key of ['volume', 'engineVolume']) {
+    const slider = $('#' + key);
+    slider.value = cfg[key];
+    setVolume(key, +slider.value);
+    slider.addEventListener('input', () => {
+      setVolume(key, +slider.value);
+      if (key === 'volume' && !audio.musicOn && cfg.volume) toggleMusic();
+      save();
+    });
+  }
+  updateRadio();
   cluster = new Cluster($('#cluster'));
   gloveClock = new GloveClock($('#clock'), sky, (t) => { sky.time = t; });
   roundMap = new RoundMap($('#map'), world, PLACES, HALF);
@@ -204,7 +222,33 @@ function buildGarageUI() {
   $('#presets').innerHTML = PRESETS.map((p, i) => `<button class="preset key" data-i="${i}" style="--c:${PAINTS.find((x) => x.code === p.paint).hex};--l:${LEATHERS.find((x) => x.name === p.leather).hex}"><i></i>${p.name}</button>`).join('');
   syncControls();
 }
+function routeMenu() {
+  for (const button of document.querySelectorAll('[data-route]')) {
+    const selected = Number(button.dataset.route) === route;
+    button.classList.toggle('on', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  }
+  const stage = STAGES[route];
+  const best = stage && bestTime(stage, cfg.weather);
+  $('#route-info').textContent = stage
+    ? stage.name + ' · ' + (stage.metres/1000).toFixed(1) + ' km · Gold ' + stamp(stage.gold) +
+      (best ? ' · Best ' + stamp(best) : '') + ' · Pass each numbered gate. Tap the timer to restart.'
+    : 'Explore the Riviera at your own pace.';
+  $('#go').innerHTML = (stage ? 'START TRIAL' : 'EN ROUTE') + ' <span>↵</span>';
+}
+$('#routes').addEventListener('click', e => {
+  if (e.target.dataset.route !== undefined) {
+    route = Number(e.target.dataset.route);
+    routeMenu();
+  }
+});
 function syncControls() {
+  routeMenu();
+  vehicle.touring = cfg.handling !== 'sport';
+  document.querySelectorAll('[data-handling]').forEach(b => {
+    b.classList.toggle('on', cfg.handling === b.dataset.handling);
+    b.setAttribute('aria-pressed', String(cfg.handling === b.dataset.handling));
+  });
   document.querySelectorAll('[data-weather]').forEach(b => {
     b.classList.toggle('on', b.dataset.weather === cfg.weather);
     b.setAttribute('aria-pressed', String(b.dataset.weather === cfg.weather));
@@ -225,6 +269,10 @@ document.addEventListener('click', (e) => {
   if (c) { cfg[c.dataset.k] = c.dataset.v; applyConfig(); syncControls(); if (c.dataset.k === 'hard' && car.target.roof !== 'hard') setRoof('hard'); if (c.dataset.k === 'top' && car.target.roof !== 'soft') setRoof('soft'); return; }
   const p = e.target.closest('.preset');
   if (p) { const pr = PRESETS[+p.dataset.i]; cfg.paint = pr.paint; cfg.leather = pr.leather; cfg.top = pr.top; applyConfig(); syncControls(); return; }
+  if (e.target.dataset.handling) {
+    cfg.handling = e.target.dataset.handling;
+    save(); syncControls(); return;
+  }
   if (e.target.dataset.weather) {
     cfg.weather = e.target.dataset.weather;
     reflections.invalidate();
@@ -252,7 +300,7 @@ function toggleBox() { vehicle.auto = !vehicle.auto; if (vehicle.auto && vehicle
 const DAYOPTS = [6, 12, 24, 48, 0];
 function cycleDay() { cfg.day = DAYOPTS[(DAYOPTS.indexOf(cfg.day) + 1) % DAYOPTS.length]; save(); syncControls(); toast(cfg.day ? `A day lasts ${cfg.day} min` : 'Time stands still'); }
 function syncRotary() { $('#day-lab').textContent = cfg.day ? String(cfg.day) : '∞'; }
-function cycleCam() { camMode = CAMS[(CAMS.indexOf(camMode) + 1) % CAMS.length]; cineCam = null; toast({ chase: 'Chase camera', cockpit: 'Cockpit', cinema: 'Cinéma — roadside cameras', far: 'Wide chase' }[camMode]); }
+function cycleCam() { camMode = CAMS[(CAMS.indexOf(camMode) + 1) % CAMS.length]; cineCam = null; if (mode === 'drive') updateCamera(0, true); toast({ chase: 'Chase camera', cockpit: 'Cockpit', cinema: 'Cinéma — roadside cameras', far: 'Wide chase' }[camMode]); }
 function cycleLights() { lightsMode = { auto: 'on', on: 'off', off: 'auto' }[lightsMode]; $('#k-lights').classList.toggle('on', lightsMode === 'on'); toast(`Headlights: ${lightsMode}`); }
 $('#rmute').addEventListener('click', () => toggleMusic());
 
@@ -260,6 +308,20 @@ function setRoof(m) {
   car.setRoof(m); cfg.roof = m; save(); syncControls();
   toast({ open: 'Top down — le vent dans les cheveux', soft: 'Soft top up', hard: 'Hardtop on' }[m]);
 }
+function restartTrial() {
+  const stage = STAGES[route];
+  if (!stage) return;
+  const start = nearestRoadIndex(stage.x, stage.z);
+  rally = new Rally(world, stage, start, cfg.weather);
+  vehicle.placeOnRoad(start);
+  placeCar(0);
+  car.root.updateMatrixWorld(true);
+  reflections.invalidate();
+  cineCam = null;
+  updateCamera(0, true);
+  toast('Accelerate to start · Pass every gate');
+}
+$('#timing').addEventListener('click', restartTrial);
 function startDriving() {
   audio.start();
   if (vehicle.gear === 0) vehicle.gear = 1;
@@ -268,9 +330,11 @@ function startDriving() {
   updateCamera(0, true);
   $('#garage').classList.remove('open');
   $('#hud').classList.add('on');
-  toast('Bonne route ! Arrows / WASD to drive');
+  if (route >= 0) restartTrial();
+  else toast('Bonne route ! Arrows / WASD to drive');
 }
 function openGarage() {
+  rally = null;
   mode = 'garage';
   hideUI = false;
   document.body.classList.remove('photo');
@@ -279,11 +343,35 @@ function openGarage() {
   $('#hud').classList.remove('on');
   syncControls();
 }
+function setVolume(key, percent) {
+  cfg[key] = percent;
+  $('#' + key + '-out').textContent = percent + '%';
+  audio[key] = percent / 100;
+  audio.updateVolume();
+}
+function updateRadio() {
+  const track = TRACKS[audio.trackIdx];
+  $('#track').textContent = audio.musicOn ? track.title : 'Radio off';
+  $('#track').title = track.title;
+  $('#style').textContent = audio.musicOn ? track.style : 'M · Resume';
+  $('#needle').style.left = (8 + 84 * audio.trackIdx / (TRACKS.length - 1)) + '%';
+  $('#rmute').classList.toggle('on', !audio.musicOn);
+  $('#rmute').setAttribute('aria-pressed', String(!audio.musicOn));
+}
 function toggleMusic() {
   audio.setMusic(!audio.musicOn);
-  $('#rmute').classList.toggle('on', !audio.musicOn);
+  cfg.musicOn = audio.musicOn;
+  save();
+  updateRadio();
   toast(audio.musicOn ? 'Radio on' : 'Radio off');
 }
+$('#rmute').addEventListener('wheel', e => {
+  e.preventDefault();
+  const slider = $('#volume');
+  slider.value = clamp(+slider.value - 5 * Math.sign(e.deltaY), 0, 100);
+  slider.dispatchEvent(new Event('input'));
+  toast('Radio · ' + slider.value + '%');
+}, { passive: false });
 
 let toastT;
 function toast(t) {
@@ -295,14 +383,14 @@ const fmtTime = (t) => { const h = Math.floor(t) % 24, m = Math.floor((t % 1) * 
 
 // ------------------------------------------------------------------ input
 addEventListener('keydown', (e) => {
-  if (e.target.type === 'range' && e.key.startsWith('Arrow')) return;
+  if (mode === 'garage' && e.target.type === 'range' && e.key.startsWith('Arrow')) return;
   const k = e.key.toLowerCase();
   keys.add(k);
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
   if (mode === 'loading') return;
-  if (k === 'enter' && mode === 'garage') { startDriving(); return; }
-  if (k === 'g' || k === 'escape') { if (mode === 'drive') openGarage(); else if (mode === 'garage' && k === 'g') startDriving(); return; }
   if (e.repeat) return;
+  if (k === 'enter' && mode === 'garage') { e.preventDefault(); startDriving(); return; }
+  if (k === 'g' || k === 'escape') { if (mode === 'drive') openGarage(); else if (mode === 'garage' && k === 'g') startDriving(); return; }
   if (k === 'r') setRoof(car.cycleRoof());
   if (k === 'c') cycleCam();
   if (k === 'l') cycleLights();
@@ -310,21 +398,53 @@ addEventListener('keydown', (e) => {
   if (k === 'n') audio.next();
   if (k === 'm') toggleMusic();
   if (k === 'h') { hideUI = !hideUI; document.body.classList.toggle('photo', hideUI); }
-  if (k === 'b') { vehicle.placeOnRoad(world.roadQuery(vehicle.x, vehicle.z).i, Math.cos(vehicle.yaw - Math.atan2(world.road[world.roadQuery(vehicle.x, vehicle.z).i].tx, world.road[world.roadQuery(vehicle.x, vehicle.z).i].tz)) >= 0 ? 1 : -1); toast('Back on the road'); }
+  if (k === 'y' && rally) restartTrial();
+  if (k === 'b') recover();
   if (k === 'e' || k === 'shift') { vehicle.shift(1); }
   if (k === 'f' || k === 'control') { vehicle.shift(-1); }
   if (k === 'x') toggleBox();
   if (k === '[') { sky.time = (sky.time + 23) % 24; }
   if (k === ']') { sky.time = (sky.time + 1) % 24; }
 });
+function recover() {
+  if (rally && !rally.finished) {
+    rally.recover(vehicle);
+    toast(rally.running ? 'Recovered · +3s' : 'At the start');
+  } else {
+    const q = world.roadQuery(vehicle.x, vehicle.z);
+    const i = q.i < 0 ? nearestRoadIndex(vehicle.x, vehicle.z) : q.i;
+    const point = world.road[i];
+    vehicle.placeOnRoad(i, Math.cos(vehicle.yaw - Math.atan2(point.tx, point.tz)) >= 0 ? 1 : -1);
+    toast('Back on the road');
+  }
+  reflections.invalidate();
+  cineCam = null;
+  placeCar(0);
+  car.root.updateMatrixWorld(true);
+  updateCamera(0, true);
+}
+$('#recover').addEventListener('click', recover);
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-addEventListener('blur', () => keys.clear());
+addEventListener('blur', () => {
+  keys.clear();
+  touch.left = touch.right = touch.gas = touch.brake = 0;
+  drag = null;
+  document.querySelectorAll('[data-touch]').forEach(b => b.classList.remove('on'));
+});
 // touch controls
-const touch = { steer: 0, gas: 0, brake: 0 };
-document.querySelectorAll('[data-touch]').forEach((b) => {
-  const k = b.dataset.touch;
-  const on = (v) => (e) => { e.preventDefault(); if (k === 'left') touch.steer = v ? 1 : 0; if (k === 'right') touch.steer = v ? -1 : 0; if (k === 'gas') touch.gas = v; if (k === 'brake') touch.brake = v; b.classList.toggle('on', !!v); };
-  b.addEventListener('pointerdown', on(1)); b.addEventListener('pointerup', on(0)); b.addEventListener('pointerleave', on(0)); b.addEventListener('pointercancel', on(0));
+const touch = { left: 0, right: 0, gas: 0, brake: 0 };
+document.querySelectorAll('[data-touch]').forEach(b => {
+  const key = b.dataset.touch;
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    touch[key] = 1;
+    b.classList.add('on');
+  });
+  b.addEventListener('lostpointercapture', () => {
+    touch[key] = 0;
+    b.classList.remove('on');
+  });
 });
 if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
 // look around with the mouse
@@ -333,19 +453,27 @@ renderer.domElement.addEventListener('pointerdown', (e) => { drag = { x: e.clien
 addEventListener('pointerup', () => { drag = null; });
 addEventListener('pointermove', (e) => { if (!drag) return; look.yaw = drag.yaw - (e.clientX - drag.x) * 0.006; look.pitch = clamp(drag.pitch + (e.clientY - drag.y) * 0.004, -0.4, 0.8); });
 
+let allowGamepad = !!navigator.getGamepads;
 function readInput() {
   const k = (...a) => a.some((x) => keys.has(x));
+  let gamepad;
+  if (allowGamepad) {
+    try { gamepad = Array.from(navigator.getGamepads()).find(p => p?.mapping === 'standard'); }
+    catch { allowGamepad = false; } // An embedded page may disallow controllers.
+  }
+  const stick = gamepad?.axes[0] || 0;
+  const analog = -Math.sign(stick) * Math.max(0, Math.abs(stick) - 0.1) / 0.9;
   return {
-    throttle: k('w', 'arrowup', 'z') ? 1 : touch.gas,
-    brake: k('s', 'arrowdown') ? 1 : touch.brake,
-    steer: clamp((k('a', 'q', 'arrowleft') ? 1 : 0) - (k('d', 'arrowright') ? 1 : 0) + touch.steer, -1, 1),
-    hand: k(' '),
+    throttle: k('w', 'arrowup', 'z') ? 1 : Math.max(touch.gas, gamepad?.buttons[7]?.value || 0),
+    brake: k('s', 'arrowdown') ? 1 : Math.max(touch.brake, gamepad?.buttons[6]?.value || 0),
+    steer: clamp((k('a', 'q', 'arrowleft') ? 1 : 0) - (k('d', 'arrowright') ? 1 : 0) + touch.left - touch.right + analog, -1, 1),
+    hand: k(' ') || gamepad?.buttons[0]?.pressed,
   };
 }
 
 // ------------------------------------------------------------------ camera
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
-let camYaw = 0, cineCam = null, garageAng = 0.78, zoom = 1;
+let reversing = false, camYaw = 0, cineCam = null, garageAng = 0.78, zoom = 1;
 renderer.domElement.addEventListener('wheel', e => {
   if (mode === 'garage') zoom = clamp(zoom * Math.exp(e.deltaY * 0.001), 0.42, 1.24);
 });
@@ -433,10 +561,11 @@ function updateCamera(dt, snap) {
     const q = world.roadQuery(p.x, p.z);
     if (!cineCam || cineCam.pos.distanceTo(p) > 95 || cineCam.t > 14) {
       const R = world.road;
-      const dirSign = Math.sign(vehicle.vx || 1) * (Math.cos(vehicle.yaw - Math.atan2(R[q.i].tx, R[q.i].tz)) >= 0 ? 1 : -1);
+      const i = q.i < 0 ? nearestRoadIndex(p.x, p.z) : q.i;
+      const dirSign = Math.sign(vehicle.vx || 1) * (Math.cos(vehicle.yaw - Math.atan2(R[i].tx, R[i].tz)) >= 0 ? 1 : -1);
       let pos = null;
       for (let k = 0; k < 8 && !pos; k++) {
-        const ahead = R[((q.i + dirSign * (30 + Math.floor(Math.random() * 25))) % R.length + R.length) % R.length];
+        const ahead = R[((i + dirSign * (30 + Math.floor(Math.random() * 25))) % R.length + R.length) % R.length];
         const side = Math.random() < 0.5 ? -1 : 1, off = 9 + Math.random() * 14;
         const x = ahead.x + ahead.nx * off * side, z = ahead.z + ahead.nz * off * side;
         if (!world.collide(x, z, 3) || k === 7) pos = new THREE.Vector3(x, Math.max(world.heightRaw(x, z), ahead.y) + 2.2 + Math.random() * 5, z);
@@ -452,28 +581,44 @@ function updateCamera(dt, snap) {
   } else {
     const far = camMode === 'far';
     const moveYaw = Math.abs(vehicle.vx) > 1 ? vehicle.yaw + Math.atan2(vehicle.vy, Math.abs(vehicle.vx)) * 0.5 * Math.sign(vehicle.vx) : vehicle.yaw;
-    camYaw += Math.atan2(Math.sin(moveYaw - camYaw), Math.cos(moveYaw - camYaw)) * (snap ? 1 : 1 - Math.exp(-dt * 3.2));
-    const back = vehicle.vx < -1 ? -1 : 1;
+    camYaw += Math.atan2(Math.sin(moveYaw - camYaw), Math.cos(moveYaw - camYaw)) * (snap ? 1 : 1 - Math.exp(-dt * 5.6));
+    const rearward = vehicle.gear === 0 && (reversing || vehicle.vx < -0.25);
+    if (rearward !== reversing) { reversing = rearward; snap = true; }
+    const back = reversing ? -1 : 1;
     const a = camYaw + look.yaw + (back < 0 ? Math.PI : 0);
     const dist = (far ? 11 : 6.85) + Math.abs(vehicle.vx) * 0.03;
-    want.set(p.x - Math.sin(a) * dist, p.y + (far ? 3.6 : 1.85) + look.pitch * 4, p.z - Math.cos(a) * dist);
+    // Match the slope beneath the wheels. Keep the next bend in view on
+    // descents and look slightly into a turn before the car completes it.
+    const slope = Math.sin(vehicle.pitch) * Math.cos(a - vehicle.yaw);
+    const lift = (far ? 3.6 : 2.06) + Math.min(0.56, Math.abs(vehicle.vx)*0.022);
+    want.set(p.x - Math.sin(a) * dist, p.y + lift - slope * dist + look.pitch * 3, p.z - Math.cos(a) * dist);
     // keep the camera out of houses and trees
     for (let k = 0; k < 6 && world.collide(want.x, want.z, 0.5); k++) want.lerp(new THREE.Vector3(p.x, want.y, p.z), 0.3);
     const gh = world.heightRaw(want.x, want.z) + 0.6;
     if (want.y < gh) want.y = gh;
-    target.set(p.x + Math.sin(a) * 2.5, p.y + 0.58, p.z + Math.cos(a) * 2.5);
+    const lead = a + clamp(vehicle.r * 0.35, -0.22, 0.22);
+    target.set(p.x + Math.sin(lead) * 3.5, p.y + 0.64 + 3.5 * slope, p.z + Math.cos(lead) * 3.5);
     fov = 52 + Math.min(14, Math.abs(vehicle.vx) * 0.25);
   }
   if (snap) { camPos.copy(want); camLook.copy(target); }
   else { camPos.lerp(want, 1 - Math.exp(-dt * 7)); camLook.lerp(target, 1 - Math.exp(-dt * 10)); }
   camera.position.copy(camPos);
   camera.lookAt(camLook);
-  camera.fov = lerp(camera.fov, fov, snap ? 1 : 0.08); camera.updateProjectionMatrix();
+  camera.fov = lerp(camera.fov, fov, snap ? 1 : 1 - Math.exp(-dt * 5)); camera.updateProjectionMatrix();
   if (!drag && mode !== 'garage') { look.yaw *= Math.exp(-dt * 1.5); look.pitch *= Math.exp(-dt * 1.5); }
 }
 
 // ------------------------------------------------------------------ HUD
 function updateHeader() {
+  $('#place').hidden = !!rally;
+  $('#timing').hidden = !rally;
+  if (rally) {
+    const time = stamp(rally.total);
+    const title = rally.finished ? rally.medal + ' · ' + time : time + (rally.penalty ? ' (+' + rally.penalty + 's)' : '');
+    setText('#timing strong', title);
+    setText('#timing span', rally.finished ? 'Tap to retry · G for tours' :
+      rally.running ? rally.paceNote(vehicle.vx) : 'Gold ' + stamp(rally.stage.gold));
+  }
   let best = null, bd = 520;
   for (const p of PLACES) { const d = Math.hypot(p.x - vehicle.x, p.z - vehicle.z); if (d < bd) { bd = d; best = p; } }
   const name = best ? best.name : vehicle.y > 120 ? 'Route des Crêtes' : coastZ(vehicle.x) - vehicle.z < 420 ? 'Corniche du Soleil' : 'Arrière-pays';
@@ -510,8 +655,22 @@ function frame() {
     fpsAcc = 0; fpsN = 0;
   }
   const dt = Math.min(elapsed, 0.05);
-  if (mode === 'drive') { vehicle.update(dt, readInput()); odo += Math.abs(vehicle.vx) * dt; }
+  const x0 = vehicle.x, z0 = vehicle.z;
+  world.wetness.value = cfg.weather === 'clear' ? 0 : 1;
+  if (mode === 'drive') {
+    const input = readInput();
+    if (rally && !rally.running && !input.throttle) { input.hand = true; input.brake = 0; }
+    vehicle.update(dt, input);
+    odo += Math.abs(vehicle.vx) * dt;
+  }
   else vehicle.update(dt, { throttle: 0, brake: 0, steer: 0, hand: true });
+  if (rally) {
+    const wasRunning = rally.running;
+    const message = rally.update(dt, vehicle);
+    if (!wasRunning && rally.running) $('#toast').classList.remove('on');
+    if (message) toast(message);
+  }
+  boards(rally);
   takeImpacts(dt);
   const prevT = sky.time;
   if (cfg.day > 0) sky.time = (sky.time + dt * (24 / (cfg.day * 60))) % 24;
@@ -520,12 +679,18 @@ function frame() {
   const raining = cfg.weather === 'rain';
   sky.update(dt, focus, raining);
   rain.update(dt, focus, raining, sky.night);
-  world.wetness.value = cfg.weather === 'clear' ? 0 : 1;
+  tyres.update(dt, vehicle, world.wetness.value, sky.night, renderer.domElement.height);
   const lightsOn = lightsMode === 'on' || (lightsMode === 'auto' && (raining || sky.env.elev < 5));
-  car.update(dt, { rain: raining, clock: sky.time, speed: vehicle.vx, steer: vehicle.steer, rpm: vehicle.rpm, lights: lightsOn ? 1 : 0, brake: vehicle.brake > 0.1 && vehicle.vx > 0.2 ? 1 : 0 });
+  car.update(dt, { rain: raining, clock: sky.time, speed: vehicle.vx, steer: vehicle.steer, rpm: vehicle.rpm, lights: lightsOn ? 1 : 0, brake: (vehicle.gear === 0 && vehicle.auto ? vehicle.throttle : vehicle.brake) > 0.1 ? 1 : 0 });
   placeCar(dt);
   car.root.updateMatrixWorld(true);
   world.update(dt, sky.env);
+  // Follow translation directly, leaving the camera springs to handle turns
+  // and bumps. Otherwise smoothing pulls the camera back metres at speed.
+  if (mode === 'drive' && (camMode === 'chase' || camMode === 'far')) {
+    camPos.x += vehicle.x - x0; camPos.z += vehicle.z - z0;
+    camLook.x += vehicle.x - x0; camLook.z += vehicle.z - z0;
+  }
   updateCamera(dt);
   document.body.classList.toggle('cockpit', mode === 'drive' && camMode === 'cockpit');
   car.contactShadow.material.opacity = 0.75 * (1 - sky.night * 0.6);
@@ -540,7 +705,7 @@ function frame() {
   if (mode === 'drive' && hudT > 0.05) {
     hudT = 0;
     cluster.draw(vehicle, { odo, lights: lightsOn, night: sky.env.elev < 5 && lightsMode !== 'off', brake: vehicle.hand });
-    gloveClock.draw(dayIdx); roundMap.draw(vehicle); updateHeader(); checkPlaces();
+    gloveClock.draw(dayIdx); roundMap.draw(vehicle, rally); updateHeader(); if (!rally) checkPlaces();
   }
 }
 function resize() {

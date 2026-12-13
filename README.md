@@ -2,8 +2,8 @@
 
 A browser driving game. You drive a 1955–63 Mercedes-Benz 190 SL (W121 BII) along an invented
 stretch of the Côte d'Azur and Provence: coastal corniche, a hill village, lavender fields,
-a lighthouse cape and a mountain col. The time of day runs while you drive, and an original
-manouche-style jazz soundtrack plays. Built with three.js (vendored, r170) and nothing else.
+a lighthouse cape and a mountain col. The time of day runs while you drive, and the radio plays
+jazz and bossa nova. Built with three.js (vendored, r170) and nothing else.
 
 ![Silver 190 SL on the coast road](docs/previews/190sl.jpg)
 
@@ -34,7 +34,8 @@ Any static host works too (GitHub Pages, Netlify…).
 | [ ] | Time −/+ 1 hour |
 | T | Day length |
 | N / M | Next track / mute |
-| B | Back on the road |
+| B or tap the map | Back on the road |
+| Y or tap the timer | Restart the time trial |
 | G or Esc | Atelier (colour garage) |
 | H | Hide the interface |
 
@@ -45,6 +46,21 @@ turn is one hour), use the bakelite knobs on the instrument panel to switch the 
 and the day length, the radio's chrome piano keys for the roof, camera and headlights, its left
 knob to mute and its right knob to change the track.
 
+## Driving and time trials
+
+**Touring** is the default. Steering becomes gentler as speed increases. Tap for
+small corrections and hold for tighter corners. **Sport** gives a more direct response.
+In automatic, hold the brake for 0.7 seconds after stopping to reverse. On a standard
+gamepad, steer with the left stick and use the right trigger for gas and the left for braking.
+
+Choose **Cruise** to explore, or try **Coast** (1 km), **Cape** (1.4 km) or **Pass** (1.6 km).
+The clock starts when you move. Follow the bend indicators and cross each checkpoint
+in order. Recovery adds three seconds. Beat the medal targets or chase your personal
+best, saved in this browser for each route and weather setting. Returning to the
+Atelier ends the run.
+
+Run the driving tests with `node --test tests/driving.test.mjs` on Node 22.15+.
+
 ## Inspect the car
 
 In the Atelier, drag the scene to orbit the car and scroll over the scene to zoom.
@@ -53,7 +69,7 @@ restore it. The **Still** day length holds the sun in place.
 
 Choose **Clear**, **Rain** or **After rain** under Météo. Rain starts the wipers
 and the automatic headlights. After rain keeps the road wet under a clearing sky.
-Weather changes the appearance of the drive. Tyre grip stays the same.
+On fully wet pavement the tyres have 19% less grip. Brake earlier before bends.
 
 | Quality | Scenery reflections on the car | Shadow map | Multisampling |
 |---|---|---|---|
@@ -126,14 +142,21 @@ ones commonly seen on cars rather than a documented factory list.
 
 ## Music
 
-All music is generated live with the Web Audio API. Five original tunes in the style of French
-gypsy jazz and musette: rhythm guitar "la pompe", upright bass, brushes, and a violin, accordion,
-clarinet or guitar lead. No recordings or existing compositions are used.
+The radio plays *Bossa Antigua*, *George Street Shuffle*, *Shades of Spring*,
+*Off to Osaka* and *Night on the Docks - Sax* by [Kevin MacLeod](https://incompetech.com/music/royalty-free/),
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+These tracks were loudness normalized and re-encoded as stereo MP3s for streaming.
+Playback loads one track at a time from the game host.
+
+Set radio and engine levels under **Son** in the Atelier. While driving, scroll over
+the left radio knob to change volume, press **M** to mute or resume, and **N** to skip.
 
 ## Code
 
 - `src/car.js`: procedural 190 SL model, roof mechanism, interior and driver
 - `src/vehicle.js`: driving physics (bicycle model, M121 torque curve, 4-speed gearbox)
+- `src/rally.js` and `src/gate.js` handle time trials and checkpoint markers
+- `src/tyres.js` renders spray, dust and smoke
 - `src/world.js`: terrain, road loop, sea and collisions
 - `src/scenery.js`: vegetation, villages, lavender, lighthouse, boats
 - `src/sky.js` controls the sun, moon, clouds, lighting and stars
