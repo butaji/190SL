@@ -11,7 +11,7 @@ jazz and bossa nova. Built with three.js (vendored, r170) and nothing else.
 
 [Coastal villas](docs/previews/coast.jpg) · [Hill village](docs/previews/village.jpg)
 
-[Sierra sunrise](docs/previews/sierra.jpg) · [Sun badges](docs/previews/souvenirs.jpg)
+[Sierra sunrise](docs/previews/sierra.jpg) · [Gold rings](docs/previews/souvenirs.jpg)
 
 ## Run
 
@@ -39,7 +39,7 @@ Any static host works too (GitHub Pages, Netlify…).
 | T | Day length |
 | N / M | Next track / mute |
 | B or tap the map | Back on the road |
-| Y or tap the count | Find a missing badge or replay a finished tour |
+| Y or tap the count | Find a missing ring or replay a finished tour |
 | V or Ride along | Start or stop the guided Sierra drive |
 | G or Esc | Atelier (colour garage) |
 | H | Hide the interface |
@@ -60,12 +60,12 @@ hold it to brake and then reverse. Press **↑** or **W** to drive forward again
 The gearbox knob shows **R** in reverse. On a standard
 gamepad, steer with the left stick and use the right trigger for gas and the left for braking.
 
-Choose **Cruise** to explore freely. **Coast**, **Cape** and **Pass** have 36, 48 and
-60 brass sun badges respectively. Follow the gold dots on the map and drive through
-the badges in any order. Collect a ribbon of six in sequence to earn a star in
-the Atelier. Stars survive replays. Each tour saves its collection locally.
+The game opens on **Coast** by the sea. Choose **Cruise** to explore freely. **Coast**, **Cape** and **Pass** have 36, 48 and
+60 gold rings respectively. Follow the gold dots on the map and drive through
+the rings in any order. Collect a ribbon of six in sequence to earn a star in
+the Atelier and a magnet that pulls in the next three rings from up to 3.8 m away. Stars survive replays. Each tour saves its collection locally.
 
-[**Sierra**](https://butaji.github.io/190SL/?ride=sierra) is a solo drive with an 11.1 km
+**Sierra** in the route menu is a solo drive with an 11.1 km
 desert loop. Select **Start Sierra** and drive, or press **V** for a guided ride
 with seven camera angles. Steering, braking or accelerating returns control to
 you. With the day cycle enabled, the guided ride progresses from dawn to sunset.

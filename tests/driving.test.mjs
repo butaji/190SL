@@ -115,6 +115,21 @@ test('souvenirs wrap around the road, never duplicate and persist across replays
   assert.equal(tour.stars.size,5);
 });
 
+test('a perfect six attracts only the next three rings and replay clears the bonus', () => {
+  const tour = new Collection(straight().road,0,tours[1]);
+  const pass = (n,offset) => {
+    const p = tour.items[n], x = p.x+offset;
+    return tour.collect(x,p.z-2,{x,y:p.y,z:p.z+2});
+  };
+  assert.equal(pass(0,3),undefined);
+  for (let n=0;n<6;n++) assert.ok(pass(n,0));
+  assert.equal(pass(6,4),undefined);
+  for (let n=6;n<9;n++) assert.ok(pass(n,3));
+  assert.equal(pass(9,3),undefined);
+  tour.replay();
+  assert.equal(pass(6,3),undefined);
+});
+
 test('normal speed, impact width and contact point govern damage and disabling', () => {
   const d = intact();
   assert.deepEqual(damageSystems(d,0,2.1,crush(3,0.6),0.6),[]);

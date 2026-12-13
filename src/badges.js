@@ -29,7 +29,7 @@ function face(tour) {
 
 export function badges(scene) {
   const enamel = tours.map(face);
-  const brass = new THREE.MeshStandardMaterial({color:0xffc34d,metalness:0.78,roughness:0.24,emissive:0xb4640a});
+  const brass = new THREE.MeshStandardMaterial({color:0xffc34d,metalness:0.78,roughness:0.24,emissive:0xd07b08});
   const pool = new THREE.Group();
   scene.add(pool);
   const batch = (geo,mat) => {
@@ -39,8 +39,8 @@ export function badges(scene) {
     pool.add(mesh);
     return mesh;
   };
-  const rim = batch(new THREE.TorusGeometry(0.42,0.068,10,48),brass);
-  const disk = batch(new THREE.CircleGeometry(0.39,48),enamel[0]);
+  const rim = batch(new THREE.TorusGeometry(0.59,0.096,10,48),brass);
+  const disk = batch(new THREE.CircleGeometry(0.17,32),enamel[0]);
   const glint = batch(new THREE.OctahedronGeometry(1),new THREE.MeshBasicMaterial({color:0xffdf80}));
   const shadowMap = new THREE.CanvasTexture(canvasTex(64,64,c => {
     const g = c.createRadialGradient(32,32,0,32,32,32);
@@ -55,7 +55,7 @@ export function badges(scene) {
     pool.visible = !!run;
     if (!run) { bursts.length = 0; return; }
     time += dt;
-    if (hit) bursts.push({hit,start:time});
+    if (hit) bursts.push({hit:run.attracts(hit) ? {...hit,x:v.x,z:v.z} : hit,start:time});
     disk.material = enamel[tours.indexOf(run.tour)];
     let count = 0, sparks = 0;
     for (const p of run.items) {
@@ -64,10 +64,17 @@ export function badges(scene) {
       obj.position.set(p.x,p.y+0.045,p.z);
       obj.rotation.set(0,p.yaw,0);
       obj.updateMatrix(); shadow.setMatrixAt(count,obj.matrix);
-      obj.position.y = p.y+1.02+0.085*Math.sin(3*time+p.n);
+      // Pull the bonus rings into the car as they approach pickup range.
+      const pull = run.attracts(p) ? THREE.MathUtils.smoothstep(10-Math.hypot(p.x-v.x,p.z-v.z),0,6.2) : 0;
+      obj.position.x += (v.x-p.x)*pull;
+      obj.position.z += (v.z-p.z)*pull;
+      obj.position.y = p.y+1.16+0.085*Math.sin(3*time+p.n);
       obj.rotation.y += (Math.cos(p.yaw-v.yaw)>0 ? Math.PI : 0) + 0.46*Math.sin(time*2+p.n);
       obj.updateMatrix();
-      rim.setMatrixAt(count,obj.matrix); disk.setMatrixAt(count++,obj.matrix);
+      rim.setMatrixAt(count,obj.matrix);
+      obj.translateY(-0.49);
+      obj.updateMatrix();
+      disk.setMatrixAt(count++,obj.matrix);
     }
     rim.count = disk.count = shadow.count = count;
     bursts = bursts.filter(b => time-b.start < 0.55);

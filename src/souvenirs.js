@@ -9,6 +9,8 @@ export const tours = [
 export class Collection {
   constructor(road, start, tour) {
     this.tour = tour;
+    this.start = start;
+    this.magnetStart = -1;
     this.key = '190sl-souvenirs-' + tour.name;
     let saved = '';
     try { saved = localStorage.getItem(this.key) || ''; } catch {}
@@ -35,7 +37,11 @@ export class Collection {
   get resumeIndex() {
     return (this.items.find(p => !p.taken).i - 7 + this.size) % this.size;
   }
+  attracts(p) {
+    return this.magnetStart >= 0 && p.n >= this.magnetStart && p.n < this.magnetStart+3;
+  }
   replay() {
+    this.magnetStart = -1;
     for (const p of this.items) p.taken = false;
     this.chain = 0;
     this.total = 0;
@@ -51,13 +57,14 @@ export class Collection {
     for (const p of this.items) {
       if (p.taken || Math.abs(p.y-v.y) > 2) continue;
       const t = Math.max(0, Math.min(1, ((p.x-x)*dx + (p.z-z)*dz)/length2));
-      if ((p.x-x-dx*t)**2 + (p.z-z-dz*t)**2 > 1.45**2) continue;
+      if ((p.x-x-dx*t)**2 + (p.z-z-dz*t)**2 > (this.attracts(p) ? 3.8 : 1.45)**2) continue;
       p.taken = true;
       const step = p.n%6;
       this.chain = step===0 ? 1 : p.n === this.previous+1 && this.chain===step ? step+1 : 0;
       this.previous = p.n;
       p.perfect = this.chain===6;
       if (p.perfect) {
+        this.magnetStart = p.n+1 < this.items.length ? p.n+1 : -1;
         this.stars.add(Math.floor(p.n/6));
         try {
           const marks = Array.from({length:this.tour.count/6},(_,i)=>this.stars.has(i)?'1':'0');

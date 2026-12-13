@@ -97,7 +97,7 @@ const profiles = {
   High:   { cube: 256, samples: 4, ratio: 1.5, shadow: 2048 },
   Ultra:  { cube: 256, samples: 4, ratio: 2, shadow: 4096 },
 };
-let reflections, rain, tyres, drawBadges, trails, run = null, route = new URLSearchParams(location.search).get('ride') === 'sierra' ? 3 : 0;
+let reflections, rain, tyres, drawBadges, trails, run = null, route = 0;
 let activeTier, meter;
 function setQuality(name) {
   cfg.quality = name;
@@ -163,7 +163,7 @@ function landscape(desert) {
   if (!desert && !trails) trails = tours.map(t => new Collection(world.road,nearestRoadIndex(t.x,t.z),t));
   if (vehicle) {
     vehicle.world = debris.world = world;
-    vehicle.placeOnRoad(desert ? 0 : nearestRoadIndex(-330,375));
+    vehicle.placeOnRoad(desert ? 0 : trails[0].start);
     roundMap = new RoundMap($('#map'),world,places,HALF);
     reflections.invalidate();
     sky.time = desert ? 6.7 : cfg.start;
@@ -215,8 +215,7 @@ async function init() {
     car.syncParts();
   }
   syncRepair();
-  const startIdx = world.desert ? 0 : nearestRoadIndex(-330, coastZ(-330) - 50);
-  vehicle.placeOnRoad(startIdx);
+  vehicle.placeOnRoad(trails[0].start);
   if (car.damage.disabled) vehicle.rpm = 0;
   audio = new Audio();
   audio.onError = toast;
@@ -295,7 +294,7 @@ function routeMenu() {
   }
   const trail = trails?.[route];
   $('#route-info').textContent = world.desert ? 'Sierra · Drive the 190 SL solo through 11 km of desert and mountain bends. Tap Ride along for the cinematic drive.' : trail
-    ? trail.tour.name + ' · ' + trail.total + ' / ' + trail.tour.count + ' souvenirs · Drive through six brass suns in a row to earn a star.'
+    ? trail.tour.name + ' · ' + trail.total + ' / ' + trail.tour.count + ' rings · Collect six in a row for a star and a magnet for the next three.'
     : 'Explore the Riviera freely without collectibles.';
   $('#passport').hidden = !trail;
   if (trail) {
@@ -310,7 +309,7 @@ function routeMenu() {
       return mark;
     }));
   }
-  const action = world.desert ? 'START SIERRA' : !trail ? 'EN ROUTE' : trail.complete ? 'PLAY AGAIN' : trail.total ? 'RESUME' : 'COLLECT SOUVENIRS';
+  const action = world.desert ? 'START SIERRA' : !trail ? 'EN ROUTE' : trail.complete ? 'PLAY AGAIN' : trail.total ? 'RESUME' : 'COLLECT RINGS';
   $('#go').innerHTML = (car.damage.disabled ? 'REPAIR CAR' : action) + ' <span>↵</span>';
 }
 $('#routes').addEventListener('click', e => {
@@ -406,7 +405,7 @@ function findBadge() {
   reflections.invalidate();
   cineCam = null;
   updateCamera(0, true);
-  toast('Follow the brass suns · Collect them all');
+  toast('Follow the gold rings · Six in a row earns a star');
 }
 $('#collection').addEventListener('click', findBadge);
 function startDriving() {
@@ -579,7 +578,7 @@ function readInput() {
 
 // ------------------------------------------------------------------ camera
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
-let reversing = false, camYaw = 0, cineCam = null, garageAng = 0.78, zoom = 1;
+let reversing = false, camYaw = 0, cineCam = null, garageAng = 2.15, zoom = 1;
 renderer.domElement.addEventListener('wheel', e => {
   if (mode === 'garage') zoom = clamp(zoom * Math.exp(e.deltaY * 0.001), 0.42, 1.24);
 });
@@ -753,11 +752,11 @@ function updateHeader() {
   $('#place').hidden = !!run;
   $('#collection').hidden = !run;
   if (run) {
-    setText('#collection strong', '☀  ' + run.total + ' / ' + run.tour.count + '  ·  ' + (run.complete ? 'Bravo !' : 'Souvenirs'));
+    setText('#collection strong', '◯  ' + run.total + ' / ' + run.tour.count + '  ·  ' + (run.complete ? 'Bravo !' : 'Rings'));
     const beads = '●'.repeat(run.chain) + '○'.repeat(6-run.chain);
     const close = run.items.some(p=>!p.taken && Math.hypot(vehicle.x-p.x,vehicle.z-p.z)<80);
     setText('#collection span', run.complete ? '★ '+run.stars.size+' · Tap to replay' :
-      run.chain && close ? beads+'  ★ '+run.stars.size : 'Tap to find a badge');
+      run.chain && close ? beads+'  ★ '+run.stars.size : 'Tap to find a ring');
   }
   let best = null, bd = 520;
   for (const p of places) { const d = Math.hypot(p.x - vehicle.x, p.z - vehicle.z); if (d < bd) { bd = d; best = p; } }
@@ -808,10 +807,10 @@ function frame() {
       $('#collection strong').animate([{transform:'scale(1.17)',color:'#fff'},{transform:'scale(1)'}],{duration:290});
     }
     if (run.complete) toast(run.tour.name + ' · Collection complete !');
-    else if (hit.perfect) toast('Magnifique !  ·  6 in a row  ·  ★ '+run.stars.size);
+    else if (hit.perfect) toast('★ '+run.stars.size+'  ·  Perfect six !'+(run.magnetStart >= 0 ? '  ·  Magnet ×3' : ''));
     else if (run.total === 1) $('#toast').classList.remove('on');
   }
-  drawBadges(dt,run,vehicle,hit);
+  drawBadges(dt,mode === 'garage' ? trails[route] : run,vehicle,hit);
   takeImpacts(dt);
   debris.update(dt);
   const prevT = sky.time;

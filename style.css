@@ -235,6 +235,7 @@ body.photo #hud > *, body.photo #hud .knob { pointer-events: none; }
 
 #routes { display: grid; grid-template-columns: repeat(5,1fr); }
 #routes button { padding-inline: 3px; }
+#routes button.on { background: linear-gradient(#215a60, #103638); color: #ffe1a0; text-shadow: 0 1px 2px #071c1d; }
 #route-info { margin: 9px 0 0; line-height: 1.4; }
 #collection { width: 100%; background: none; border: 0; color: var(--num); text-align: center; padding: 0; }
 #collection strong, #collection span { display: block; }
