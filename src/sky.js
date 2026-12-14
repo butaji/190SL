@@ -78,8 +78,8 @@ export class DaySky {
     // Align the photographic skies to the solar azimuth. Keep the sun disc
     // from the physical sky so it tracks the shadows and the time of day.
     if (TEX.afternoon && TEX.sunset) {
-      u.noonMap = {value:TEX.afternoon};
-      u.duskMap = {value:TEX.sunset};
+      u.noonMap = {get value(){return TEX.afternoon;}};
+      u.duskMap = {get value(){return TEX.sunset;}};
       this.sky.material.fragmentShader = 'uniform sampler2D noonMap, duskMap;\n' +
         this.sky.material.fragmentShader.replace('gl_FragColor = vec4(retColor,1.0);', `
           float azimuth = atan(direction.z,direction.x)-atan(vSunDirection.z,vSunDirection.x);

@@ -18,8 +18,6 @@ export async function loadTextures(renderer) {
   const loader = new THREE.TextureLoader();
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const jobs = [];
-  const hd = renderer.capabilities.maxTextureSize >= 4096 && !matchMedia('(pointer: coarse)').matches;
-  const detailed = new Set(['stone','roof','rock','plaster','grass','dry']);
   for (const name of ['afternoon','sunset','needles','coast_diff','coast_nor_gl']) {
     jobs.push(loader.loadAsync('tex/hd/'+name+(name==='needles'?'.png':'.jpg')).then(t=>{
       if (name !== 'coast_nor_gl') t.colorSpace = THREE.SRGBColorSpace;
@@ -42,8 +40,7 @@ export async function loadTextures(renderer) {
   }).catch(()=>{}));
   for (const n of NAMES) for (const s of ['', '_n']) {
     const file = n+s+'.jpg';
-    const base = () => loader.loadAsync('tex/'+file);
-    const job = hd && detailed.has(n) ? loader.loadAsync('tex/hd/'+file).catch(base) : base();
+    const job = loader.loadAsync('tex/'+file);
     jobs.push(job.then((t) => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso;
       if (!s) t.colorSpace = THREE.SRGBColorSpace;
@@ -51,19 +48,107 @@ export async function loadTextures(renderer) {
     }, () => { TEX[n + s] = s ? flat([128, 128, 255]) : flat([188, 188, 188]); }));
   }
   await Promise.all(jobs);
-  // Keep the original maps as fallbacks for small GPUs and offline caches.
-  if (hd) {
-    await Promise.all([['4k','asphalt'],['gl','asphalt_n'],['rough','rough']].map(async ([file,key]) => {
-      try {
-        const t = await loader.loadAsync('tex/asphalt_' + file + '.jpg');
-        t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.anisotropy = aniso;
-        if (key === 'asphalt') t.colorSpace = THREE.SRGBColorSpace;
-        TEX[key] = t;
-      } catch { /* retain lower-resolution maps */ }
-    }));
+  TEX.rough = flat([235,235,235]);
+  Object.assign(baseMaps,TEX);
+}
+
+const baseMaps={};
+const maps = [
+  ['asphalt','asphalt_4k'], ['asphalt_n','asphalt_gl'], ['rough','asphalt_rough'],
+  ...['grass','rock','dry','stone','plaster','roof'].flatMap(k=>[[k,k],[k+'_n',k+'_n']])
+];
+const sampler = key => ({ get value(){ return TEX[key]; } });
+
+// Stream into existing materials. Keep a single decode in flight, even when
+// the quality controller changes its mind while a download is pending.
+export function textureStream(renderer,scene) {
+  let wanted=[],busy=false,codec;
+  const smallSkies={};
+  function skySize(small) {
+    for(const name of ['afternoon','sunset']) {
+      const full=baseMaps[name];
+      if(!full) continue;
+      if(small && !smallSkies[name]) {
+        const canvas=document.createElement('canvas');
+        canvas.width=2048;
+        canvas.height=512;
+        canvas.getContext('2d').drawImage(full.image,0,0,2048,512);
+        const texture=smallSkies[name]=new THREE.CanvasTexture(canvas);
+        texture.wrapS=THREE.RepeatWrapping;
+        texture.colorSpace=THREE.SRGBColorSpace;
+      }
+      const next=small?smallSkies[name]:full;
+      if(TEX[name]!==next) {
+        TEX[name].dispose();
+        TEX[name]=next;
+      }
+    }
   }
-  TEX.rough ||= flat([235,235,235]);
+  const jpeg=new THREE.TextureLoader();
+  const extensions=renderer.extensions;
+  const compressed=['WEBGL_compressed_texture_s3tc','WEBGL_compressed_texture_astc',
+    'EXT_texture_compression_bptc','WEBGL_compressed_texture_etc'].some(k=>extensions.has(k));
+  const swap=(key,t)=>{
+    const old=TEX[key];
+    TEX[key]=t;
+    const seen=new Set();
+    scene.traverse(o=>{
+      if(!o.material || seen.has(o.material)) return;
+      seen.add(o.material);
+      for(const mat of [o.material].flat()) {
+        if(mat.map===old) mat.map=t;
+        if(mat.normalMap===old) mat.normalMap=t;
+      }
+    });
+    old.dispose();
+  };
+  async function read(file) {
+    if(compressed && codec!==false) {
+      try {
+        if(!codec) {
+          const {KTX2Loader}=await import('three/addons/loaders/KTX2Loader.js');
+          codec=new KTX2Loader().setTranscoderPath('vendor/three/addons/libs/basis/')
+            .setWorkerLimit(1).detectSupport(renderer);
+        }
+        return await codec.loadAsync('tex/gpu/'+file+'.ktx2');
+      } catch {
+        if(codec) codec.dispose();
+        codec=false;
+      }
+    }
+    return jpeg.loadAsync((file.startsWith('asphalt')?'tex/':'tex/hd/')+file+'.jpg');
+  }
+  async function pump(){
+    busy=true;
+    const failed=new Set();
+    while(true) {
+      const next=wanted.find(([k])=>TEX[k]===baseMaps[k]&&!failed.has(k));
+      if(!next) break;
+      const [key,file]=next;
+      try {
+        const t=await read(file);
+        if(!wanted.includes(next)) { t.dispose(); continue; }
+        t.wrapS=t.wrapT=THREE.RepeatWrapping;
+        t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+        t.colorSpace=key.endsWith('_n')||key==='rough'?THREE.NoColorSpace:THREE.SRGBColorSpace;
+        swap(key,t);
+      } catch { failed.add(key); }
+      await new Promise(requestAnimationFrame);
+    }
+    if(codec) {codec.dispose();codec=null;}
+    busy=false;
+  }
+  return (tier,desert)=>{
+    const hd=renderer.capabilities.maxTextureSize>=4096 && !matchMedia('(pointer: coarse)').matches;
+    skySize(tier===0 || !hd);
+    wanted=maps.filter(([k],i)=>hd && tier>0 && (tier>1 || i<3 || (compressed && !k.endsWith('_n')))
+      && !(desert && /^(grass|stone|plaster|roof)/.test(k)));
+    for(const entry of maps) {
+      const key=entry[0];
+      if(!wanted.includes(entry) && TEX[key]!==baseMaps[key]) swap(key,baseMaps[key]);
+    }
+    if(!busy && wanted.length) pump();
+  };
 }
 
 // UVs for merged architecture, from each face's dominant axis (in the
@@ -102,8 +187,8 @@ const NOISE = `
 // used for the asphalt grain on the road.
 export function addWorldDetail(mat, name, scale, strength = 1, normal = 1) {
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { dRough: { value: TEX.rough } });
-    sh.uniforms.dMap = { value: TEX[name] }; sh.uniforms.dNor = { value: TEX[name + '_n'] };
+    Object.assign(sh.uniforms, { dRough: sampler('rough') });
+    sh.uniforms.dMap = sampler(name); sh.uniforms.dNor = sampler(name+'_n');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -133,8 +218,8 @@ export function terrainMaterial() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.grass, roughness: 0.95 });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
-      tDry: { value: TEX.dry }, tRock: { value: TEX.rock }, tSand: { value: TEX.sand },
-      nGrass: { value: TEX.grass_n }, nDry: { value: TEX.dry_n }, nRock: { value: TEX.rock_n }, nSand: { value: TEX.sand_n },
+      tDry: sampler('dry'), tRock: sampler('rock'), tSand: sampler('sand'),
+      nGrass: sampler('grass_n'), nDry: sampler('dry_n'), nRock: sampler('rock_n'), nSand: sampler('sand_n'),
     });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 splat;\nvarying vec3 vSplat;\nvarying vec3 vTW;\nvarying vec3 vTN;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSplat = splat; vTW = (modelMatrix * vec4(transformed, 1.0)).xyz; vTN = normalize(mat3(modelMatrix) * objectNormal);');

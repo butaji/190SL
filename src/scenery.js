@@ -1,3 +1,4 @@
+import { treeSprite, behindRidge } from './stream.js';
 import { sway } from './weather.js';
 // Trees, lavender, Provençal houses, the perched village, harbour café,
 // lighthouse, sailing boats and roadside furniture.
@@ -513,7 +514,8 @@ export function buildScenery(world, scene) {
     put('pine',x,z,.83+gardens()*.5,(gardens()-.5)*.21);
   }
   const detailMeshes = [];
-  const chunk = 260;
+  const chunk = 165;
+  const groves = [];
   for (const [type, list] of Object.entries(inst)) {
     const def = T[type];
     const byChunk = new Map();
@@ -522,6 +524,8 @@ export function buildScenery(world, scene) {
       if (!byChunk.has(k)) byChunk.set(k, []);
       byChunk.get(k).push(it);
     }
+    const sprite=treeSprite(def);
+    const batches=new Map();
     def.parts.forEach((geos, pi) => {
       const g = geos.length > 1 ? mergeGeometries(geos) : geos[0];
       const kind = def.mats[pi];
@@ -538,13 +542,26 @@ export function buildScenery(world, scene) {
         m.castShadow = type !== 'bush';
         m.receiveShadow = true;
         m.computeBoundingSphere();
-        if (kind === 'leaf') detailMeshes.push(m);
+        if (!pi) {
+          const far=new THREE.InstancedMesh(sprite.geo,sprite.mat,items.length);
+          far.instanceMatrix=m.instanceMatrix;
+          far.instanceColor=m.instanceColor;
+          far.computeBoundingSphere();
+          scene.add(far);
+          const batch={far,parts:[],bounds:far.boundingSphere.clone(),bush:type==='bush'};
+          batches.set(items,batch);
+          groves.push(batch);
+        }
+        if(kind==='leaf') m.layers.set(1);
+        const batch=batches.get(items);
+        batch.bounds.union(m.boundingSphere);
+        batch.parts.push({mesh:m,leaf:kind==='leaf'});
         scene.add(m);
       }
     });
   }
 
-  buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes);
+  buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, groves);
 
   // ---------- festoon lights + bunting in the square ----------
   if (square.length > 1) buildFestoon(world, scene, square, lights);
@@ -556,16 +573,18 @@ export function buildScenery(world, scene) {
 
 // Soft contact shadows under every tree (the sun's shadow map only reaches
 // the car's surroundings), grass tufts along the verges and limestone rocks.
-function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes) {
+function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, groves) {
   // chunked instancing so off-screen parts are culled
   const chunked = (items, geo, mat, set, shadow = false) => {
     const by = new Map();
-    const span = geo === TEX.outcrop ? 80 : 220;
+    const span = geo === TEX.outcrop ? 80 : 135;
     for (const it of items) { const k = Math.floor(it.x / span) + ',' + Math.floor(it.z / span); if (!by.has(k)) by.set(k, []); by.get(k).push(it); }
     for (const list of by.values()) {
       const m = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach((it, i) => set(m, it, i));
       m.castShadow = shadow; m.receiveShadow = true;
+      m.layers.set(1);
+      m.userData.limit = geo===TEX.outcrop ? 140 : shadow ? 245 : 150;
       detailMeshes.push(m);
       m.computeBoundingSphere(); scene.add(m);
     }
@@ -662,7 +681,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes) 
   };
   const strips = [];
   for (let k=0;k<R.length;k+=16) {
-    const strip=new THREE.InstancedMesh(grass,bladeMat,16*2*22);
+    const data=[];
     let count=0;
     for (const p of R.slice(k,k+16)) for (const sign of [-1,1]) for (let j=0;j<22;j++) {
       const d=sign*(4.86+bladeRandom()**1.5*6), a=bladeRandom()*2-1;
@@ -670,23 +689,84 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes) 
       if (y<2.4 || world.roadQuery(x,z).d<4.82) continue;
       const size=.5+.47*noise(x*.22,z*.22)+bladeRandom()*.6;
       tmpQ.setFromEuler(tmpE.set(0,bladeRandom()*6,0));
-      strip.setMatrixAt(count,tmpM.compose(tmpP.set(x,y-.025,z),tmpQ,tmpS.set(1,size,1)));
-      strip.setColorAt(count++,cc.copy(cB).lerp(cC,bladeRandom()));
+      data.push(x,y-.025,z,tmpE.y,size,bladeRandom());
+      count++;
     }
-    strip.count=count;
-    strip.receiveShadow=true;
-    strip.computeBoundingSphere();
-    strip.visible=false;
-    strips.push(strip);
-    scene.add(strip);
+    if(count) {
+      // Interleave odd and even samples so the lower-density prefix spans
+      // the whole strip instead of leaving half the road bare.
+      const packed=new Float32Array(data.length);
+      for(let i=0;i<count;i++) {
+        const dst=(i>>1)+(i%2)*Math.ceil(count/2);
+        for(let j=0;j<6;j++) packed[dst*6+j]=data[i*6+j];
+      }
+      strips.push({data:packed,p:R[k],mesh:null});
+    }
   }
-  world.updateGroundCover = focus => {
-    for (const mesh of detailMeshes) {
-      const bounds = mesh.boundingSphere;
-      const limit = mesh.geometry === TEX.outcrop ? 170 : 320;
-      mesh.visible = bounds.center.distanceToSquared(focus) < (bounds.radius + limit) ** 2;
+  detailMeshes.push(...world.trim);
+  // Register the shared material before the cascade shaders are compiled.
+  const makeStrip=()=>{
+    const mesh=new THREE.InstancedMesh(grass,bladeMat,16*2*22);
+    mesh.receiveShadow=true;
+    mesh.visible=false;
+    mesh.layers.set(1);
+    scene.add(mesh);
+    return mesh;
+  };
+  const free=[makeStrip()], lead=new THREE.Vector3();
+  const last=new THREE.Vector3(Infinity,0,0), lastEye=last.clone();
+  let quality=0;
+  world.updateGroundCover = (focus,q=1,vehicle={},eye=focus) => {
+    if(last.distanceToSquared(focus)<4 && quality===q && lastEye.distanceToSquared(eye)<9) return;
+    last.copy(focus);
+    lastEye.copy(eye);
+    quality=q;
+    const advance=Math.max(-40,Math.min(80,(vehicle.vx||0)*1.7));
+    lead.copy(focus);
+    lead.x+=Math.sin(vehicle.yaw||0)*advance;
+    lead.z+=Math.cos(vehicle.yaw||0)*advance;
+    for(const {far,parts,bounds,bush} of groves) {
+      const d=Math.min(bounds.distanceToPoint(focus),bounds.distanceToPoint(lead));
+      const show=d<(bush?490:960)*q && !behindRidge(world,eye,bounds);
+      const near=d<Math.max(150,260*q);
+      far.visible=show && !near;
+      for(const {mesh,leaf} of parts) {
+        mesh.visible=show && near && (!leaf || d<105*q);
+        mesh.castShadow=!bush && d<145 && (!leaf || d<42*q);
+      }
     }
-    for (const strip of strips) strip.visible=strip.boundingSphere.center.distanceToSquared(focus)<95*95;
+    for(const mesh of detailMeshes) {
+      const bounds=mesh.boundingSphere||mesh.geometry.boundingSphere;
+      mesh.visible=Math.min(bounds.distanceToPoint(focus),bounds.distanceToPoint(lead))<mesh.userData.limit*q;
+    }
+    // Keep the compact seed data on the CPU. Recycle the instance buffers
+    // when a road section exits the active neighbourhood.
+    grass.setDrawRange(0,3*Math.min(42,Math.round(38*q)));
+    for(const strip of strips) {
+      const {p,data}=strip;
+      const d=Math.hypot(focus.x-p.x,focus.z-p.z);
+      if(d>102 && Math.hypot(lead.x-p.x,lead.z-p.z)>102) {
+        if(strip.mesh) { strip.mesh.visible=false; free.push(strip.mesh); strip.mesh=null; }
+        continue;
+      }
+      if(!strip.mesh) {
+        const m=free.pop()||makeStrip();
+        strip.mesh=m;
+        m.count=data.length/6;
+        for(let i=0;i<data.length;i+=6) {
+          tmpQ.setFromEuler(tmpE.set(0,data[i+3],0));
+          m.setMatrixAt(i/6,tmpM.compose(tmpP.set(data[i],data[i+1],data[i+2]),tmpQ,tmpS.set(1,data[i+4],1)));
+          m.setColorAt(i/6,cc.copy(cB).lerp(cC,data[i+5]));
+        }
+        m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;
+        m.computeBoundingSphere();
+      }
+      strip.mesh.visible=d<88;
+      // Keep half the tufts on distant road sections.
+      const sparse=d>56;
+      strip.mesh.count=sparse ? Math.ceil(data.length/12) : data.length/6;
+
+    }
   };
   // limestone rocks: on steep ground and scattered in the garrigue
   const rocks = [];
@@ -758,6 +838,10 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes) 
 
 function buildHouses(world, scene, houses, r) {
   const walls = [], stones = [], roofs = [], shutters = [], winDark = [], winLit = [];
+  // Keep a transform and tint per slat, railing and flower instead of
+  // allocating and merging tens of thousands of full geometries.
+  const fittings=new Map(), unitBox=new THREE.BoxGeometry(), flower=new THREE.IcosahedronGeometry(1);
+  const matrix=new THREE.Matrix4(), tint=new THREE.Color();
   const detail = rng(1753), garden = rng(8652);
   const wallCols = [0xe6b07a, 0xeec9a3, 0xf1e4c8, 0xdca08c, 0xeed39a, 0xe8d9bd, 0xd8b98f, 0xf3ede0];
   const shutCols = [0x6b8fb5, 0x8aa387, 0x4b8a8c, 0x3f6e9e, 0x9a8bb8, 0x6b7b4a, 0xc8b45a, 0x9b5b4a];
@@ -856,6 +940,16 @@ function buildHouses(world, scene, houses, r) {
     const sc = shutCols[Math.floor(r() * shutCols.length)];
     for (const facade of faces) {
       const {fw, depth, cols, entry, at, sill: entryGround, yaw} = facade;
+      const frame=new THREE.Matrix4().makeRotationY(yaw).premultiply(m);
+      const key=Math.floor(h.x/110)+','+Math.floor(h.z/110);
+      if(!fittings.has(key)) fittings.set(key,new Map());
+      const group=fittings.get(key);
+      function fit(shape,w,h,d,x,y,z,col) {
+        if(!group.has(shape)) group.set(shape,[]);
+        const data=group.get(shape);
+        matrix.makeScale(w,h,d).setPosition(x,y,z).premultiply(frame).toArray(data,data.length);
+        tint.setHex(col).toArray(data,data.length);
+      }
       // Bougainvillea branches rooted beside the corners of coastal villas.
       if (h.z > 0 && garden()<.68 && h.kind!=='church') {
         const side=garden()<.5?-1:1;
@@ -871,9 +965,9 @@ function buildHouses(world, scene, houses, r) {
             const v=crest ? top-.44*Math.sin(t*5)-garden()*.8 : lerp(foot,top,t);
             const z=depth/2+.17+garden()*.21;
             const size=.12+garden()*.26;
-            vine(new THREE.IcosahedronGeometry(size,0).scale(1,.8,.68).translate(u,v,z),j%2?0x476432:0x294825);
+            fit(flower,size,size*.8,size*.68,u,v,z,j%2?0x476432:0x294825);
             if(crest || garden()<.34) {
-              vine(new THREE.IcosahedronGeometry(size*.6,0).translate(u+.055,v-.08,z+size*.6), j%3 ? bloomColor : 0xf48091);
+              fit(flower,size*.6,size*.6,size*.6,u+.055,v-.08,z+size*.6, j%3 ? bloomColor : 0xf48091);
             }
           }
         }
@@ -882,8 +976,7 @@ function buildHouses(world, scene, houses, r) {
       for (let j=0; j<cols; j++) {
         const u=(j-(cols-1)/2)*fw/cols;
         if (at(u,depth/2)>yG-1.48 || (facade===front && j===entry)) continue;
-        const vent = (w,h,d,x,z,col) => shutters.push(colorize(clean(
-          new THREE.BoxGeometry(w,h,d).translate(u+x,yG-0.75,depth/2+z).rotateY(yaw)),col).applyMatrix4(m));
+        const vent = (w,h,d,x,z,col) => fit(unitBox,w,h,d,u+x,yG-.75,depth/2+z,col);
         vent(1.08,0.74,0.16,0,0.06,0xbca887);
         vent(0.86,0.52,0.06,0,0.14,0x292b2a);
         for (let k=-2;k<=2;k++) vent(0.032,0.54,0.045,k*0.14,0.18,0x62574c);
@@ -891,8 +984,7 @@ function buildHouses(world, scene, houses, r) {
       for (let f = 0; f < floors; f++) for (let c = 0; c < cols; c++) {
         const u = (c - (cols - 1) / 2) * (fw / cols), y = yG + 1.6 + f * 3;
         const place = g => g.translate(u,y,depth/2+0.02).rotateY(yaw).applyMatrix4(m);
-        const trim = (w,h,d,x,y,z,col) => shutters.push(place(colorize(clean(
-          new THREE.BoxGeometry(w,h,d).translate(x,y,z)),col)));
+        const trim = (w,h,d,x,dy,z,col) => fit(unitBox,w,h,d,u+x,y+dy,depth/2+.02+z,col);
         if (!f && facade === front && c === entry && h.kind !== 'church') {
           const entrance = new THREE.Vector3(u,0,depth/2+1.1).applyAxisAngle(new THREE.Vector3(0,1,0),yaw).applyMatrix4(m);
           h.entryX = entrance.x;
@@ -920,7 +1012,7 @@ function buildHouses(world, scene, houses, r) {
         if (open) {
           // Recessed casements, kept in the existing merged trim batch.
           for (const [w,h,v] of [[0.042,1.3,0],[0.9,0.035,0.22],[0.9,0.035,-0.22]]) {
-            shutters.push(place(colorize(clean(new THREE.BoxGeometry(w,h,0.034).translate(0,v,0.054)),0xcabda4)));
+            trim(w,h,.034,0,v,.054,0xcabda4);
           }
         }
         // Iron balconies, terracotta window boxes and striped sun shades.
@@ -933,8 +1025,7 @@ function buildHouses(world, scene, houses, r) {
             for (const s of [-1,1]) trim(0.033,0.036,0.58,s*0.75,-0.08,0.31,0x343533);
             trim(0.92,0.18,0.22,0,-0.25,0.66,0x9a4a32);
             for (let j=-2; j<=2; j++) {
-              const bloom = new THREE.IcosahedronGeometry(0.125,0).scale(1,0.72,1).translate(j*0.17,-0.12,0.66);
-              shutters.push(place(colorize(clean(bloom),j%2 ? 0xac2732 : 0x496332)));
+              fit(flower,.125,.09,.125,u+j*.17,y-.12,depth/2+.68,j%2 ? 0xac2732 : 0x496332);
             }
           } else {
             for (let j=-4; j<=4; j++) {
@@ -967,20 +1058,52 @@ function buildHouses(world, scene, houses, r) {
     scene.add(mesh);
     return mesh;
   };
-  mk(walls, detailMaterial('plaster', { roughness: 0.93, normal: 0.8 }));
-  mk(stones, detailMaterial('stone', { roughness: 0.95, normal: 1.2 }));
+  // Bound the two heavy masonry batches for camera and shadow frusta.
+  function masonry(parts,material) {
+    const cells=new Map();
+    for(const part of parts) {
+      const p=part.attributes.position;
+      const k=Math.floor(p.getX(0)/390)+','+Math.floor(p.getZ(0)/390);
+      if(!cells.has(k)) cells.set(k,[]);
+      cells.get(k).push(part);
+    }
+    for(const cell of cells.values()) mk(cell,material);
+  }
+  masonry(walls, detailMaterial('plaster', { roughness: 0.93, normal: 0.8 }));
+  masonry(stones, detailMaterial('stone', { roughness: 0.95, normal: 1.2 }));
   mk(roofs, detailMaterial('roof', { roughness: 0.82, normal: 1.3 }));
   // Cull groups of small trim separately. A single global mesh would
   // submit every shutter, balcony and door even across the mountain.
   const blocks = new Map();
   for (const part of shutters) {
     const p = part.attributes.position;
-    const key = Math.floor(p.getX(0)/360) + ',' + Math.floor(p.getZ(0)/360);
+    const key = Math.floor(p.getX(0)/155) + ',' + Math.floor(p.getZ(0)/155);
     if (!blocks.has(key)) blocks.set(key,[]);
     blocks.get(key).push(part);
   }
   const wood = new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.7});
-  for (const parts of blocks.values()) mk(parts,wood,false);
+  world.trim=[];
+  const enamel=new THREE.MeshStandardMaterial({roughness:.7});
+  for(const group of fittings.values()) for(const [shape,data] of group) {
+    const mesh=new THREE.InstancedMesh(shape,enamel,data.length/19);
+    for(let i=0;i<data.length;i+=19) {
+      mesh.setMatrixAt(i/19,matrix.fromArray(data,i));
+      mesh.setColorAt(i/19,tint.fromArray(data,i+16));
+    }
+    mesh.computeBoundingSphere();
+    mesh.receiveShadow=true;
+    mesh.layers.set(1);
+    mesh.userData.limit=shape===flower?105:145;
+    scene.add(mesh);
+    world.trim.push(mesh);
+  }
+  for (const parts of blocks.values()) {
+    const trim=mk(parts,wood,false);
+    trim.geometry.computeBoundingSphere();
+    trim.userData.limit=260;
+    trim.layers.set(1);
+    world.trim.push(trim);
+  }
   mk(winDark, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.3 }), false);
   const litMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, emissive: 0xffb060, emissiveIntensity: 0 });
   mk(winLit, litMat, false);

@@ -74,13 +74,23 @@ export function scrubland(world, scene) {
       }
     }
   });
+  const nearby=[];
   for (const {geo,mat,items} of blocks.values()) {
     const mesh = new THREE.InstancedMesh(geo,mat,items.length);
     items.forEach(([m,color],i)=>{ mesh.setMatrixAt(i,m); mesh.setColorAt(i,c.set(color)); });
     mesh.castShadow = geo!==grass;
     mesh.receiveShadow = true;
+    if(geo===grass || geo===rock) {
+      mesh.computeBoundingSphere();
+      mesh.userData.limit=geo===grass?150:620;
+      if(geo===grass) mesh.layers.set(1);
+      nearby.push(mesh);
+    }
     scene.add(mesh);
   }
+  world.updateGroundCover=(focus,q=1)=>{
+    for(const m of nearby) m.visible=m.boundingSphere.distanceToPoint(focus)<m.userData.limit*q;
+  };
   // An abandoned lookout on the flats, visible against the morning sky.
   const tower = new THREE.Group();
   const frame = new THREE.MeshStandardMaterial({color:0x5d4c3e,metalness:0.42});

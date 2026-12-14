@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTex } from './util.js';
 
 // Bake each miniature into one vertex-coloured mesh before instancing it.
-function miniature(kind) {
+function miniature(kind,far=false) {
   const pieces = [];
   function add(g, tint) {
     if (g.index) g = g.toNonIndexed();
@@ -15,7 +15,7 @@ function miniature(kind) {
     pieces.push(g);
   }
   function oval(x,y,z,w,h,d,angle,tint) {
-    add(new THREE.SphereGeometry(1,16,12).scale(w,h,d).rotateZ(angle).translate(x,y,z),tint);
+    add(new THREE.SphereGeometry(1,far?6:16,far?4:12).scale(w,h,d).rotateZ(angle).translate(x,y,z),tint);
   }
   if (kind === 'croissant') {
     // Sweep overlapping rolls along a crescent. Each fold has a toasted edge.
@@ -74,6 +74,7 @@ export function badges(scene) {
   const batch = (geo,mat) => {
     const mesh = new THREE.InstancedMesh(geo,mat,64);
     mesh.frustumCulled = false;
+    mesh.layers.set(1);
     mesh.count = 0;
     pool.add(mesh);
     return mesh;
@@ -89,6 +90,7 @@ export function badges(scene) {
         '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * .48;');
     };
     models[kind] = batch(miniature(kind),mat);
+    models[kind+'Far'] = batch(miniature(kind,true),mat);
   }
   const glint = batch(new THREE.OctahedronGeometry(1),new THREE.MeshBasicMaterial({color:0xffdf80}));
   const shadowMap = new THREE.CanvasTexture(canvasTex(64,64,c => {
@@ -99,13 +101,16 @@ export function badges(scene) {
   const shadow = batch(new THREE.PlaneGeometry(1.45,0.8).rotateX(-Math.PI/2),
     new THREE.MeshBasicMaterial({map:shadowMap,transparent:true,depthWrite:false}));
   const obj = new THREE.Object3D();
-  let time = 0, bursts = [];
+  const batches=Object.values(models);
+  const white=new THREE.Color(0xffffff),purple=new THREE.Color(0xb986ff),red=new THREE.Color(0xff6150);
+  let time = 0;
+  const bursts=[];
   return (dt,run,v,hit) => {
     pool.visible = !!run;
     if (!run) { bursts.length = 0; return; }
     time += dt;
     if (hit) bursts.push({hit:run.attracts(hit) ? {...hit,x:v.x,z:v.z} : hit,start:time});
-    for (const model of Object.values(models)) model.count = 0;
+    for (const model of batches) model.count = 0;
     let count = 0, sparks = 0;
     for (const p of run.items) {
       if (p.taken || (p.x-v.x)**2 + (p.z-v.z)**2 > 185**2) continue;
@@ -121,12 +126,12 @@ export function badges(scene) {
       obj.rotation.y += (Math.cos(p.yaw-v.yaw)>0 ? Math.PI : 0) + 0.35*Math.sin(time*2+p.n);
       obj.rotation.z = .12*Math.sin(time*2.6+p.n);
       obj.updateMatrix();
-      const model = models[p.kind];
+      const model = models[(p.x-v.x)**2+(p.z-v.z)**2>32**2?p.kind+'Far':p.kind];
       model.setMatrixAt(model.count++,obj.matrix);
       count++;
     }
     shadow.count = count;
-    bursts = bursts.filter(b => time-b.start < 0.55);
+    while(bursts.length && time-bursts[0].start>=.55) bursts.shift();
     for (const b of bursts) {
       const t = (time-b.start)/0.55;
       for (let i=0; i<(b.hit.perfect ? 36 : b.hit.kind === 'champagne' ? 24 : 10) && sparks<64; i++) {
@@ -135,12 +140,12 @@ export function badges(scene) {
         obj.scale.set(0.054,0.18,0.054).multiplyScalar(1-t);
         obj.rotation.set(t*4,a,a+t);
         obj.updateMatrix();
-        glint.setColorAt(sparks, new THREE.Color(i%3 ? 0xffffff : b.hit.kind==='lavender' ? 0xb986ff : 0xff6150));
+        glint.setColorAt(sparks, i%3 ? white : b.hit.kind==='lavender' ? purple : red);
         glint.setMatrixAt(sparks++,obj.matrix);
       }
     }
     glint.count = sparks;
     if (sparks) glint.instanceColor.needsUpdate = true;
-    for (const m of pool.children) m.instanceMatrix.needsUpdate = true;
+    for (const m of pool.children) { m.visible=m.count>0; if(m.visible) m.instanceMatrix.needsUpdate=true; }
   };
 }

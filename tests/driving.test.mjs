@@ -240,3 +240,64 @@ test('each Riviera route awards a different keepsake and saves postcards even ou
   });
   delete globalThis.localStorage;
 });
+
+const {tileIndices,behindRidge}=await import('../src/stream.js');
+
+test('terrain LOD preserves every perimeter edge and covers the tile without gaps',()=>{
+  const size=12, stride=25;
+  for(const step of [1,2,4]) {
+    const ids=tileIndices(4,4,size,stride,step);
+    const edges=new Set();
+    let area=0;
+    for(let i=0;i<ids.length;i+=3) {
+      const [a,b,c]=ids.slice(i,i+3);
+      const x=n=>n%stride, z=n=>Math.floor(n/stride);
+      const twice=(z(b)-z(a))*(x(c)-x(a))-(x(b)-x(a))*(z(c)-z(a));
+      assert.ok(twice>0);
+      area+=twice/2;
+      for(const [u,v] of [[a,b],[b,c],[c,a]]) {
+        if(!edges.delete(v+','+u)) edges.add(u+','+v);
+      }
+    }
+    assert.equal(area,size*size);
+    assert.equal(edges.size,4*size);
+    for(const key of edges) {
+      const [u,v]=key.split(',').map(Number);
+      assert.ok([1,stride].includes(Math.abs(u-v)));
+    }
+    if(step>1) assert.ok(ids.length<6*size*size);
+  }
+});
+
+test('occlusion requires an unbroken terrain barrier across the batch',()=>{
+  const n=200, hgt=new Float32Array((n+1)**2);
+  const world={hgt,terrain:{geometry:{parameters:{widthSegments:n,width:2000}}}};
+  const eye={x:-450,y:4,z:0}, sphere={center:{x:450,y:4,z:0},radius:20};
+  assert.equal(behindRidge(world,eye,sphere),false);
+  for(let row=80;row<120;row++) hgt.fill(60,row*201+83,row*201+99);
+  assert.equal(behindRidge(world,eye,sphere),true);
+  hgt.fill(0,100*201,101*201);
+  assert.equal(behindRidge(world,eye,sphere),false);
+});
+
+test('Auto lowers render scale before dropping a tier under moderate load',()=>{
+  const meter=new PerformanceMeter(2);
+  for(let i=0;i<7*44;i++) meter.sample(1/44,false);
+  assert.equal(meter.scale,.85);
+  assert.equal(meter.level,2);
+  for(let i=0;i<60*14;i++) meter.sample(1/60,false);
+  assert.equal(meter.scale,1);
+});
+
+test('all GPU textures have complete mip chains and the correct transfer function',async()=>{
+  const {readFileSync,readdirSync}=await import('node:fs');
+  const {read}=await import('../vendor/three/addons/libs/ktx-parse.module.js');
+  const names=readdirSync('tex/gpu');
+  assert.equal(names.length,15);
+  for(const name of names) {
+    const ktx=read(readFileSync('tex/gpu/'+name));
+    assert.equal(ktx.levels.length,Math.log2(ktx.pixelWidth)+1,name);
+    const linear=/_n\.|_gl\.|_rough\./.test(name);
+    assert.equal(ktx.dataFormatDescriptor[0].transferFunction,linear?1:2,name);
+  }
+});

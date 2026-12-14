@@ -5,6 +5,7 @@ export class Scarf {
   constructor(parent, material) {
     this.air = new THREE.Vector2();
     this.phase = 0;
+    this.scratch=Array.from({length:5},()=>new THREE.Vector3());
     this.knot = new THREE.Mesh(new THREE.SphereGeometry(0.041, 16, 10), material);
     this.knot.scale.set(1.18, 0.85, 1);
     this.knot.position.set(0.33, 1.165, -0.698);
@@ -31,8 +32,7 @@ export class Scarf {
     const lift = 1 - Math.exp(-flow * 0.14);
     this.phase = (this.phase + dt * (2.5 + Math.min(21, flow * 0.72))) % (Math.PI * 200);
     // Integrate unit tangents so flutter never stretches the fabric.
-    const tangent = new THREE.Vector3(), across = new THREE.Vector3(), normal = new THREE.Vector3();
-    const center = new THREE.Vector3(), point = new THREE.Vector3();
+    const [tangent,across,normal,center,point]=this.scratch;
     for (const { geo, side } of this.tails) {
       const pos = geo.attributes.position;
       const step = (0.14 + (0.51 + side * 0.095) * open * (0.18 + 0.82 * lift)) / 24;

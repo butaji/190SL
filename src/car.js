@@ -1375,6 +1375,11 @@ export class Car {
     this.beams.forEach((beam,i) => {
       beam.intensity = this.damage.detached.includes('front'+(i ? 1 : -1)) ? 0 : L*590;
     });
-    this.scarf.update(dt, d, smooth(0.7, 1, Math.min(s.fold, s.hard)));
+    this.fabricTime=(this.fabricTime||0)+dt;
+    const hidden=!this.driver.visible || Math.min(s.fold,s.hard)<.7;
+    if(this.fabricTime >= (hidden?.125:d.distant?1/24:0)) {
+      this.scarf.update(this.fabricTime,d,smooth(.7,1,Math.min(s.fold,s.hard)));
+      this.fabricTime=0;
+    }
   }
 }

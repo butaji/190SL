@@ -2,7 +2,7 @@ import { wind, drift } from './weather.js';
 import * as THREE from 'three';
 import { rng } from './util.js';
 
-// Wrap the shower around the car, keeping individual streaks in world space.
+// Wrap the shower around the camera, keeping individual streaks in world space.
 export class Rain {
   constructor(scene) {
     const rand = rng(1957), coords = [];
@@ -25,14 +25,16 @@ export class Rain {
         if (gl_VertexID % 2 == 1) transformed += vec3(wind.x*.014,-0.12-position.y*0.008,wind.y*.014);`);
     };
     this.lines = new THREE.LineSegments(g, mat);
+    this.lines.layers.set(1);
     this.lines.frustumCulled = false;
     this.lines.visible = false;
     scene.add(this.lines);
   }
 
-  update(dt, focus, active, night) {
+  update(dt, focus, active, night, detail=1) {
     this.lines.visible = active;
     if (!active) return;
+    this.lines.geometry.setDrawRange(0,2*Math.min(2700,Math.floor(detail*2600)));
     this.time.value += dt;
     this.lines.position.copy(focus);
     this.lines.material.opacity = 0.24 - night * 0.16;

@@ -1,3 +1,4 @@
+import { profiler, estimateBytes } from './performance.js';
 import { sierra, overlooks, scrubland } from './sierra.js';
 import { rideAlong, director } from './ride.js';
 import { crush, damageSystems } from './damage.js';
@@ -26,7 +27,8 @@ import { Vehicle } from './vehicle.js';
 import { Audio, TRACKS } from './audio.js';
 import { PAINTS, LEATHERS, SOFTTOPS, HARDTOPS, PRESETS } from './palette.js';
 import { clamp, lerp, smooth } from './util.js';
-import { loadTextures } from './pbr.js';
+import { terrainTiles } from './stream.js';
+import { loadTextures, textureStream, TEX } from './pbr.js';
 import { Cluster, GloveClock, RoundMap, setTheme, drawLoading } from './hud.js';
 
 const $ = (s) => document.querySelector(s);
@@ -46,7 +48,7 @@ addEventListener('error', (e) => fail(e.message || 'script error'));
 addEventListener('unhandledrejection', (e) => fail(String(e.reason && e.reason.message || e.reason)));
 
 // ------------------------------------------------------------------ renderer
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 let pixelRatio = Math.min(window.devicePixelRatio, 1.5);
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
@@ -58,8 +60,12 @@ $('#stage').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.08, 40000);
 
+camera.layers.enable(1);
+let streamMaps;
 const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
+composer.setPixelRatio(1);
+const scenePass=new RenderPass(scene,camera);
+composer.addPass(scenePass);
 const optics = addOptics(composer, camera);
 composer.addPass(new OutputPass());
 // bloom on the tone-mapped image so only genuinely bright things glow
@@ -87,6 +93,18 @@ const grade = new ShaderPass({
 composer.addPass(grade);
 composer.addPass(optics.fxaa);
 let updateShadows;
+const stats=profiler(renderer,composer,()=>{
+  let active=0;
+  regions.get(world.desert).land.traverseVisible(o=>{
+    if(o.isMesh) active+=o.isInstancedMesh?o.count:1;
+  });
+  const targets=[composer.readBuffer,composer.writeBuffer,optics.input,sky.envRT,
+    reflections.mirror,reflections.target,bloom.renderTargetBright,
+    ...bloom.renderTargetsHorizontal,...bloom.renderTargetsVertical];
+  const bytes=estimateBytes(scene,targets,[...Object.values(TEX),optics.history],renderer);
+  const {mb,goal}=profiles[activeTier];
+  return {tier:activeTier,mb,goal,active,bytes,input:optics.input};
+});
 
 // ------------------------------------------------------------------ state
 const saved = (() => { try { return JSON.parse(localStorage.getItem('190sl-config') || '{}'); } catch { return {}; } })();
@@ -99,10 +117,10 @@ const saveDamage = () => { try { localStorage.setItem(DKEY, JSON.stringify(car.d
 let debris, dentT = 0, scrapeT = 0, saveDmgT = 0;
 
 const profiles = {
-  Low:    { cube: 0, samples: 0, ratio: 1, shadow: 1024 },
-  Medium: { cube: 128, samples: 0, ratio: 1.25, shadow: 2048 },
-  High:   { cube: 256, samples: 4, ratio: 1.5, shadow: 2048 },
-  Ultra:  { cube: 256, samples: 4, ratio: 2, shadow: 4096 },
+  Low: { detail: .65, mb: 300, goal: 30, cube: 0, samples: 0, ratio: 1, shadow: 1024 },
+  Medium: { detail: .9, mb: 600, goal: 60, cube: 128, samples: 0, ratio: 1.25, shadow: 2048 },
+  High: { detail: 1.1, mb: 1024, goal: 60, cube: 256, samples: 4, ratio: 1.5, shadow: 2048 },
+  Ultra: { detail: 1.5, mb: 2048, goal: 60, cube: 256, samples: 4, ratio: 2, shadow: 4096 },
 };
 let reflections, rain, tyres, drawBadges, trails, run = null, route = 0;
 let activeTier, meter;
@@ -117,16 +135,18 @@ function applyTier() {
   const name = cfg.quality === 'Auto' ? tiers[meter.level] : cfg.quality;
   const previous = profiles[activeTier];
   activeTier = name;
+  streamMaps?.(tiers.indexOf(name),world.desert);
   const q = profiles[name];
   if (previous?.cube !== q.cube) reflections.configure(q.cube);
   bloom.enabled = name !== 'Low';
   updateShadows?.setSize?.(q.shadow);
-  if (previous?.samples !== q.samples) {
+  const samples=cfg.quality==='Auto' && meter.scale<1 ? 0 : Math.min(renderer.capabilities.maxSamples,q.samples);
+  if (composer.readBuffer.samples !== samples) {
     // Resolve multisampling at the scene pass. The temporal pass copies
     // its output from the single-sample buffer into frame history.
     const target = composer.readBuffer;
     target.dispose();
-    target.samples = Math.min(renderer.capabilities.maxSamples, q.samples);
+    target.samples = samples;
   }
   const shadow = sky.sun.shadow;
   if (previous?.shadow !== q.shadow) {
@@ -162,11 +182,34 @@ function landscape(desert) {
     const map = new World(land, desert ? sierra : {});
     const scenery = desert ? scrubland(map,land) : buildScenery(map,land);
     if (!desert) scenery.traffic = new Traffic(map, land, scenery, map.roadQuery(scenery.port.x,scenery.port.z).i);
+    terrainTiles(map);
+    // Instance transforms live in the GPU buffers. Their parent matrices
+    // are fixed, even as individual plants enter and leave the pool.
+    land.traverse(o=>{
+      if(o.isInstancedMesh) {o.updateMatrix(); o.matrixAutoUpdate=false;}
+    });
     updateShadows?.register?.(land);
     regions.set(desert,{land,map,scenery});
     scene.add(land);
   }
-  for (const [key,r] of regions) r.land.visible = key===desert;
+  for (const [key,r] of regions) if(key!==desert) {
+    scene.remove(r.land);
+    const assets=new Set();
+    r.land.traverse(o=>{
+      if(o.isInstancedMesh) assets.add(o);
+      if(o.geometry) assets.add(o.geometry);
+      if(o.material) for(const mat of [o.material].flat()) {
+        assets.add(mat);
+        if(mat.map) assets.add(mat.map);
+      }
+    });
+    for(const item of Object.values(TEX)) assets.delete(item);
+    if(r.map.seaUniforms) assets.add(r.map.seaUniforms.depthTex.value);
+    r.map.releaseTerrain();
+    for(const asset of assets) asset.dispose();
+    regions.delete(key);
+  }
+  streamMaps?.(tiers.indexOf(activeTier),desert);
   const region = regions.get(desert);
   world = region.map;
   scen = region.scenery;
@@ -256,7 +299,9 @@ async function init() {
   status('Prêt.');
   // warm-up render
   const origin = new THREE.Vector3(vehicle.x, vehicle.y, vehicle.z);
-  world.updateGroundCover?.(origin);
+  const detail=profiles[activeTier].detail;
+  world.updateTerrain(origin,detail);
+  world.updateGroundCover?.(origin,detail);
   scen.traffic?.update(0,vehicle,0);
   sky.update(0, origin);
   placeCar(0);
@@ -266,8 +311,10 @@ async function init() {
   composer.render();
   $('#loading').classList.add('done');
   $('#garage').classList.add('open');
+  streamMaps=textureStream(renderer,scene);
+  streamMaps(tiers.indexOf(activeTier),world.desert);
   window.DONE = true;
-  window.__g = { get trails(){return trails}, renderer, audio, vehicle, sky, get world(){return world}, car, get scen(){return scen}, cfg, nearestRoadIndex, setCam: (m) => { camMode = m; cineCam = null; }, tp: (x, z) => { vehicle.placeOnRoad(nearestRoadIndex(x, z)); placeCar(0); car.root.updateMatrixWorld(true); camYaw = vehicle.yaw; updateCamera(0.016, true); } };
+  window.__g = { TEX, get trails(){return trails}, renderer, audio, vehicle, sky, get world(){return world}, car, get scen(){return scen}, cfg, nearestRoadIndex, setCam: (m) => { camMode = m; cineCam = null; }, tp: (x, z) => { vehicle.placeOnRoad(nearestRoadIndex(x, z)); placeCar(0); car.root.updateMatrixWorld(true); camYaw = vehicle.yaw; updateCamera(0.016, true); } };
 }
 
 function nearestRoadIndex(x, z) {
@@ -536,6 +583,11 @@ const fmtTime = (t) => { const h = Math.floor(t) % 24, m = Math.floor((t % 1) * 
 // ------------------------------------------------------------------ input
 addEventListener('keydown', (e) => {
   if (mode === 'garage' && e.target.type === 'range' && e.key.startsWith('Arrow')) return;
+  if(e.key==='F3') {
+    e.preventDefault();
+    if(!e.repeat) stats.toggle();
+    return;
+  }
   const k = e.key.toLowerCase();
   keys.add(k);
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
@@ -828,10 +880,13 @@ function checkPlaces() {
 // ------------------------------------------------------------------ loop
 const clock = new THREE.Clock();
 let hudT = 0;
+const focus=new THREE.Vector3();
 function frame() {
   requestAnimationFrame(frame);
   if (mode === 'loading') return;
   const elapsed = clock.getDelta();
+  if(document.hidden) return;
+  stats.begin(elapsed);
   if (cfg.quality === 'Auto' && meter.sample(elapsed, document.hidden)) applyTier();
   const dt = Math.min(elapsed, 0.05);
   const x0 = vehicle.x, z0 = vehicle.z;
@@ -872,16 +927,15 @@ function frame() {
   }
   else if (cfg.day > 0) sky.time = (sky.time + dt * (24 / (cfg.day * 60))) % 24;
   if (sky.time < prevT - 12) dayIdx++; else if (sky.time > prevT + 12) dayIdx = (dayIdx + 6) % 7;
-  const focus = new THREE.Vector3(vehicle.x, vehicle.y, vehicle.z);
-  world.updateGroundCover?.(focus);
+  focus.set(vehicle.x,vehicle.y,vehicle.z);
   const raining = cfg.weather === 'rain';
   updateWind(dt,raining);
   sky.update(dt, focus, raining);
   if (world.desert && !raining) scene.fog.density = 0.00034;
-  rain.update(dt, focus, raining, sky.night);
+
   tyres.update(dt, vehicle, world.wetness.value, sky.night, renderer.domElement.height);
   const lightsOn = lightsMode === 'on' || (lightsMode === 'auto' && (raining || sky.env.elev < 5));
-  car.update(dt, { wind: wind.value, lateral: vehicle.vy, yaw: vehicle.yaw, rain: raining, clock: sky.time, speed: vehicle.vx, steer: vehicle.steer, rpm: vehicle.rpm, lights: lightsOn ? 1 : 0, brake: (vehicle.gear === 0 && vehicle.auto ? vehicle.throttle : vehicle.brake) > 0.1 ? 1 : 0 });
+  car.update(dt, { distant: camera.position.distanceToSquared(focus)>24**2, wind: wind.value, lateral: vehicle.vy, yaw: vehicle.yaw, rain: raining, clock: sky.time, speed: vehicle.vx, steer: vehicle.steer, rpm: vehicle.rpm, lights: lightsOn ? 1 : 0, brake: (vehicle.gear === 0 && vehicle.auto ? vehicle.throttle : vehicle.brake) > 0.1 ? 1 : 0 });
   placeCar(dt);
   car.root.updateMatrixWorld(true);
   scen.traffic?.update(mode === 'drive' ? dt : 0, vehicle, sky.night);
@@ -893,17 +947,23 @@ function frame() {
     camLook.x += vehicle.x - x0; camLook.z += vehicle.z - z0;
   }
   updateCamera(dt);
+  const detail=profiles[activeTier].detail;
+  world.updateGroundCover?.(focus,detail,vehicle,camera.position);
+  world.updateTerrain(camera.position,detail);
+  rain.update(dt, camera.position, raining, sky.night, detail);
   document.body.classList.toggle('cockpit', mode === 'drive' && !guided && camMode === 'cockpit');
   car.contactShadow.material.opacity = 0.75 * (1 - sky.night * 0.6);
   grade.uniforms.time.value = (grade.uniforms.time.value + dt) % 100;
   grade.uniforms.warmth.value = lerp(0.45, 0.2, sky.night);
   bloom.strength = lerp(0.12, 0.5, sky.night);
   bloom.threshold = lerp(0.97, 0.72, sky.night);
-  reflections.update(sky.time, mode === 'drive' && !guided && camMode === 'cockpit');
+  stats.mark('Reflections');
+  reflections.update(sky.time, mode === 'drive' && !guided && camMode === 'cockpit', activeTier, raining);
   const cinematic = mode === 'garage' || camMode === 'cinema';
-  updateShadows();
+  updateShadows(activeTier);
   optics.update(cinematic ? 0 : vehicle.vx, cinematic ? camera.position.distanceTo(car.root.position) : 0, sky);
   composer.render();
+  stats.mark('HUD + audio');
   if (audio) audio.updateCar(vehicle, car.state.fold > 0.9 && car.state.hard > 0.9, camMode === 'cockpit', 1 - sky.night);
   hudT += dt;
   if (mode === 'drive' && !guided && hudT > 0.05) {
@@ -911,6 +971,7 @@ function frame() {
     cluster.draw(vehicle, { odo, lights: lightsOn, night: sky.env.elev < 5 && lightsMode !== 'off', brake: vehicle.hand });
     gloveClock.draw(dayIdx); roundMap.draw(vehicle, run); updateHeader(); if (!run && !guided) checkPlaces();
   }
+  stats.end();
 }
 function resize() {
   if (activeTier) {
@@ -921,11 +982,13 @@ function resize() {
     pixelRatio = cfg.quality === 'Auto'
       ? Math.min(maxRatio,Math.sqrt(budget/(innerWidth*innerHeight)))*meter.scale : maxRatio;
   }
-  renderer.setPixelRatio(pixelRatio);
+  const upscale=cfg.quality==='Auto' && meter.scale<1 && optics.temporal;
+  const output=upscale ? pixelRatio/meter.scale : pixelRatio;
+  renderer.setPixelRatio(output);
   renderer.setSize(innerWidth, innerHeight);
-  composer.setPixelRatio(pixelRatio);
-  composer.setSize(innerWidth, innerHeight);
-  optics.resize();
+  // Composer sizes are integer drawing-buffer dimensions.
+  composer.setSize(renderer.domElement.width,renderer.domElement.height);
+  optics.resize(upscale?meter.scale:1);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);

@@ -28,6 +28,7 @@ export function configureShadows(scene, camera, sky) {
       const setup = mat.onBeforeCompile;
       const key = mat.customProgramCacheKey();
       csm.setupMaterial(mat);
+      mat.addEventListener('dispose',()=>csm.shaders.delete(mat));
       const cascade = mat.onBeforeCompile;
       mat.customProgramCacheKey = () => key + '-csm';
       mat.onBeforeCompile = function (shader, renderer) {
@@ -38,12 +39,19 @@ export function configureShadows(scene, camera, sky) {
   }
   register(scene);
   let fov = 0, aspect = 0;
-  const update = () => {
+  // Keep dynamic near shadows current. Cache the outer cascade in world
+  // space until motion, sunlight, or the refresh deadline invalidates it.
+  const far=csm.lights[1].shadow;
+  far.autoUpdate=false;
+  const eye=camera.position.clone(), view=camera.quaternion.clone(), sun=sky.env.lightDir.clone();
+  let age=0;
+  const update = tier => {
     camera.updateMatrixWorld();
     if (Math.abs(camera.fov - fov) > .5 || aspect !== camera.aspect) {
       fov = camera.fov;
       aspect = camera.aspect;
       csm.updateFrustums();
+      far.needsUpdate=true;
     }
     for (const light of csm.lights) {
       light.color.copy(sky.sun.color);
@@ -51,6 +59,15 @@ export function configureShadows(scene, camera, sky) {
     }
     csm.lightDirection.copy(sky.env.lightDir).negate();
     csm.update();
+    const interval=tier==='Ultra'?1:tier==='High'?3:6;
+    if(!far.map || ++age>=interval || far.needsUpdate || eye.distanceToSquared(camera.position)>4 ||
+      Math.abs(view.dot(camera.quaternion))<.9998 || sun.distanceToSquared(sky.env.lightDir)>.00001) {
+      far.needsUpdate=true;
+      eye.copy(camera.position);
+      view.copy(camera.quaternion);
+      sun.copy(sky.env.lightDir);
+      age=0;
+    }
   };
   update.setSize = size => {
     if (size === csm.shadowMapSize) return;

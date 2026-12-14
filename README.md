@@ -3,7 +3,7 @@
 A browser driving game. You drive a 1955–63 Mercedes-Benz 190 SL (W121 BII) along an invented
 stretch of the Côte d'Azur and Provence: coastal corniche, a hill village, lavender fields,
 a lighthouse cape and a mountain col. The time of day runs while you drive, and the radio plays
-jazz and bossa nova. Built with three.js (vendored, r170) and nothing else.
+jazz and bossa nova. Built with three.js (vendored, r170) and Basis Universal texture compression.
 
 ![Silver 190 SL on the coast road](docs/previews/190sl.jpg)
 
@@ -44,6 +44,7 @@ Any static host works too (GitHub Pages, Netlify…).
 | V or Ride along | Start or stop the guided Sierra drive |
 | G or Esc | Atelier (colour garage) |
 | H | Hide the interface |
+| F3 | Toggle the performance dashboard |
 
 On phones and tablets, on-screen buttons appear. Drag with the mouse to look around.
 
@@ -102,9 +103,50 @@ resolution and graphics settings as frame rate changes. Low also disables bloom.
 Desktop rendering adds temporal anti-aliasing and two shadow cascades, each at
 the resolution listed above. Ultra adds supersampling on standard-density displays
 at up to 1.5× per axis within the rendering budget.
-Picking a specific tier locks it until you select Auto again. Local reflections
+Picking a specific tier locks it until you select Auto again. On desktop, Auto
+can render the scene at 85% or 70% per axis and reproject samples into an
+output-sized history buffer. Auto turns off multisampling while upscaling.
+On touch devices it scales the entire frame and uses FXAA. Local reflections
 refresh one face per frame as the car moves or the light changes. The two cockpit
 mirrors share one rear camera. The side mirror crops the left side of that view.
+
+### Resource use and profiling
+
+Press **F3** to see frame rate, CPU and GPU time, scene and output resolution,
+draw calls, triangles, active scenery, estimated GPU memory and the three
+costliest passes. Measurements include reflections and shadows. CPU time covers
+game and rendering work on the main thread. GPU timing needs the WebGL timer
+query extension. Without it the panel displays a dash and ranks CPU times.
+Scenery counts include active instances outside the view. Memory estimates
+count scene buffers, textures and render targets, including some buffers yet to
+be uploaded. Browser and driver overhead and temporary allocations are excluded.
+
+| Profile | Target FPS | GPU memory goal |
+|---|---:|---:|
+| Low | 30 | 300 MiB |
+| Medium | 60 | 600 MiB |
+| High | 60 | 1024 MiB |
+| Ultra | 60+ | 2048 MiB |
+
+Actual usage depends on the device and resolution. Auto uses observed frame times. The scenery
+system keeps full terrain resolution nearby, switches distant groves to
+billboards and reuses grass buffers ahead of the car. A terrain ridge can hide
+an entire grove. Desktop shadows update nearby every frame and cache the outer
+cascade for up to six frames depending on quality, light and camera movement.
+Ultra refreshes both each frame.
+
+The game starts with small surface maps. Supported desktop GPUs progressively
+load KTX2 maps after the first frame. Medium prioritizes road and colour maps.
+High and Ultra also stream surface normals. JPEGs remain available for fallback.
+Switching between Sierra and the coast releases the previous region, so returning
+can briefly pause while it rebuilds. Changing Riviera tours reuses the region.
+
+For a repeatable comparison, run the local server above, install Python Playwright
+and Chromium, then run `python tools/benchmark.py`. It records three 640×360
+Medium frames on Coast, including different reflection faces, and writes the
+images to `/tmp/190sl-benchmark`. Compare submissions against the same drive and
+profile. Use F3 in a continuous drive on the target hardware to assess FPS.
+Run `node --test tests/*.mjs` for simulation, terrain, occlusion and texture tests.
 
 ## Driving conditions
 
@@ -230,6 +272,11 @@ plaster, wall and roof maps from those scans. Additional CC0 assets from
 `kloofendal_38d_partly_cloudy_puresky` and `qwantani_sunset_puresky`, a pine
 spray from `pine_tree_01` and a simplified mesh and maps from
 `coast_land_rocks_02`.
+
+The KTX2 loader and supporting modules come from three.js r170. The vendored
+Basis Universal transcoder is distributed under the [Apache 2.0 license](vendor/three/addons/libs/basis/LICENSE).
+Run `sh tools/textures.sh` with Basis Universal 1.16.3 to rebuild the 15 compressed
+maps from the original JPGs. Colour maps use ETC1S and data maps use linear UASTC.
 
 ## Reference photos
 

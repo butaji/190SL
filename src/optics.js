@@ -6,6 +6,12 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 export function addOptics(composer, camera) {
   const target = composer.readBuffer;
   target.depthTexture = new THREE.DepthTexture(target.width, target.height);
+  // In Auto the scene can render below output resolution. Resolve the
+  // jittered samples into a full-sized history before grading and FXAA.
+  let scaled;
+  const scenePass=composer.passes[0];
+  const drawScene=scenePass.render.bind(scenePass);
+  scenePass.render=(renderer,write,read)=>drawScene(renderer,write,scaled||read);
   const pass = new ShaderPass({
     uniforms: {
       tDiffuse: { value: null }, depth: { value: null }, clip: { value: new THREE.Vector2(camera.near,camera.far) },
@@ -91,13 +97,20 @@ export function addOptics(composer, camera) {
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     u.reprojection.value.copy(vp).invert().premultiply(previousVP);
     previousVP.copy(vp);
-    render(renderer,write,read);
+    render(renderer,write,scaled||read);
     if (temporal) {
       renderer.copyFramebufferToTexture(u.previous.value);
       u.history.value = true;
     }
   };
-  const resize = () => {
+  const resize = (scale=1) => {
+    if(scaled) {scaled.dispose(); scaled=null;}
+    if(scale<1) {
+      const w=Math.max(1,Math.round(target.width*scale)), h=Math.max(1,Math.round(target.height*scale));
+      scaled=new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,depthTexture:new THREE.DepthTexture(w,h)});
+    }
+    const input=scaled||target;
+    u.depth.value=input.depthTexture;
     u.history.value = false;
     if (temporal) {
       u.previous.value?.dispose();
@@ -106,11 +119,11 @@ export function addOptics(composer, camera) {
       texture.minFilter = texture.magFilter = THREE.LinearFilter;
       u.previous.value = texture;
     }
-    pass.uniforms.pixel.value.set(1/target.width,1/target.height);
-    fxaa.uniforms.resolution.value.copy(pass.uniforms.pixel.value);
+    pass.uniforms.pixel.value.set(1/input.width,1/input.height);
+    fxaa.uniforms.resolution.value.set(1/target.width,1/target.height);
   };
   resize();
-  return { fxaa, resize, update(speed, focus, sky) {
+  return { fxaa, resize, temporal, get history(){return u.previous.value;}, get input(){return scaled||target;}, update(speed, focus, sky) {
     camera.updateMatrixWorld();
     const sun = u.sun.value.copy(sky.sunDir).transformDirection(camera.matrixWorldInverse);
     if (sun.z < -.35 && sky.sunDir.y>0) {
@@ -119,8 +132,8 @@ export function addOptics(composer, camera) {
     } else sun.z=0;
     if (temporal) {
       const [x,y] = jitter[frame++%4];
-      camera.projectionMatrix.elements[8] += 2*x/target.width;
-      camera.projectionMatrix.elements[9] += 2*y/target.height;
+      camera.projectionMatrix.elements[8] += 2*x*u.pixel.value.x;
+      camera.projectionMatrix.elements[9] += 2*y*u.pixel.value.y;
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     }
     pass.uniforms.speed.value = Math.min(.028, Math.abs(speed)*.0008);

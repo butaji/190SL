@@ -68,7 +68,7 @@ export class Traffic {
     for (let i=0;i<16;i++) {
       const group=saloon(colors[i%4]);
       scene.add(group);
-      this.cars.push({group,index:(start+80+i*road.length/16)%road.length,dir:i%2?1:-1,speed:11});
+      this.cars.push({group,collision:{hw:.83,hd:2},wait:0,index:(start+80+i*road.length/16)%road.length,dir:i%2?1:-1,speed:11});
     }
     // Only walk short, unobstructed stretches outside the carriageway.
     for (const center of [scenery.village,scenery.port]) {
@@ -96,26 +96,38 @@ export class Traffic {
     this.time+=dt;
     const road=this.world.road;
     lamp.emissiveIntensity=night*3; tail.emissiveIntensity=.18+night;
-    this.world.moving=[];
+    this.world.moving??=[];
+    this.world.moving.length=0;
     for (const car of this.cars) {
       const {group,index,dir}=car;
       const i=Math.floor(index), t=index-i, a=road[i], b=road[(i+1)%road.length];
       const x=lerp(a.x+a.nx*1.8*dir,b.x+b.nx*1.8*dir,t);
       const z=lerp(a.z+a.nz*1.8*dir,b.z+b.nz*1.8*dir,t);
       const dx=vehicle.x-x, dz=vehicle.z-z;
-      const ahead=dir*(dx*a.tx+dz*a.tz);
-      let gap=ahead>=0 && Math.abs(dx*a.nx+dz*a.nz)<1.95 ? ahead : Infinity;
-      for (const other of this.cars) if (other!==car && other.dir===dir) {
-        gap=Math.min(gap,((other.index-index)*dir+road.length)%road.length*2);
+      // Keep advancing the path every tick. Distant traffic only needs
+      // occasional gap checks, and cannot interact with the player.
+      const d2=dx*dx+dz*dz;
+      car.wait-=dt;
+      if(d2<100**2 || car.wait<=0) {
+        const ahead=dir*(dx*a.tx+dz*a.tz);
+        let gap=ahead>=0 && Math.abs(dx*a.nx+dz*a.nz)<1.95 ? ahead : Infinity;
+        for (const other of this.cars) if (other!==car && other.dir===dir) {
+          gap=Math.min(gap,((other.index-index)*dir+road.length)%road.length*2);
+        }
+        car.speed=clamp((gap-5)*.75,0,12);
+        car.wait=.25;
       }
-      car.speed=clamp((gap-5)*.75,0,12);
       car.index=(index+dir*dt*car.speed*.5+road.length)%road.length;
       group.visible=dx*dx+dz*dz<350*350;
       if (!group.visible) continue;
       const rot=Math.atan2(lerp(a.tx,b.tx,t)*dir,lerp(a.tz,b.tz,t)*dir);
       group.position.set(x,lerp(a.y,b.y,t)+.04,z);
       group.rotation.set(-Math.atan2((b.y-a.y)*dir,2),rot,0,'YXZ');
-      if (dx*dx+dz*dz<400) this.world.moving.push({x,z,rot,hw:.83,hd:2});
+      if(d2<400) {
+        const box=car.collision;
+        box.x=x; box.z=z; box.rot=rot;
+        this.world.moving.push(box);
+      }
     }
     this.people.forEach(({group,path,limbs},i)=>{
       group.visible=Math.hypot(path[0].x-vehicle.x,path[0].z-vehicle.z)<130 && night<.85;

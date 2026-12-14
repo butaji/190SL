@@ -42,13 +42,14 @@ export class CarReflections {
     }
   }
 
-  update(hour, cockpit) {
+  update(hour, cockpit, tier, rain) {
     const { car, renderer, scene, camera, target } = this;
-    const rear = cockpit && (!car.mirror.visible || ++this.tick % 2 === 0);
+    const balanced=tier==='Medium';
+    const rear = cockpit && (!car.mirror.visible || ++this.tick % (balanced?3:2) === 0);
     car.sideMirror.visible = car.mirror.visible = cockpit;
     const p = car.root.position;
-    const capture = target && (this.face || Math.abs(hour - this.lastHour) > 0.06 ||
-      Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > 1.5);
+    const capture = target && (this.face || rain!==this.rain || Math.abs(hour - this.lastHour) > (balanced?.11:.06) ||
+      Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > (balanced?4:1.5));
     if (!capture && !rear) return;
     const old = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
@@ -66,6 +67,7 @@ export class CarReflections {
           camera.position.copy(p).y += 0.96;
           camera.updateMatrixWorld();
           this.lastHour = hour;
+          this.rain = rain;
         }
         renderer.setRenderTarget(target, this.face);
         renderer.render(scene, camera.children[this.face]);

@@ -345,14 +345,16 @@ export class World {
         float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
         float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
           return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
-        vec2 waveGrad(vec2 p){
+        vec2 waveGrad(vec2 p,float dist){
           vec2 g = vec2(0.0);
           vec2 dirs[5]; dirs[0]=vec2(0.8,0.6); dirs[1]=vec2(-0.5,0.86); dirs[2]=vec2(0.2,-0.98); dirs[3]=vec2(-0.9,-0.3); dirs[4]=vec2(0.6,-0.8);
           float fr[5]; fr[0]=0.21; fr[1]=0.37; fr[2]=0.71; fr[3]=1.3; fr[4]=2.3;
-          for(int i=0;i<5;i++){ float ph = dot(dirs[i], p) * fr[i] + time * sqrt(9.8*fr[i]) + vn(p*0.02 + float(i)*7.0)*6.0; g += dirs[i] * cos(ph) * (0.16 / (1.0 + float(i)*0.9)); }
+          for(int i=0;i<5;i++){ if(i>=2 && dist>480.) break; float ph = dot(dirs[i], p) * fr[i] + time * sqrt(9.8*fr[i]) + vn(p*0.02 + float(i)*7.0)*6.0; g += dirs[i] * cos(ph) * (0.16 / (1.0 + float(i)*0.9)); }
+          if(dist>210.) return g;
           float e = 0.5;
           vec2 q = p*0.8 + time*vec2(0.4,0.25);
           g += vec2(vn(q+vec2(e,0.0))-vn(q-vec2(e,0.0)), vn(q+vec2(0.0,e))-vn(q-vec2(0.0,e))) * 0.5;
+          if(dist>95.) return g;
           vec2 q2 = p*2.3 - time*vec2(0.3,0.5);
           g += vec2(vn(q2+vec2(e,0.0))-vn(q2-vec2(e,0.0)), vn(q2+vec2(0.0,e))-vn(q2-vec2(0.0,e))) * 0.3;
           return g;
@@ -362,7 +364,7 @@ export class World {
           float fade = clamp(1.0 - dist/1800.0, 0.15, 1.0);
           // Dampen subpixel wavelets before evaluating the sun reflection.
           float footprint = max(length(dFdx(vW.xz)),length(dFdy(vW.xz)));
-          vec2 g = waveGrad(vW.xz) * fade * (.78 + .075*length(wind)) * mix(1.0,0.13,smoothstep(0.25,6.0,footprint));
+          vec2 g = waveGrad(vW.xz,dist) * fade * (.78 + .075*length(wind)) * mix(1.0,0.13,smoothstep(0.25,6.0,footprint));
           vec3 N = normalize(vec3(-g.x*0.35, 1.0, -g.y*0.35));
           vec2 uv = (vW.xz + worldHalf) / (2.0*worldHalf);
           float ground = (uv.x>0.0&&uv.x<1.0&&uv.y>0.0&&uv.y<1.0) ? texture2D(depthTex, uv).r * 40.0 - 30.0 : -40.0;
@@ -450,7 +452,9 @@ export class World {
     const C = 20, arr = this.obstacles.get(Math.floor(x / C) * 100000 + Math.floor(z / C));
     if (!arr && !this.moving?.length) return null;
     let hit = null;
-    for (const o of this.moving?.length ? this.moving.concat(arr || []) : arr) {
+    const moving=this.moving?.length||0, count=moving+(arr?.length||0);
+    for(let i=0;i<count;i++) {
+      const o=i<moving?this.moving[i]:arr[i-moving];
       if (o.r) {
         const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), m = o.r + r;
         if (d < m && d > 1e-4) { hit = { nx: dx / d, nz: dz / d, pen: m - d, width: o.r * 2 }; }
