@@ -1,3 +1,4 @@
+import { wind } from './weather.js';
 // The south of France: a coast road (corniche) above the Mediterranean,
 // a perched village, lavender on the plateau and hairpins back down.
 import * as THREE from 'three';
@@ -31,6 +32,9 @@ export const PLACES = [
 export class World {
   constructor(scene, opts = {}) {
     this.scene = scene;
+    this.desert = !!opts.desert;
+    this.relief = opts.relief || rawHeight;
+    this.controls = opts.controls;
     this.group = new THREE.Group();
     scene.add(this.group);
     this.obstacles = new Map();
@@ -38,7 +42,7 @@ export class World {
     this.progress = opts.progress || (() => {});
     this.buildRoad();
     this.buildTerrain();
-    this.buildSea();
+    if (!this.desert) this.buildSea();
     this.buildRoadMesh();
     this.buildFar();
   }
@@ -46,7 +50,7 @@ export class World {
   // ---------------------------------------------------------------- road
   buildRoad() {
     const coastPt = (x, off = 52) => [x, coastZ(x) - off];
-    const ctrl = [
+    const ctrl = this.controls || [
       coastPt(-1450, 60), coastPt(-1150), coastPt(-850, 48), coastPt(-560), coastPt(-330, 40), coastPt(-60), coastPt(240, 46), coastPt(540), coastPt(820, 46), coastPt(1080), coastPt(1300, 70),
       [1520, 130], [1480, -130], [1260, -330], [980, -420], [760, -560], [600, -700], [380, -820], [80, -760], [-220, -880], [-560, -840], [-880, -700],
       [-1130, -520], [-1000, -350], [-1260, -240], [-1060, -120], [-1380, -10], [-1560, 140], [-1580, 270],
@@ -56,7 +60,7 @@ export class World {
     const n = Math.floor(len / 2);
     const pts = curve.getSpacedPoints(n);
     pts.pop();
-    const H = pts.map((p) => rawHeight(p.x, p.z));
+    const H = pts.map((p) => this.relief(p.x, p.z));
     // smooth the vertical profile so gradients stay drivable
     let h = H.slice();
     for (let pass = 0; pass < 4; pass++) {
@@ -82,8 +86,8 @@ export class World {
     for (const r of R) {
       // left = (tz, -tx) in xz... define side normal n = (-tz, tx)
       r.nx = -r.tz; r.nz = r.tx;
-      const hl = rawHeight(r.x + r.nx * 14, r.z + r.nz * 14), hr = rawHeight(r.x - r.nx * 14, r.z - r.nz * 14);
-      const coastal = coastZ(r.x) - r.z < 320;
+      const hl = this.relief(r.x + r.nx * 14, r.z + r.nz * 14), hr = this.relief(r.x - r.nx * 14, r.z - r.nz * 14);
+      const coastal = this.desert || coastZ(r.x) - r.z < 320;
       r.wallL = coastal && hl < r.y - 3.5; r.wallR = coastal && hr < r.y - 3.5;
     }
     // segment hash for nearest-road queries
@@ -129,7 +133,7 @@ export class World {
     const hgt = new Float32Array(V * V);
     const rd = new Float32Array(V * V).fill(1e9);
     const ry = new Float32Array(V * V);
-    for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) hgt[j * V + i] = rawHeight(-HALF + i * CELL, -HALF + j * CELL);
+    for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) hgt[j * V + i] = this.relief(-HALF + i * CELL, -HALF + j * CELL);
     // rasterise road distance
     const R = this.road, REACH = 40;
     for (let s = 0; s < R.length; s++) {
@@ -177,6 +181,12 @@ export class World {
       // texture layers: dry earth, rock, sand (grass is the remainder)
       let wd = clamp(0.25 + n1 * 1.6, 0, 1) * 0.85 + clamp(-n1 * 2 - 0.2, 0, 0.6) * 0.5, wr = rockAmt, ws = 1 - smooth(1.8, 3.0, y);
       wd = Math.max(wd, dustAmt); wr *= 1 - ws; wd *= (1 - wr) * (1 - ws);
+      if (this.desert) {
+        wr = smooth(0.28,0.76,slope);
+        wd = 1-wr; ws = 0;
+        c.copy(dust).lerp(red,clamp(0.21+n1*0.6,0,0.7)).lerp(rock,wr);
+        c.multiplyScalar(0.78+0.22*n2);
+      }
       spl[k * 3] = wd; spl[k * 3 + 1] = wr; spl[k * 3 + 2] = ws;
       col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
     }
@@ -192,7 +202,7 @@ export class World {
 
   heightRaw(x, z) {
     const fx = (x + HALF) / CELL, fz = (z + HALF) / CELL;
-    if (fx < 0 || fz < 0 || fx >= N || fz >= N) return rawHeight(x, z);
+    if (fx < 0 || fz < 0 || fx >= N || fz >= N) return this.relief(x, z);
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, V = N + 1, H = this.hgt;
     // match the triangle split used by PlaneGeometry (a-b-d / b-c-d)
     const h00 = H[j * V + i], h10 = H[j * V + i + 1], h01 = H[(j + 1) * V + i], h11 = H[(j + 1) * V + i + 1];
@@ -203,27 +213,58 @@ export class World {
   heightAt(x, z, q) {
     q = q || this.roadQuery(x, z);
     const th = this.heightRaw(x, z);
-    if (q.d < ROAD_W + 1.2) return q.y + 0.04;
-    if (q.d < ROAD_W + 3) return lerp(q.y + 0.04, Math.max(th, q.y - 0.4), smooth(ROAD_W + 1.2, ROAD_W + 3, q.d));
+    if (q.d < ROAD_W + 1.2) return q.y + 0.03;
+    if (q.d < ROAD_W + 3) return lerp(q.y + 0.03, Math.max(th, q.y - 0.4), smooth(ROAD_W + 1.2, ROAD_W + 3, q.d));
     return th;
   }
 
   // ---------------------------------------------------------------- road mesh
   buildRoadMesh() {
     const R = this.road, n = R.length;
-    const tex = canvasTex(256, 1024, (x, w, h) => {
+    const random = rng(1958);
+    const tex = canvasTex(512, 4096, (x, w, h) => {
       x.fillStyle = '#5d5a55'; x.fillRect(0, 0, w, h);
       const img = x.getImageData(0, 0, w, h);
-      for (let i = 0; i < w * h; i++) { const v = (Math.random() - 0.5) * 34; img.data[i * 4] += v; img.data[i * 4 + 1] += v; img.data[i * 4 + 2] += v; }
+      for (let i = 0; i < w * h; i++) { const v = (random() - 0.5) * 34; img.data[i * 4] += v; img.data[i * 4 + 1] += v; img.data[i * 4 + 2] += v; }
       x.putImageData(img, 0, 0);
-      // tar patches
-      for (let i = 0; i < 18; i++) { x.fillStyle = `rgba(30,28,26,${0.05 + Math.random() * 0.08})`; x.beginPath(); x.ellipse(Math.random() * w, Math.random() * h, 10 + Math.random() * 40, 20 + Math.random() * 80, 0, 0, 7); x.fill(); }
-      // shoulders
-      const sh = w * 0.09;
-      x.fillStyle = '#a79a7c'; x.fillRect(0, 0, sh, h); x.fillRect(w - sh, 0, sh, h);
-      x.fillStyle = '#e9e4d6'; x.fillRect(sh + 4, 0, 6, h); x.fillRect(w - sh - 10, 0, 6, h);
-      x.fillRect(w / 2 - 3, 0, 6, h * 0.42);
-      x.fillStyle = 'rgba(40,36,30,0.25)'; x.fillRect(w * 0.22, 0, w * 0.1, h); x.fillRect(w * 0.68, 0, w * 0.1, h);
+      // Faded paint, soft wheel tracks and broken gravel shoulders.
+      for (const center of [0.175, 0.342, 0.658, 0.825]) {
+        const left = (center-0.064)*w;
+        const track = x.createLinearGradient(left,0,left+w*0.128,0);
+        track.addColorStop(0, 'rgba(32,29,26,0)');
+        track.addColorStop(0.5, 'rgba(32,29,26,0.28)');
+        track.addColorStop(1, 'rgba(32,29,26,0)');
+        x.fillStyle = track; x.fillRect(left,0,w*0.128,h);
+      }
+      for (let y = 0; y < h; y++) {
+        const edge = 44 + noise(1.4,y*0.021)*5 + random()*5;
+        x.fillStyle = '#a79a7c'; x.fillRect(0,y,edge,1); x.fillRect(w-edge,y,edge,1);
+        x.fillStyle = 'rgba(232,225,205,'+(0.57+random()*0.28)+')';
+        for (const offset of [55,w-55]) x.fillRect(offset-3+random(),y,6+random(),1);
+        if (y % (h/4) < (h/4)*(this.desert ? 0.61 : 0.42)) x.fillRect(w/2-4+random(),y,8+random(),1);
+      }
+      for (let i=0; i<11000; i++) {
+        x.fillStyle = random()>0.45 ? '#635e55' : '#968d7b';
+        const side = random()>0.5 ? 0 : w;
+        x.fillRect(side+(side ? -1 : 1)*random()**1.5*68,random()*h,random()*3,random()*3);
+      }
+      // Break up the paint and cut fine branching seams through the aggregate.
+      x.fillStyle='rgba(72,67,61,.47)';
+      for (let i=0;i<18000;i++) x.fillRect(random()*w,random()*h,random()*4,1+random()*6);
+      x.strokeStyle='rgba(35,32,29,.56)';
+      for (let i=0;i<42;i++) {
+        let a=random()*w, b=random()*h;
+        const drift=random()*6-3;
+        x.lineWidth=.5+random()*1.8;
+        x.beginPath(); x.moveTo(a,b);
+        for (let j=0;j<26;j++) {
+          a+=drift+random()*10-5; b+=random()*7;
+          x.lineTo(a,b);
+          if (random()<.11) { x.lineTo(a+random()*26-13,b+12); x.moveTo(a,b); }
+        }
+        x.stroke();
+      }
+      x.fillStyle = 'rgba(40,36,30,0.09)'; x.fillRect(w * 0.22, 0, w * 0.1, h); x.fillRect(w * 0.68, 0, w * 0.1, h);
     });
     const t = new THREE.CanvasTexture(tex);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; t.colorSpace = THREE.SRGBColorSpace;
@@ -233,7 +274,7 @@ export class World {
       const r = R[i % n];
       for (const s of [-1, 1]) {
         pos.push(r.x + r.nx * half * s, r.y + 0.03, r.z + r.nz * half * s);
-        uv.push(s < 0 ? 0 : 1, (i * 2) / 16);
+        uv.push(s < 0 ? 0 : 1, (i * 2) / 64);
       }
     }
     for (let i = 0; i < n; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
@@ -246,6 +287,24 @@ export class World {
     const nm = g.attributes.normal;
     if (nm.getY(0) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; g.setIndex(idx); g.computeVertexNormals(); }
     const mesh = new THREE.Mesh(g, addWorldDetail(new THREE.MeshStandardMaterial({ map: t, roughness: 0.88, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'asphalt', 3.5, 0.8, 0.6));
+    this.wetness = { value: 0 };
+    const detail = mesh.material.onBeforeCompile;
+    mesh.material.onBeforeCompile = sh => {
+      detail(sh);
+      sh.uniforms.wetness = this.wetness;
+      sh.fragmentShader = 'uniform float wetness;\n' + sh.fragmentShader
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          // Aggregate, faded repairs and varying polish along the road.
+          float wear = texture2D(dMap, vDW.xz*0.029).r;
+          float repairMask = smoothstep(0.58,0.65,wear);
+          diffuseColor.rgb *= 0.92 + 0.19*wear - 0.17*repairMask;
+          roughnessFactor = clamp(texture2D(dRough,duv).r - .08 - .12*repairMask,.1,.96);
+          float basin = texture2D(dMap, vDW.xz*0.043).g;
+          float film = wetness * (0.35 + 0.65*smoothstep(0.49,0.78,basin));
+          diffuseColor.rgb *= 1.0 - 0.50*film;
+          roughnessFactor = mix(roughnessFactor,0.085,film);`)
+        .replace('vec3 wn = normalize', 'tn.xy *= 1.0 - 0.94*film; vec3 wn = normalize');
+    };
     mesh.receiveShadow = true;
     this.group.add(mesh);
   }
@@ -266,6 +325,7 @@ export class World {
     depthTex.magFilter = depthTex.minFilter = THREE.LinearFilter;
     depthTex.needsUpdate = true;
     this.seaUniforms = {
+      wind,
       time: { value: 0 }, depthTex: { value: depthTex }, worldHalf: { value: HALF },
       lightDir: { value: new THREE.Vector3(0, 1, 0) }, lightCol: { value: new THREE.Color(1, 1, 1) },
       skyCol: { value: new THREE.Color(0.5, 0.7, 1) }, horizonCol: { value: new THREE.Color(0.8, 0.85, 0.9) },
@@ -277,6 +337,7 @@ export class World {
         varying vec3 vW;
         void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */`
+        uniform vec2 wind;
         uniform float time, worldHalf, fogDensity, ambient;
         uniform sampler2D depthTex;
         uniform vec3 lightDir, lightCol, skyCol, horizonCol, fogCol;
@@ -284,14 +345,16 @@ export class World {
         float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
         float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
           return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
-        vec2 waveGrad(vec2 p){
+        vec2 waveGrad(vec2 p,float dist){
           vec2 g = vec2(0.0);
           vec2 dirs[5]; dirs[0]=vec2(0.8,0.6); dirs[1]=vec2(-0.5,0.86); dirs[2]=vec2(0.2,-0.98); dirs[3]=vec2(-0.9,-0.3); dirs[4]=vec2(0.6,-0.8);
           float fr[5]; fr[0]=0.21; fr[1]=0.37; fr[2]=0.71; fr[3]=1.3; fr[4]=2.3;
-          for(int i=0;i<5;i++){ float ph = dot(dirs[i], p) * fr[i] + time * sqrt(9.8*fr[i]) + vn(p*0.02 + float(i)*7.0)*6.0; g += dirs[i] * cos(ph) * (0.16 / (1.0 + float(i)*0.9)); }
+          for(int i=0;i<5;i++){ if(i>=2 && dist>480.) break; float ph = dot(dirs[i], p) * fr[i] + time * sqrt(9.8*fr[i]) + vn(p*0.02 + float(i)*7.0)*6.0; g += dirs[i] * cos(ph) * (0.16 / (1.0 + float(i)*0.9)); }
+          if(dist>210.) return g;
           float e = 0.5;
           vec2 q = p*0.8 + time*vec2(0.4,0.25);
           g += vec2(vn(q+vec2(e,0.0))-vn(q-vec2(e,0.0)), vn(q+vec2(0.0,e))-vn(q-vec2(0.0,e))) * 0.5;
+          if(dist>95.) return g;
           vec2 q2 = p*2.3 - time*vec2(0.3,0.5);
           g += vec2(vn(q2+vec2(e,0.0))-vn(q2-vec2(e,0.0)), vn(q2+vec2(0.0,e))-vn(q2-vec2(0.0,e))) * 0.3;
           return g;
@@ -299,7 +362,9 @@ export class World {
         void main(){
           vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
           float fade = clamp(1.0 - dist/1800.0, 0.15, 1.0);
-          vec2 g = waveGrad(vW.xz) * fade;
+          // Dampen subpixel wavelets before evaluating the sun reflection.
+          float footprint = max(length(dFdx(vW.xz)),length(dFdy(vW.xz)));
+          vec2 g = waveGrad(vW.xz,dist) * fade * (.78 + .075*length(wind)) * mix(1.0,0.13,smoothstep(0.25,6.0,footprint));
           vec3 N = normalize(vec3(-g.x*0.35, 1.0, -g.y*0.35));
           vec2 uv = (vW.xz + worldHalf) / (2.0*worldHalf);
           float ground = (uv.x>0.0&&uv.x<1.0&&uv.y>0.0&&uv.y<1.0) ? texture2D(depthTex, uv).r * 40.0 - 30.0 : -40.0;
@@ -314,11 +379,18 @@ export class World {
           water = mix(sand*0.8, water, smoothstep(0.0, 1.6, depth));
           float sunAmt = max(lightDir.y, 0.0);
           vec3 lit = water * (lightCol * (0.25 + 0.75*sunAmt) * 0.9 + skyCol * 0.35) * ambient;
-          vec3 col = mix(lit, refl, fres);
+          float caustic = pow(1.-abs(vn(vW.xz*1.3+g*2.)-.5),18.);
+          lit += shallow*caustic*.28*sunAmt*(1.-smoothstep(.4,4.,depth));
+          float swell = vn(vW.xz*.054+g*.8);
+          float glitter = smoothstep(.64,.96,vn(vW.xz*vec2(.31,.74)+time*.25));
+          lit *= .77+.53*swell;
+          refl *= mix(vec3(.4,.76,.97),vec3(.88,1.,1.1),swell);
+          vec3 col = mix(lit, refl, fres*.84);
+          col += skyCol * glitter * .38 * (1.-smoothstep(130.,640.,dist));
           vec3 H = normalize(lightDir + V);
           float spec = pow(max(dot(N, H), 0.0), 420.0) * 22.0 + pow(max(dot(N, H), 0.0), 60.0) * 0.5;
           col += lightCol * spec * step(0.0, lightDir.y + 0.03);
-          float foamBand = smoothstep(1.4, 0.15, depth) * (0.55 + 0.45*sin(time*1.6 - depth*4.0 + vn(vW.xz*0.3)*6.0));
+          float foamBand = (1.0-smoothstep(.12,1.6+.24*sin(time+vn(vW.xz*.2)*5.),depth)) * (0.55 + 0.45*sin(time*1.6 - depth*4.0 + vn(vW.xz*0.3)*6.0));
           float foamTex = vn(vW.xz*2.0 + time*0.3) * vn(vW.xz*0.7 - time*0.2);
           col = mix(col, vec3(0.95) * (lightCol*0.6 + skyCol*0.4) * ambient, clamp(foamBand * (0.4 + foamTex*1.4), 0.0, 0.9) * step(0.02, depth));
           float f = 1.0 - exp(-pow(fogDensity * dist, 2.0));
@@ -336,19 +408,24 @@ export class World {
 
   // distant hills (Alpes-Maritimes) so the land doesn't stop at the edge
   buildFar() {
-    const S = 16000, M = 128;
+    const S = 16000, M = this.desert ? 224 : 128;
     const g = new THREE.PlaneGeometry(S, S, M, M).rotateX(-Math.PI / 2);
     const p = g.attributes.position.array, col = [];
     const c = new THREE.Color(), a = new THREE.Color(0x6e7448), b = new THREE.Color(0x8b8575);
     for (let i = 0; i < p.length; i += 3) {
       const x = p[i], z = p[i + 2];
       const inside = Math.abs(x) < HALF - 30 && Math.abs(z) < HALF - 30;
-      let h = rawHeight(x, z);
+      let h = this.relief(x, z);
       const d = coastZ(x) - z;
-      if (d > 0) h += 700 * smooth(1800, 6000, d) * (0.6 + 0.4 * noise(x / 1500, z / 1500));
+      if (this.desert) {
+        const r = Math.max(Math.abs(x),Math.abs(z));
+        h += 375*smooth(1950,3650,r)*(0.69+0.42*fbm(x/1220,z/900,3));
+      }
+      else if (d > 0) h += 700 * smooth(1800, 6000, d) * (0.6 + 0.4 * noise(x / 1500, z / 1500));
       if (inside) h = -60;
       p[i + 1] = h;
-      c.copy(a).lerp(b, clamp(h / 900, 0, 1));
+      if (this.desert) c.set(0x785343).lerp(b,clamp(h/750,0,1));
+      else c.copy(a).lerp(b, clamp(h / 900, 0, 1));
       col.push(c.r, c.g, c.b);
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -373,12 +450,14 @@ export class World {
   // push a circle out of obstacles; returns normal of the last hit or null
   collide(x, z, r) {
     const C = 20, arr = this.obstacles.get(Math.floor(x / C) * 100000 + Math.floor(z / C));
-    if (!arr) return null;
+    if (!arr && !this.moving?.length) return null;
     let hit = null;
-    for (const o of arr) {
+    const moving=this.moving?.length||0, count=moving+(arr?.length||0);
+    for(let i=0;i<count;i++) {
+      const o=i<moving?this.moving[i]:arr[i-moving];
       if (o.r) {
         const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), m = o.r + r;
-        if (d < m && d > 1e-4) { hit = { nx: dx / d, nz: dz / d, pen: m - d }; }
+        if (d < m && d > 1e-4) { hit = { nx: dx / d, nz: dz / d, pen: m - d, width: o.r * 2 }; }
       } else {
         const c = Math.cos(o.rot), s = Math.sin(o.rot);
         const lx = (x - o.x) * c - (z - o.z) * s, lz = (x - o.x) * s + (z - o.z) * c;
@@ -387,7 +466,7 @@ export class World {
         if (d < r) {
           let nx, nz, pen;
           if (d > 1e-4) { nx = dx / d; nz = dz / d; pen = r - d; } else { nx = Math.sign(lx) || 1; nz = 0; pen = r; }
-          hit = { nx: nx * c + nz * s, nz: -nx * s + nz * c, pen };
+          hit = { nx: nx * c + nz * s, nz: -nx * s + nz * c, pen, width: 4 };
         }
       }
     }
@@ -395,7 +474,9 @@ export class World {
   }
 
   update(dt, env) {
+    for (const f of this.nightMats) f(env.night, dt);
     const u = this.seaUniforms;
+    if (!u) return;
     u.time.value += dt;
     u.lightDir.value.copy(env.lightDir);
     u.lightCol.value.copy(env.lightCol);
@@ -404,7 +485,6 @@ export class World {
     u.fogCol.value.copy(env.fogCol);
     u.fogDensity.value = env.fogDensity;
     u.ambient.value = env.ambient;
-    for (const f of this.nightMats) f(env.night, dt);
   }
 }
 

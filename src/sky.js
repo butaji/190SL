@@ -1,3 +1,4 @@
+import { TEX } from './pbr.js';
 // Day/night cycle for the Côte d'Azur in high summer (lat 43.5° N).
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
@@ -32,6 +33,68 @@ export class DaySky {
     this.sky.scale.setScalar(20000);
     const u = this.sky.material.uniforms;
     u.turbidity.value = 4; u.rayleigh.value = 1.2; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.82;
+    // Project wind-driven layers onto the sky in world directions so the
+    // background and the two reflection paths share the same cloud pattern.
+    u.drift = { value: 0 };
+    u.overcast = { value: 0 };
+    this.sky.material.fragmentShader = this.sky.material.fragmentShader
+      .replace('uniform vec3 up;', `uniform vec3 up;
+        uniform float drift, overcast;
+        float cloudHash(vec2 p) {
+          vec3 a = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+          a += dot(a, a.yzx + 33.33);
+          return fract((a.x + a.y) * a.z);
+        }
+        float cloudNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f*f*(3.0-2.0*f);
+          return mix(mix(cloudHash(i), cloudHash(i+vec2(1,0)), f.x),
+            mix(cloudHash(i+vec2(0,1)), cloudHash(i+vec2(1,1)), f.x), f.y);
+        }
+        float clouds(vec2 p) {
+          float a = 0.52, v = 0.0;
+          for (int i=0; i<5; i++) {
+            v += cloudNoise(p) * a;
+            p = mat2(1.61,1.23,-1.23,1.61)*p;
+            a *= 0.5;
+          }
+          return v;
+        }`)
+      .replace('gl_FragColor = vec4( retColor, 1.0 );', `
+        float day = smoothstep(-0.09,0.18,vSunDirection.y);
+        float rise = smoothstep(-0.05,0.36,direction.y);
+        vec3 clearSky = mix(vec3(1.23,1.76,2.35),vec3(0.14,0.53,1.34),rise);
+        retColor = mix(retColor,clearSky,day*0.87*(1.0-smoothstep(0.74,1.0,cosTheta)));
+        vec2 p = direction.xz * 1.45 / max(0.06, direction.y + 0.085) + vec2(drift,0.0);
+        float density = clouds(p);
+        float relief = density - clouds(p + vSunDirection.xz*0.14);
+        retColor = mix(retColor, mix(vec3(0.02,0.028,0.054),vec3(0.59,0.71,0.85),day),overcast*0.85);
+        float cloud = smoothstep(0.53-overcast*0.38,0.72-overcast*0.38,density);
+        vec3 light = mix(vec3(0.04,0.05,0.09),vec3(3.5,3.45,3.25),day);
+        light += vec3(1.5,0.55,0.23)*smoothstep(-0.09,0.0,vSunDirection.y)*(1.0-day);
+        vec3 veil = light * (1.31-density*0.75-relief*0.95) * (1.0-0.74*overcast);
+        retColor = mix(retColor,veil,cloud*smoothstep(0.0,0.1,direction.y)*0.93);
+        gl_FragColor = vec4(retColor,1.0);`);
+    // Align the photographic skies to the solar azimuth. Keep the sun disc
+    // from the physical sky so it tracks the shadows and the time of day.
+    if (TEX.afternoon && TEX.sunset) {
+      u.noonMap = {get value(){return TEX.afternoon;}};
+      u.duskMap = {get value(){return TEX.sunset;}};
+      this.sky.material.fragmentShader = 'uniform sampler2D noonMap, duskMap;\n' +
+        this.sky.material.fragmentShader.replace('gl_FragColor = vec4(retColor,1.0);', `
+          float azimuth = atan(direction.z,direction.x)-atan(vSunDirection.z,vSunDirection.x);
+          float elevation = asin(clamp(direction.y,0.,1.))*.63661977;
+          vec2 polar = vec2(.598 + azimuth*.15915494, elevation);
+          float daylight = smoothstep(.035,.44,vSunDirection.y);
+          vec3 photo = mix(texture2D(duskMap,polar).rgb*2.1,
+            texture2D(noonMap,polar).rgb*2.75,daylight);
+          float halo = pow(max(cosTheta,0.),90.);
+          photo += vec3(1.,.77,.44)*halo*(.65+3.*sundisk);
+          float altitude = smoothstep(-.11,.04,vSunDirection.y);
+          vec3 radiance = mix(retColor,photo,altitude*(1.-overcast)*.92);
+          radiance += vec3(1.,.83,.52)*sundisk*10.*altitude*(1.-overcast);
+          gl_FragColor=vec4(radiance,1.);`);
+    }
     scene.add(this.sky);
 
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
@@ -39,7 +102,7 @@ export class DaySky {
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -55; sc.right = sc.top = 55; sc.near = 1; sc.far = 600;
-    this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.04;
+    this.sun.shadow.bias = -0.00012; this.sun.shadow.normalBias = 0.018;
     scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xb6cde6, 0x7a6a4c, 1);
     scene.add(this.hemi);
@@ -99,11 +162,14 @@ export class DaySky {
     return new THREE.Vector3(Math.cos(e) * Math.sin(A), sinE, -Math.cos(e) * Math.cos(A));
   }
 
-  update(dt, focus) {
+  update(dt, focus, rain = false) {
     const d = this.sunDirAt(this.time);
     this.sunDir.copy(d);
     const elev = THREE.MathUtils.radToDeg(Math.asin(d.y));
     const u = this.sky.material.uniforms;
+    u.drift.value += dt * 0.012;
+    if (u.overcast.value !== Number(rain)) this.lastEnvTime = -1;
+    u.overcast.value = Number(rain);
     u.sunPosition.value.copy(d);
     u.rayleigh.value = lerp(3.2, 2.6, smooth(-2, 20, elev));
     u.turbidity.value = lerp(7, 1.8, smooth(0, 25, elev));
@@ -114,9 +180,9 @@ export class DaySky {
     // the moon: full, opposite the sun with a tilt
     const md = d.clone().multiplyScalar(-1); md.y = Math.abs(md.y) * 0.8 + 0.12; md.x += 0.3; md.normalize();
     this.moon.position.copy(focus).addScaledVector(md, 14000);
-    this.moon.material.opacity = night;
+    this.moon.material.opacity = night * (rain ? 0.14 : 1);
     this.stars.position.copy(focus);
-    this.starMat.opacity = night * 0.95;
+    this.starMat.opacity = night * (rain ? 0.04 : 0.74);
     this.stars.rotation.y = this.time * 0.02;
 
     const sunUp = smooth(-4, 2, elev);
@@ -126,13 +192,16 @@ export class DaySky {
     const lc = sample(elev, 'light');
     if (sunUp > 0.02) { this.sun.color.copy(lc); this.sun.intensity = 3.9 * sunUp * lerp(0.55, 1, smooth(0, 20, elev)); }
     else { this.sun.color.set(0x9fb4e0); this.sun.intensity = 0.55 * night; }
+    if (rain) this.sun.intensity *= 0.33;
     this.hemi.color.copy(sample(elev, 'hemiSky'));
     this.hemi.groundColor.copy(sample(elev, 'hemiGround'));
     const amb = sample(elev, 'amb');
     this.hemi.intensity = 0.6 * amb;
     const fog = sample(elev, 'fog');
+    this.scene.fog.density = rain ? 0.0032 : 0.00135;
     this.scene.fog.color.copy(fog);
-    this.renderer.toneMappingExposure = sample(elev, 'exp');
+    this.renderer.toneMappingExposure = lerp(this.renderer.toneMappingExposure,
+      sample(elev, 'exp') * (rain ? 1.08 : 1), dt ? 1-Math.exp(-dt*3) : 1);
 
     const e = this.env;
     e.lightDir.copy(ld); e.lightCol.copy(this.sun.color).multiplyScalar(this.sun.intensity / 3);

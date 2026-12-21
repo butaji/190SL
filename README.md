@@ -2,8 +2,16 @@
 
 A browser driving game. You drive a 1955–63 Mercedes-Benz 190 SL (W121 BII) along an invented
 stretch of the Côte d'Azur and Provence: coastal corniche, a hill village, lavender fields,
-a lighthouse cape and a mountain col. The time of day runs while you drive, and an original
-manouche-style jazz soundtrack plays. Built with three.js (vendored, r170) and nothing else.
+a lighthouse cape and a mountain col. The time of day runs while you drive, and the radio plays
+jazz and bossa nova. Built with three.js (vendored, r170) and Basis Universal texture compression.
+
+![Silver 190 SL on the coast road](docs/previews/190sl.jpg)
+
+[Rear three-quarter view](docs/previews/rear.jpg) · [Cockpit in rain](docs/previews/cockpit.jpg) · [Strawberry red after rain](docs/previews/after-rain.jpg)
+
+[Coastal villas](docs/previews/coast.jpg) · [Hill village](docs/previews/village.jpg)
+
+[Sierra sunrise](docs/previews/sierra.jpg) · [Riviera souvenirs](docs/previews/souvenirs.jpg)
 
 ## Run
 
@@ -25,21 +33,131 @@ Any static host works too (GitHub Pages, Netlify…).
 | R | Roof: open → soft top → hardtop |
 | C | Camera: chase / cockpit / cinema / far |
 | L | Headlights |
+| V on the Riviera or PLUIE | Toggle rain |
 | E or Shift / F or Ctrl | Gear up / down (manual) |
 | X | Automatic / manual gearbox |
 | [ ] | Time −/+ 1 hour |
 | T | Day length |
 | N / M | Next track / mute |
-| B | Back on the road |
+| B or tap the map | Back on the road |
+| Y or tap the count | Find a missing souvenir or replay a finished tour |
+| V or Ride along | Start or stop the guided Sierra drive |
 | G or Esc | Atelier (colour garage) |
 | H | Hide the interface |
+| F3 | Toggle the performance dashboard |
 
 On phones and tablets, on-screen buttons appear. Drag with the mouse to look around.
 
 The instruments can be used directly: drag the hands of the glovebox clock to set the hour (one
 turn is one hour), use the bakelite knobs on the instrument panel to switch the gearbox (A / M)
-and the day length, the radio's chrome piano keys for the roof, camera and headlights, its left
+and the day length, the radio's chrome piano keys for the roof, camera, headlights and rain, its left
 knob to mute and its right knob to change the track.
+
+## Driving and collecting
+
+**Touring** is the default. Steering becomes gentler as speed increases. Tap for
+small corrections and hold for tighter corners. **Sport** gives a more direct response.
+In automatic, press **↓** or **S** to reverse from rest. While moving forward,
+hold it to brake and then reverse. Press **↑** or **W** to drive forward again.
+The gearbox knob shows **R** in reverse. On a standard
+gamepad, steer with the left stick and use the right trigger for gas and the left for braking.
+
+The game opens on **Coast** by the sea. Choose **Cruise** to explore freely. **Coast**, **Cape** and **Pass** have 36, 48 and
+60 souvenirs respectively. Follow the gold dots on the map. Each set starts with
+five croissants on Coast, Menton lemons on Cape or lavender bouquets on Pass.
+Look for a gold-foiled champagne bottle at the end of each set.
+
+Collect all six in any order to unlock one of 24 postcards. Tap a stamp in the
+Atelier to read it again. Collect all six in sequence to earn a star and a magnet
+that pulls in the next three souvenirs from up to 3.8 m away. Each tour saves its
+progress locally. Stars and postcards survive replays.
+
+**Sierra** in the route menu is a solo drive with an 11.1 km
+desert loop. Select **Start Sierra** and drive, or press **V** for a guided ride
+with seven camera angles. Steering, braking or accelerating returns control to
+you. With the day cycle enabled, the guided ride progresses from dawn to sunset.
+The camera and landscape take inspiration from [Jamiroquai’s Cosmic Girl video](https://www.youtube.com/watch?v=D-NvQ6VJYtE).
+The game uses its own geometry and the radio recordings credited below.
+
+Run the driving tests with `node --test tests/driving.test.mjs` on Node 22.15+.
+
+## Inspect the car
+
+In the Atelier, drag the scene to orbit the car and scroll over the scene to zoom.
+Press **H** to hide the panel and stop the automatic orbit. Press **H** again to
+restore it. The **Still** day length holds the sun in place.
+
+Choose **Clear**, **Rain** or **After rain** under Météo. Rain starts the wipers
+and the automatic headlights. After rain keeps the road wet under a clearing sky.
+On fully wet pavement the tyres have 19% less grip. Brake earlier before bends.
+
+| Quality | Scenery reflections on the car | Shadow map | Multisampling |
+|---|---|---|---|
+| Low | Sky and ground only | 1024 | Off |
+| Medium | 128 px per cube face | 2048 | Off |
+| High | 256 px per cube face | 2048 | Up to 4× |
+| Ultra | 256 px per cube face | 4096 | Up to 4× |
+
+**Auto** chooses a starting profile from the screen and hardware, then adjusts
+resolution and graphics settings as frame rate changes. Low also disables bloom.
+Desktop rendering adds temporal anti-aliasing and two shadow cascades, each at
+the resolution listed above. Ultra adds supersampling on standard-density displays
+at up to 1.5× per axis within the rendering budget.
+Picking a specific tier locks it until you select Auto again. On desktop, Auto
+can render the scene at 85% or 70% per axis and reproject samples into an
+output-sized history buffer. Auto turns off multisampling while upscaling.
+On touch devices it scales the entire frame and uses FXAA. Local reflections
+refresh one face per frame as the car moves or the light changes. The two cockpit
+mirrors share one rear camera. The side mirror crops the left side of that view.
+
+### Resource use and profiling
+
+Press **F3** to see frame rate, CPU and GPU time, scene and output resolution,
+draw calls, triangles, active scenery, estimated GPU memory and the three
+costliest passes. Measurements include reflections and shadows. CPU time covers
+game and rendering work on the main thread. GPU timing needs the WebGL timer
+query extension. Without it the panel displays a dash and ranks CPU times.
+Scenery counts include active instances outside the view. Memory estimates
+count scene buffers, textures and render targets, including some buffers yet to
+be uploaded. Browser and driver overhead and temporary allocations are excluded.
+
+| Profile | Target FPS | GPU memory goal |
+|---|---:|---:|
+| Low | 30 | 300 MiB |
+| Medium | 60 | 600 MiB |
+| High | 60 | 1024 MiB |
+| Ultra | 60+ | 2048 MiB |
+
+Actual usage depends on the device and resolution. Auto uses observed frame times. The scenery
+system keeps full terrain resolution nearby, switches distant groves to
+billboards and reuses grass buffers ahead of the car. A terrain ridge can hide
+an entire grove. Desktop shadows update nearby every frame and cache the outer
+cascade for up to six frames depending on quality, light and camera movement.
+Ultra refreshes both each frame.
+
+The game starts with small surface maps. Supported desktop GPUs progressively
+load KTX2 maps after the first frame. Medium prioritizes road and colour maps.
+High and Ultra also stream surface normals. JPEGs remain available for fallback.
+Switching between Sierra and the coast releases the previous region, so returning
+can briefly pause while it rebuilds. Changing Riviera tours reuses the region.
+
+For a repeatable comparison, run the local server above, install Python Playwright
+and Chromium, then run `python tools/benchmark.py`. It records three 640×360
+Medium frames on Coast, including different reflection faces, and writes the
+images to `/tmp/190sl-benchmark`. Compare submissions against the same drive and
+profile. Use F3 in a continuous drive on the target hardware to assess FPS.
+Run `node --test tests/*.mjs` for simulation, terrain, occlusion and texture tests.
+
+## Driving conditions
+
+Open the roof with **R** and use the chase camera to see the scarf trail in the breeze.
+Both ends respond to the car’s forward and lateral speed, its heading and the wind.
+The fabric settles as the roof closes. The **Passenger** checkbox in the Atelier adds
+a second occupant. On the Riviera, **V** brings in a shower. The pavement dries gradually when it clears.
+Traffic follows both lanes, and pedestrians walk outside the carriageway near the port
+and village.
+
+Run the scarf regression tests with Node.js 24 using `node --test tests/scarf.test.mjs`.
 
 ## Interface
 
@@ -76,15 +194,18 @@ The map is the only instrument the real car does not have; it is drawn as one mo
 
 ## Damage
 
-Hitting trees, houses, walls or the corniche parapet leaves marks that stay:
+The collision model uses the component of velocity into a surface for crush
+and the sliding component for scrapes. A tree concentrates the load into a smaller
+area than a wall. Off-centre impacts can turn the car. The bonnet, boot and
+trim deform around the contact point, and sliding wears paint down to primer.
 
-- the panel, chrome and lamps around the point of impact are pushed in along the blow, with
-  creases, and harder knocks make deeper and wider dents;
-- the paint around a dent, and along a wall you slide against, is scraped down to primer and
-  scored steel, losing its gloss;
-- a hard knock near a front wheel bends the steering, and the car pulls to that side;
-- every dent and scrape is saved in the browser and comes back on the next visit. RÉPARER in the
-  Atelier restores the car.
+Repeated impacts can bend wheels and steering, reduce engine power and tear away
+bumpers, lamps, the mirror or wheels. A lost wheel, collapsed suspension, major
+engine damage or structural failure can end a drive. Press **G** and choose
+**Repair Car** or **Réparer** to restore the car. Recovery keeps damage intact.
+Condition and a bounded history of body marks are saved locally. Loose debris
+clears when entering the Atelier. These are gameplay approximations without
+real-world crash-test calibration.
 
 ## Colours
 
@@ -114,17 +235,34 @@ ones commonly seen on cars rather than a documented factory list.
 
 ## Music
 
-All music is generated live with the Web Audio API. Five original tunes in the style of French
-gypsy jazz and musette: rhythm guitar "la pompe", upright bass, brushes, and a violin, accordion,
-clarinet or guitar lead. No recordings or existing compositions are used.
+The radio plays *Bossa Antigua*, *George Street Shuffle*, *Shades of Spring*,
+*Off to Osaka* and *Night on the Docks - Sax* by [Kevin MacLeod](https://incompetech.com/music/royalty-free/),
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+These tracks were loudness normalized and re-encoded as stereo MP3s for streaming.
+Playback loads one track at a time from the game host.
+
+Set radio and engine levels under **Son** in the Atelier. While driving, scroll over
+the left radio knob to change volume, press **M** to mute or resume, and **N** to skip.
 
 ## Code
 
-- `src/car.js`: procedural 190 SL model, roof mechanism, interior and driver
+- `src/car.js` builds the 190 SL, roof mechanism, interior and occupants.
+- `src/scarf.js` animates two fabric strips in the local airflow.
+- `src/weather.js` shares wind and rain drift with the road, ocean and vegetation.
+- `src/reflections.js` and `src/shadows.js` handle the reflection scene and shadow cascades.
+- `src/optics.js` adds depth effects, temporal reprojection and FXAA.
+- `src/traffic.js` animates saloons and pedestrians.
 - `src/vehicle.js`: driving physics (bicycle model, M121 torque curve, 4-speed gearbox)
+- `src/souvenirs.js` and `src/badges.js` manage collectible trails and their artwork
+- `src/ride.js` and `src/sierra.js` provide the guided camera and desert scenery
+- `src/damage.js` and `src/debris.js` handle mechanical damage and loose parts
+- `src/quality.js` adjusts rendering to device performance
+- `src/tyres.js` renders spray, dust and smoke
 - `src/world.js`: terrain, road loop, sea and collisions
 - `src/scenery.js`: vegetation, villages, lavender, lighthouse, boats
-- `src/sky.js`: sun and moon path, lighting keys, stars
+- `src/sky.js` controls the sun, moon, clouds, lighting and stars
+- `src/rain.js` renders the rain around the moving vehicle
+- `src/reflections.js` captures the local environment and cockpit mirrors
 - `src/audio.js`: engine sound and soundtrack
 - `src/main.js`: renderer, post-processing, cameras, input and Atelier UI
 - `src/hud.js`: replica instruments (rev counter, speedometer, oil and water gauges, glovebox
@@ -137,8 +275,21 @@ three.js is MIT licensed (`vendor/three/LICENSE`).
 Surface textures in `tex/` are CC0 scans from [Poly Haven](https://polyhaven.com):
 `sparse_grass`, `dry_ground_rocks`, `rock_face_03`, `coast_sand_01`,
 `asphalt_04`, `yellow_plaster`, `ceramic_roof_01`, `yellow_stone_wall`,
-`pine_bark`. They are resized to 512 px and normalised to a mean of 1, so the
-scene's own colours set the palette and the scans add the detail.
+`pine_bark`. The base textures use 512 px maps. The larger [asphalt scan](https://polyhaven.com/a/asphalt_04)
+uses a brightness-adjusted 4096 px diffuse map, 2048 px OpenGL normal map and
+1024 px roughness map. The FXAA shader and CSM modules come from Three.js r170.
+
+The desktop materials in `tex/hd/` include higher-resolution ground, rock,
+plaster, wall and roof maps from those scans. Additional CC0 assets from
+[Poly Haven](https://polyhaven.com) include sky panoramas adapted from
+`kloofendal_38d_partly_cloudy_puresky` and `qwantani_sunset_puresky`, a pine
+spray from `pine_tree_01` and a simplified mesh and maps from
+`coast_land_rocks_02`.
+
+The KTX2 loader and supporting modules come from three.js r170. The vendored
+Basis Universal transcoder is distributed under the [Apache 2.0 license](vendor/three/addons/libs/basis/LICENSE).
+Run `sh tools/textures.sh` with Basis Universal 1.16.3 to rebuild the 15 compressed
+maps from the original JPGs. Colour maps use ETC1S and data maps use linear UASTC.
 
 ## Reference photos
 
@@ -159,9 +310,14 @@ overlaid on orthographic renders of the model:
 
 The outline was then fitted to the side, top, front and rear views of the
 *Mercedes-Benz 190 SL (1960)* four-view drawing from getoutlines.com
-(CC BY 4.0), calibrated to the 2.40 m wheelbase and 1.74 m width. A script
-measures the model's silhouette against the drawing; the fit error went from
-18 cm to 4 cm on the side profile and from 6.6 cm to 1.9 cm on the plan width.
+(CC BY 4.0), calibrated to the 2.40 m wheelbase and 1.74 m width. The updated desktop mesh was checked against the
+[190 SL Club specification sheet](https://190sl-club-italia.mercedes-benz-clubs.com/wp-content/uploads/sites/47/2017/10/Scheda-tecnica-190-SL-.pdf).
+The intact model measures 4.290 m front to back and 1.740 m across the body.
+Wheelbase is 2.400 m, with tracks of 1.430 m front and 1.475 m rear. The raised
+roof reaches about 1.32 m. The shape and trim are photo-based approximations.
+The [1957 side view](https://www.classicargarage.com/assets/images/8/mercedes-benz-190sl-1957-silver-02-14130bd8.jpg)
+and [rear view](https://www.carola-daimler.de/_Resources/Persistent/f/a/8/4/fa8409776f3831d1a288ce8492b57accce01190d/Exterieur_Ansicht_004b-1200x801.jpg)
+helped place the fender ridges, lights, trim and bumper corners.
 
 The instruments and dashboard follow these Commons photos:
 

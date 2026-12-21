@@ -196,9 +196,9 @@ export class Cluster {
     paintPanel(x, W * 0.015, H * 0.1, W * 0.97, H * 0.86, W * 0.05);
     // padded cowl over the two dials (dark grained vinyl), as on the car
     x.save(); x.beginPath();
-    x.moveTo(W * 0.015, H * 0.3);
+    x.moveTo(W * 0.015, H * 0.16);
     x.bezierCurveTo(W * 0.02, H * 0.0, W * 0.47, -H * 0.04, W * 0.5, H * 0.07);
-    x.bezierCurveTo(W * 0.53, -H * 0.04, W * 0.98, H * 0.0, W * 0.985, H * 0.3);
+    x.bezierCurveTo(W * 0.53, -H * 0.04, W * 0.98, H * 0.0, W * 0.985, H * 0.16);
     x.lineTo(W * 0.985, H * 0.16); x.quadraticCurveTo(W * 0.5, H * 0.21, W * 0.015, H * 0.16); x.closePath();
     const cg = x.createLinearGradient(0, 0, 0, H * 0.25); cg.addColorStop(0, '#444'); cg.addColorStop(1, '#121212');
     x.shadowColor = 'rgba(0,0,0,0.5)'; x.shadowBlur = W * 0.015; x.shadowOffsetY = W * 0.006;
@@ -311,17 +311,29 @@ export class RoundMap {
     for (const p of this.places) { x.fillStyle = NUM; x.beginPath(); x.arc(toPx(p.x), toPx(p.z), 5, 0, TAU); x.fill(); }
     return c;
   }
-  draw(v) {
+  draw(v, run) {
     const d = hidpi(this.c); if (!d) return;
     const px = d.W, x = this.x, R = px / 2, H = this.half, S = this.img.width;
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, px, px);
     x.save(); x.translate(R, R);
     x.save(); x.scale(0.96, 0.96); bezel(x, R); x.restore();
     x.beginPath(); x.arc(0, 0, R * 0.84, 0, TAU); x.clip();
-    const span = 1500, k = (R * 2 * 0.84) / (span / (2 * H) * S), a = -v.yaw + Math.PI;
+    const span = run ? 310 : 1500, k = (R * 2 * 0.84) / (span / (2 * H) * S), a = v.yaw + Math.PI;
     x.save(); x.rotate(a); x.scale(k, k);
     x.translate(-((v.x + H) / (2 * H)) * S, -((v.z + H) / (2 * H)) * S);
-    x.drawImage(this.img, 0, 0); x.restore();
+    x.drawImage(this.img, 0, 0);
+    if (run && !run.complete) {
+      x.fillStyle = '#ffd258';
+      x.strokeStyle = '#633b16';
+      x.lineWidth = 1/k;
+      for (const p of run.items) {
+        if (p.taken || Math.hypot(p.x-v.x,p.z-v.z) > span/2) continue;
+        x.beginPath();
+        x.arc((p.x+H)*S/(2*H),(p.z+H)*S/(2*H),R*0.031/k,0,TAU);
+        x.fill(); x.stroke();
+      }
+    }
+    x.restore();
     x.font = `500 ${Math.round(R * 0.085)}px ${FONT}`; x.textAlign = 'center'; x.fillStyle = NUM;
     for (const p of this.places) {
       const dx = p.x - v.x, dz = p.z - v.z;

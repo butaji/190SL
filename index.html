@@ -2,14 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>190 SL · La Route du Soleil</title>
-<meta name="claude:search" content="A browser driving game where you drive a 1950s Mercedes-Benz 190 SL roadster along an invented Côte d'Azur coast road, through a hill village and lavender fields. Choose factory paint, leather, soft top or hardtop, raise or lower the roof, and watch the day pass from golden hour to starry night with an original procedural French jazz radio. Interface copied from the car's own dashboard: black VDO-style dials with chrome bezels, a glovebox clock, a chrome valve radio with piano keys and bakelite knobs; a 3D open-road cruiser in the spirit of classic car touring games.">
+<meta name="claude:search" content="A browser driving game where you drive a 1950s Mercedes-Benz 190 SL roadster along an invented Côte d'Azur coast road, through a hill village and lavender fields. Choose factory paint, leather, soft top or hardtop, raise or lower the roof, and watch the day pass from golden hour to starry night with a jazz and bossa nova radio. Interface copied from the car's own dashboard: black VDO-style dials with chrome bezels, a glovebox clock, a chrome valve radio with piano keys and bakelite knobs; a 3D open-road cruiser in the spirit of classic car touring games.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;400;500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
-<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+<link rel="stylesheet" href="style.css?v=stream1">
+<script type="importmap">{"imports":{"./src/souvenirs.js":"./src/souvenirs.js?v=stream1","./src/badges.js":"./src/badges.js?v=stream1","three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 </head>
 <body>
 <div id="stage"></div>
@@ -28,8 +30,17 @@
     <div class="medal"><span>190 SL</span></div>
     <p class="over">MERCEDES-BENZ · W 121</p>
     <h2>L'ATELIER</h2>
-    <p class="sub">Choose her colours, then take the coast road.</p>
+    <p class="sub">Drag to orbit · Scroll to zoom · H for a photo</p>
   </header>
+  <section>
+    <h3>PARCOURS <em>carnet de voyage</em></h3>
+    <div class="seg" id="routes"><button data-route="0">Coast</button><button data-route="1">Cape</button><button data-route="2">Pass</button><button data-route="-1">Cruise</button><button data-route="3">Sierra</button></div>
+    <p id="route-info" class="note"></p>
+    <div id="passport" hidden aria-label="Travel postcards"></div>
+    <div id="album" class="postcard" hidden></div>
+    <h4>STEERING</h4>
+    <div class="seg"><button data-handling="touring">Touring · assisted</button><button data-handling="sport">Sport · direct</button></div>
+  </section>
   <section>
     <h3>CARROSSERIE <em>body paint</em></h3>
     <p class="note" id="paint-name"></p>
@@ -52,6 +63,7 @@
   <section>
     <h3>DÉTAILS</h3>
     <label class="toggle"><input type="checkbox" id="ww"><span>Whitewall tyres</span></label>
+    <label class="toggle"><input type="checkbox" id="passenger"><span>Passenger</span></label>
     <h4>CARROSSERIE <em>bodywork</em></h4>
     <button id="repair" class="repair">RÉPARER <em>not a scratch</em></button>
     <h4>FAVOURITE COMBINATIONS</h4>
@@ -63,15 +75,39 @@
     <h4>A FULL DAY LASTS</h4>
     <div class="seg"><button data-day="6">6 min</button><button data-day="12">12 min</button><button data-day="24">24 min</button><button data-day="48">48 min</button><button data-day="0">Still</button></div>
   </section>
+  <section>
+    <h3>SON <em>sound</em></h3>
+    <label class="range"><span>Radio <b id="volume-out"></b></span><input id="volume" type="range" min="0" max="100"></label>
+    <label class="range"><span>Engine <b id="engineVolume-out"></b></span><input id="engineVolume" type="range" min="0" max="100"></label>
+    <p class="credit">Music by <a href="https://incompetech.com/music/royalty-free/" target="_blank" rel="noopener">Kevin MacLeod</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>
+      Bossa Antigua, George Street Shuffle, Shades of Spring, Off to Osaka and Night on the Docks - Sax. Volume normalized and files re-encoded.</p>
+  </section>
+  <section>
+    <h3>MÉTÉO <em>weather</em></h3>
+    <div class="seg">
+      <button data-weather="clear">Clear</button><button data-weather="rain">Rain</button>
+      <button data-weather="wet">After rain</button>
+    </div>
+  </section>
+  <section>
+    <h3>IMAGE <em id="quality-status">render quality</em></h3>
+    <div class="seg" id="quality">
+      <button data-quality="Auto">Auto</button><button data-quality="Low">Low</button><button data-quality="Medium">Medium</button>
+      <button data-quality="High">High</button><button data-quality="Ultra">Ultra</button>
+    </div>
+  </section>
   <button id="go">EN ROUTE <span>↵</span></button>
-  <p class="keys">Drive <b>WASD</b>/<b>ZQSD</b>/arrows · handbrake <b>Space</b> · roof <b>R</b> · camera <b>C</b> · lights <b>L</b> · time speed <b>T</b> · hour <b>[ ]</b> · radio <b>N</b> next, <b>M</b> mute · gears <b>X</b> auto/manual, <b>E</b>/<b>F</b> · back to road <b>B</b> · hide UI <b>H</b> · atelier <b>G</b></p>
-  <p class="credit">Paint and leather from period 190 SL charts. Music is original and generated live.</p>
+  <p class="keys">Drive <b>WASD</b>/<b>ZQSD</b>/arrows · hold <b>↓ / S</b> to brake and reverse in automatic · handbrake <b>Space</b> · roof <b>R</b> · camera <b>C</b> · lights <b>L</b> · time speed <b>T</b> · hour <b>[ ]</b> · radio <b>N</b> next, <b>M</b> mute · gears <b>X</b> auto/manual, <b>E</b>/<b>F</b> · back to road <b>B</b> · hide UI <b>H</b> · atelier <b>G</b></p>
+  <p class="credit">Paint and leather from period 190 SL charts.</p>
 </aside>
 
 <div id="hud">
+  <button id="ride" hidden>Ride along</button>
+  <button id="breakdown" hidden><strong></strong> · Atelier &amp; repair (G)</button>
   <header class="roll">
     <button class="knob" id="help-btn" title="Keys"><b>i</b></button>
     <h2 id="place">CORNICHE</h2>
+    <button id="collection" hidden title="Find a missing souvenir or replay a completed tour (Y)"><strong></strong><span></span></button>
     <button class="knob" id="atelier-btn" title="Atelier (G)"><b>G</b></button>
   </header>
   <div class="cluster" title="Rev counter · speedometer · oil · water">
@@ -82,36 +118,41 @@
     </div>
   </div>
   <div class="glove" title="Glovebox clock: drag to set the hour"><canvas id="clock"></canvas></div>
-  <div class="mapdial"><canvas id="map"></canvas></div>
+  <button class="mapdial" id="recover" title="Back on road (B)" aria-label="Back on road"><canvas id="map"></canvas></button>
   <div class="radio">
     <div class="front">
-      <button class="rknob" id="rmute" title="Volume: mute (M)"></button>
+      <button class="rknob" id="rmute" title="Mute (M) · Scroll for volume" aria-label="Mute radio"></button>
       <div class="window">
         <div class="scale"><span>52</span><span>60</span><span>70</span><span>80</span><span>100</span><span>120</span><span>160</span><i id="needle"></i></div>
         <b id="track">—</b><em id="style"></em>
       </div>
-      <button class="rknob" id="rnext" title="Tuning: next track (N)"></button>
+      <button class="rknob" id="rnext" title="Tuning: next track (N)" aria-label="Next track"></button>
     </div>
     <div class="keysrow">
       <button id="k-roof" title="Roof (R)">TOIT</button>
       <button id="k-cam" title="Camera (C)">VUE</button>
       <button id="k-lights" title="Headlights (L)">PHARES</button>
+      <button id="k-rain" title="Toggle rain (V)">PLUIE</button>
     </div>
   </div>
   <div class="touchpad">
     <button data-touch="left">◀</button><button data-touch="right">▶</button>
-    <button data-touch="brake">FREIN</button><button data-touch="gas">GAZ</button>
+    <button data-touch="brake">FREIN / R</button><button data-touch="gas">GAZ</button>
   </div>
 </div>
 <div id="help">
   <h3>LES COMMANDES</h3>
-  <p>Drive <b>WASD</b> / <b>ZQSD</b> / arrows · handbrake <b>Space</b></p>
+  <p>Drive <b>WASD</b> / <b>ZQSD</b> / arrows · hold <b>↓ / S</b> to brake and reverse in automatic · handbrake <b>Space</b></p>
   <p>Roof <b>R</b> · camera <b>C</b> · headlights <b>L</b> · back to road <b>B</b></p>
+  <p>Sierra · <b>V</b> for Ride along · Steer or use the pedals to take over</p>
+  <p>Collect souvenirs in any order · <b>Y</b> or tap the count to find a missing souvenir · <b>B</b> or tap map to recover</p>
+  <p>Gamepad · left stick to steer, triggers to drive and brake, bottom face button for handbrake</p>
   <p>Gears: <b>X</b> auto / manual, <b>E</b> up, <b>F</b> down</p>
-  <p>Hour <b>[ ]</b> or drag the knob of the 24 h dial · day length <b>T</b></p>
+  <p>Hour <b>[ ]</b> or drag the knob of the 24 h dial · day length <b>T</b> · rain <b>PLUIE</b></p>
   <p>Radio <b>N</b> next, <b>M</b> mute · hide interface <b>H</b> · atelier <b>G</b></p>
 </div>
+<div id="memory" class="postcard" role="status" hidden></div>
 <div id="toast"></div>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="src/main.js?v=stream1"></script>
 </body>
 </html>

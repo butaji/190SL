@@ -1,5 +1,5 @@
-// Camera and road effects: lens flare and veiling glare, the live interior
-// mirror, tyre marks, dust and tyre smoke, and headlight beams in the night air.
+// Camera and road effects: lens flare and veiling glare, tyre marks, and
+// headlight beams in the night air.
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { clamp, lerp, smooth, canvasTex } from './util.js';
@@ -100,7 +100,7 @@ export class LensPass extends Pass {
               vec3 rim = exp(-pow((d - rad) * 90.0, vec3(2.0)));
               gh += tint * (disc * 0.5 + rim * 0.5);
             }
-            add += c * (vec3(core) + streak + vec3(star) + gh * 0.04);
+            add += c * (vec3(core) + streak + vec3(star) + gh * 0.018);
           }
           col += add;
           // dust and wiper arcs on the windscreen catch the sun from the cockpit
@@ -161,7 +161,7 @@ export class LensPass extends Pass {
 
   render(renderer, writeBuffer, readBuffer) {
     const u = this.mat.uniforms, cam = this.camera;
-    u.tDepth.value = readBuffer.depthTexture;
+    u.tDepth.value = this.depth ? this.depth() : readBuffer.depthTexture;
     u.near.value = cam.near; u.far.value = cam.far;
     u.aspect.value = readBuffer.width / readBuffer.height;
     u.count.value = this.count;
@@ -170,6 +170,24 @@ export class LensPass extends Pass {
       this.occQuad.render(renderer);
     }
     u.tDiffuse.value = readBuffer.texture;
+    // Never draw into the target whose depth we are reading (a feedback
+    // loop): go through a target of our own and copy back instead.
+    if (!this.renderToScreen && writeBuffer.depthTexture && writeBuffer.depthTexture === u.tDepth.value) {
+      if (!this.tmp || this.tmp.width !== readBuffer.width || this.tmp.height !== readBuffer.height) {
+        this.tmp?.dispose();
+        this.tmp = new THREE.WebGLRenderTarget(readBuffer.width, readBuffer.height, { type: THREE.HalfFloatType, depthBuffer: false });
+      }
+      renderer.setRenderTarget(this.tmp);
+      this.quad.render(renderer);
+      this.copyMat ||= new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: VERT, fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = texture2D(t, vUv); }', depthTest: false, depthWrite: false });
+      this.copyQuad ||= new FullScreenQuad(this.copyMat);
+      this.copyMat.uniforms.t.value = this.tmp.texture;
+      renderer.setRenderTarget(readBuffer);
+      this.copyQuad.render(renderer);
+      this.needsSwap = false;
+      return;
+    }
+    this.needsSwap = true;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.quad.render(renderer);
   }
@@ -207,54 +225,6 @@ function smudgeTexture() {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
-}
-
-// ------------------------------------------------------------------ mirror
-// The interior mirror shows a live view: a camera at the driver's eye
-// reflected in the mirror plane, looking through the glass, clipped at it.
-export class LiveMirror {
-  constructor(glass) {
-    this.glass = glass;
-    this.rt = new THREE.WebGLRenderTarget(384, 112, { type: THREE.HalfFloatType });
-    this.cam = new THREE.PerspectiveCamera(10, 384 / 112, 0.5, 600);
-    glass.material.map = this.rt.texture;
-    glass.material.needsUpdate = true;
-    this.frame = 0;
-  }
-  update(renderer, scene, eye, hide = []) {
-    // a small image a glance away: a third of the frame rate is plenty
-    if (this.frame++ % 3) return;
-    const g = this.glass;
-    g.updateMatrixWorld();
-    const c = new THREE.Vector3().setFromMatrixPosition(g.matrixWorld);
-    const n = new THREE.Vector3(0, 0, 1).transformDirection(g.matrixWorld); // glass faces the driver
-    const e = eye.clone();
-    // virtual eye: the driver's eye mirrored through the glass plane
-    const d = e.clone().sub(c).dot(n);
-    const ve = e.clone().addScaledVector(n, -2 * d);
-    const dist = ve.distanceTo(c);
-    const cam = this.cam;
-    cam.position.copy(ve);
-    cam.up.set(0, 1, 0).transformDirection(g.matrixWorld);
-    cam.lookAt(c);
-    const hw = g.userData.w / 2, hh = g.userData.h / 2;
-    cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(hh / dist));
-    cam.aspect = hw / hh;
-    cam.near = dist + 0.01;
-    cam.updateProjectionMatrix();
-    const sm = renderer.shadowMap.autoUpdate;
-    renderer.shadowMap.autoUpdate = false;
-    const vis = hide.map((o) => o.visible);
-    hide.forEach((o) => (o.visible = false));
-    g.visible = false;
-    const prev = renderer.getRenderTarget();
-    renderer.setRenderTarget(this.rt);
-    renderer.render(scene, cam);
-    renderer.setRenderTarget(prev);
-    g.visible = true;
-    hide.forEach((o, i) => (o.visible = vis[i]));
-    renderer.shadowMap.autoUpdate = sm;
-  }
 }
 
 // ------------------------------------------------------------------ tyre marks
@@ -305,87 +275,6 @@ export class TyreMarks {
       this.mesh.geometry.attributes.color.needsUpdate = true;
       this.dirty = false;
     }
-  }
-}
-
-// ------------------------------------------------------------------ dust & smoke
-// Soft sprites, lit by the sun and the sky: pale Provençal dust off the road,
-// white-grey smoke from sliding tyres, a puff at every impact.
-export class Dust {
-  constructor(scene, n = 900) {
-    this.n = n; this.i = 0;
-    this.p = new Float32Array(n * 3); this.v = new Float32Array(n * 3);
-    this.age = new Float32Array(n).fill(1e9); this.life = new Float32Array(n).fill(1);
-    this.size0 = new Float32Array(n); this.grow = new Float32Array(n); this.kind = new Float32Array(n);
-    this.size = new Float32Array(n); this.alpha = new Float32Array(n);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('alpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('kind', new THREE.BufferAttribute(this.kind, 1).setUsage(THREE.DynamicDrawUsage));
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-    this.u = { light: { value: new THREE.Color() }, sky: { value: new THREE.Color() }, scale: { value: 800 }, fogCol: { value: new THREE.Color() }, fogD: { value: 0.0003 } };
-    this.mat = new THREE.ShaderMaterial({
-      uniforms: this.u,
-      vertexShader: `
-        attribute float size, alpha, kind; uniform float scale;
-        varying float vA, vK, vFog;
-        void main(){
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_Position = projectionMatrix * mv;
-          float z = -mv.z;
-          gl_PointSize = size * scale / max(z, 0.1);
-          // fade sprites that would fill the view right in front of the lens
-          vA = alpha * smoothstep(0.6, 2.5, z); vK = kind; vFog = z;
-        }`,
-      fragmentShader: `
-        uniform vec3 light, sky, fogCol; uniform float fogD;
-        varying float vA, vK, vFog;
-        void main(){
-          vec2 c = gl_PointCoord * 2.0 - 1.0;
-          float r2 = dot(c, c); if (r2 > 1.0) discard;
-          float soft = (1.0 - r2) * (1.0 - r2);
-          // a little self-shading: lit from above
-          float lit = 0.75 + 0.25 * (-c.y);
-          vec3 base = vK < 0.5 ? vec3(0.78, 0.69, 0.56) : vec3(0.86, 0.86, 0.85);
-          vec3 col = base * (light * lit + sky * 0.55);
-          float f = 1.0 - exp(-fogD * fogD * vFog * vFog);
-          gl_FragColor = vec4(mix(col, fogCol, f), vA * soft);
-        }`,
-      transparent: true, depthWrite: false,
-    });
-    this.points = new THREE.Points(g, this.mat);
-    this.points.frustumCulled = false; this.points.renderOrder = 2;
-    scene.add(this.points);
-  }
-  emit(x, y, z, vx, vy, vz, kind, size, life) {
-    const i = this.i; this.i = (this.i + 1) % this.n;
-    this.p[i * 3] = x; this.p[i * 3 + 1] = y; this.p[i * 3 + 2] = z;
-    this.v[i * 3] = vx; this.v[i * 3 + 1] = vy; this.v[i * 3 + 2] = vz;
-    this.idleSince = 0;
-    this.age[i] = 0; this.life[i] = life; this.size0[i] = size; this.grow[i] = size * (kind ? 2.2 : 3.2); this.kind[i] = kind;
-  }
-  update(dt, env, viewH, fov) {
-    if (this.idleSince > 1) return; // nothing alive: no work, no upload
-    this.u.light.value.copy(env.lightCol); this.u.sky.value.copy(env.skyCol);
-    this.u.fogCol.value.copy(env.fogCol); this.u.fogD.value = env.fogDensity;
-    this.u.scale.value = viewH / (2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2));
-    let alive = 0;
-    for (let i = 0; i < this.n; i++) {
-      const a = this.age[i];
-      if (a > this.life[i]) { this.alpha[i] = 0; continue; }
-      alive++;
-      const t = (this.age[i] += dt), k = t / this.life[i];
-      const drag = Math.exp(-dt * 1.6);
-      this.v[i * 3] *= drag; this.v[i * 3 + 2] *= drag;
-      this.v[i * 3 + 1] = this.v[i * 3 + 1] * drag + (this.kind[i] ? 0.35 : -0.08) * dt; // smoke rises, dust settles
-      this.p[i * 3] += this.v[i * 3] * dt; this.p[i * 3 + 1] += this.v[i * 3 + 1] * dt; this.p[i * 3 + 2] += this.v[i * 3 + 2] * dt;
-      this.size[i] = this.size0[i] + this.grow[i] * Math.sqrt(k);
-      this.alpha[i] = (this.kind[i] ? 0.35 : 0.42) * Math.min(1, t * 6) * Math.pow(1 - k, 1.5);
-    }
-    this.idleSince = alive ? 0 : (this.idleSince || 0) + 1;
-    const g = this.points.geometry.attributes;
-    g.position.needsUpdate = g.size.needsUpdate = g.alpha.needsUpdate = g.kind.needsUpdate = true;
   }
 }
 
