@@ -18,16 +18,35 @@ const smax = (a, b, k) => -smin(-a, -b, k);
 
 // fast 1-D lookup tables (z from -2.3 .. 2.3 at 5 mm)
 const Z0 = -2.3, ZN = 921, DZ = 0.005;
-function bake(pts) {
-  const out = new Float32Array(ZN);
+function bake(pts, sigma = 0.035) {
+  // Monotone cubic through the points (no overshoot), then a light Gaussian
+  // blur so the curvature is continuous too: a polished panel shows every
+  // change of curvature as a wobble in its reflections.
+  const n = pts.length, h = [], dl = [], m = new Array(n).fill(0);
+  for (let k = 0; k < n - 1; k++) { h[k] = pts[k + 1][0] - pts[k][0]; dl[k] = (pts[k + 1][1] - pts[k][1]) / h[k]; }
+  m[0] = dl[0]; m[n - 1] = dl[n - 2];
+  for (let k = 1; k < n - 1; k++) {
+    if (dl[k - 1] * dl[k] <= 0) { m[k] = 0; continue; }
+    const w1 = 2 * h[k] + h[k - 1], w2 = h[k] + 2 * h[k - 1];
+    m[k] = (w1 + w2) / (w1 / dl[k - 1] + w2 / dl[k]);
+  }
+  const raw = new Float32Array(ZN);
   for (let i = 0; i < ZN; i++) {
     const z = Z0 + i * DZ;
+    if (z <= pts[0][0]) { raw[i] = pts[0][1]; continue; }
+    if (z >= pts[n - 1][0]) { raw[i] = pts[n - 1][1]; continue; }
     let k = 0;
-    while (k < pts.length - 2 && z > pts[k + 1][0]) k++;
-    const [za, a] = pts[k], [zb, b] = pts[k + 1];
-    const t = clamp((z - za) / (zb - za), 0, 1);
-    const s = t * t * (3 - 2 * t);
-    out[i] = a + (b - a) * (0.35 * t + 0.65 * s);
+    while (k < n - 2 && z > pts[k + 1][0]) k++;
+    const t = (z - pts[k][0]) / h[k], t2 = t * t, t3 = t2 * t;
+    raw[i] = (2 * t3 - 3 * t2 + 1) * pts[k][1] + (t3 - 2 * t2 + t) * h[k] * m[k] + (-2 * t3 + 3 * t2) * pts[k + 1][1] + (t3 - t2) * h[k] * m[k + 1];
+  }
+  const R = Math.ceil((sigma * 3) / DZ), wts = [];
+  for (let j = -R; j <= R; j++) wts.push(Math.exp(-0.5 * Math.pow((j * DZ) / sigma, 2)));
+  const out = new Float32Array(ZN);
+  for (let i = 0; i < ZN; i++) {
+    let s = 0, w = 0;
+    for (let j = -R; j <= R; j++) { const q = Math.min(ZN - 1, Math.max(0, i + j)); s += raw[q] * wts[j + R]; w += wts[j + R]; }
+    out[i] = s / w;
   }
   return out;
 }
@@ -82,7 +101,8 @@ function hull(ax, y, z) {
   // the bulge tapers from 0.2 m at the scuttle to a rounded nose at 2.06 (top view)
   const bz = smooth(0.7, 0.95, z) * (1 - smooth(1.9, 2.08, z));
   const bw = lerp(0.2, 0.085, smooth(0.8, 2.0, z));
-  yt += 0.034 * bz * Math.exp(-Math.pow(ax / bw, 4));
+  // a soft-shouldered dome: a steep flank shows as a dent in the reflections
+  yt += 0.034 * bz * Math.exp(-Math.pow(ax / (bw * 1.12), 2.6));
   let d = smax(ax - we, y - yt, 0.16);
   d = smax(d, bot - y, 0.12);
   // nose and tail in plan / elevation
@@ -106,12 +126,12 @@ function base(x, y, z) {
     const qx = ax - 0.6, qz = Math.abs(z - zc) - hl, qy = 0.37 - y;
     const ox = Math.max(qx, 0), oz = Math.max(qz, 0);
     const box = Math.hypot(ox, oz) + Math.min(Math.max(qx, qz), 0) - 0.13;
-    d = smax(d, -smax(box, qy, 0.02), 0.045);
+    d = smax(d, -smax(box, qy, 0.04), 0.05);
   }
   // wheel arches
   for (const [axl, ra] of ARCH) {
     const cut = smax(Math.hypot(z - axl, y - WHEEL_R - 0.012) - ra, 0.43 - ax, 0.02);
-    d = smax(d, -cut, 0.022);
+    d = smax(d, -cut, 0.03);
   }
   return d;
 }
@@ -141,6 +161,12 @@ export const BROWS = BROW_PATHS.map((b) => {
     const r = 0.038 * Math.sqrt(Math.min(1, blunt / 0.04)) * Math.min(1, Math.pow(sharp / 0.35, 0.8));
     P.push({ z, y, x: lo, r });
   }
+  // the brow follows the body side, but without the body's small wobbles
+  for (let pass = 0; pass < 6; pass++) {
+    const xs0 = P.map((p) => p.x);
+    for (let i = 1; i < P.length - 1; i++) P[i].x = (xs0[i - 1] + 2 * xs0[i] + xs0[i + 1]) / 4;
+  }
+  // finer sampling for a clean sweep
   const zs = P.map((p) => p.z), ys = P.map((p) => p.y), xs = P.map((p) => p.x);
   // points run monotonically in z; keep them in ascending order for lookup
   if (P[0].z > P[P.length - 1].z) P.reverse();
@@ -150,34 +176,14 @@ export const BROWS = BROW_PATHS.map((b) => {
 export function sdf(x, y, z) {
   let d = base(x, y, z);
   const ax = Math.abs(x);
-  // eyebrows: a crisp lip that stands proud of the side, with a shadow under it
-  for (const b of BROWS) {
-    if (z < b.zmin || z > b.zmax || y < b.ymin || y > b.ymax || ax < b.xmin) continue;
-    const P = b.P, n = P.length;
-    // nearest segments only: locate z by bisection, then look a few either side
-    let lo = 0, hi = n - 1;
-    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m].z < z) lo = m; else hi = m; }
-    let best = 1;
-    for (let i = Math.max(0, lo - 4); i < Math.min(n - 1, lo + 5); i++) {
-      const p = P[i], q = P[i + 1];
-      const dz = q.z - p.z, dy = q.y - p.y, L2 = dz * dz + dy * dy;
-      const t = clamp(((z - p.z) * dz + (y - p.y) * dy) / L2, 0, 1);
-      const cz = p.z + dz * t, cy = p.y + dy * t, cx = p.x + (q.x - p.x) * t, r = p.r + (q.r - p.r) * t;
-      if (r < 0.001) continue;
-      // flattened section: wide vertically on top, undercut below
-      const ex = ax - (cx + 0.004), ey = (y - cy) * (y > cy ? 0.85 : 1.0);
-      const e = Math.hypot(ex, ey, z - cz) - r;
-      if (e < best) best = e;
-    }
-    if (best < 0.05) d = smin(d, best, 0.016);
-  }
+  // (the eyebrows are a separate swept mesh: see browGeometry)
   // grille mouth
   {
     const g = LAMP.grille;
     const n = Math.pow(Math.pow(ax / g.a, 4) + Math.pow(Math.abs(y - g.y) / g.b, 4), 0.25);
     // the grille face follows the nose round in plan
-    const cut = smax((n - 1) * g.b, g.z - g.k * ax * ax - z, 0.01);
-    d = smax(d, -cut, 0.012);
+    const cut = smax((n - 1) * g.b, g.z - g.k * ax * ax - z, 0.02);
+    d = smax(d, -cut, 0.024);
   }
   return d;
 }
@@ -264,5 +270,36 @@ export function bodyGeometry(h = 0.0185) {
   geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   geo.setIndex(idx);
   geo.computeBoundingSphere();
+  return geo;
+}
+
+// The eyebrows as swept tubes: a crisp lip that the surface-net grid could
+// only approximate with a saw-tooth edge. The section is flattened on top
+// and undercut below; the inner half sinks into the body side.
+export function browGeometry() {
+  const pos = [], idx = [], SEG = 22;
+  for (const b of BROWS) {
+    const P = b.P;
+    for (const sx of [1, -1]) {
+      const base0 = pos.length / 3;
+      for (const p of P) {
+        for (let k = 0; k <= SEG; k++) {
+          const a = (k / SEG) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+          const ox = c * p.r, oy = sn * p.r * (sn > 0 ? 1 / 0.85 : 1);
+          pos.push(sx * (p.x + 0.004 + ox), p.y + oy, p.z);
+        }
+      }
+      const R = SEG + 1;
+      for (let i = 0; i < P.length - 1; i++)
+        for (let k = 0; k < SEG; k++) {
+          const a = base0 + i * R + k, b2 = a + R;
+          if (sx > 0) idx.push(a, a + 1, b2, a + 1, b2 + 1, b2); else idx.push(a, b2, a + 1, a + 1, b2, b2 + 1);
+        }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
   return geo;
 }

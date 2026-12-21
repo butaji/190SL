@@ -477,7 +477,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt) {
   }
   const tg = mergeGeometries([new THREE.PlaneGeometry(1.2, 1, 1, 1).translate(0, 0.5, 0), new THREE.PlaneGeometry(1.2, 1, 1, 1).translate(0, 0.5, 0).rotateY(Math.PI / 2)]);
   const tn = tg.attributes.normal; for (let i = 0; i < tn.count; i++) tn.setXYZ(i, 0, 1, 0);
-  const tm = new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.95 });
+  const tm = new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.95 });
   // lit like the ground they grow from, whichever side faces the camera
   tm.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); };
   const cA = new THREE.Color(0x8c8a4a), cB = new THREE.Color(0x5f6c34), cC = new THREE.Color(0xb3a066), cc = new THREE.Color();
@@ -655,6 +655,7 @@ function buildFestoon(world, scene, pts, lights) {
   pl.position.set(pts[0].x, world.heightRaw(pts[0].x, pts[0].z) + 5, pts[0].z);
   scene.add(pl);
   world.nightMats.push((night) => { pl.intensity = night * 260; });
+  (world.flares = world.flares || []).push({ pos: pl.position.clone(), col: new THREE.Color(1.0, 0.68, 0.38), size: 0.3, gain: 0.8 });
 }
 
 function signTexture(name) {
@@ -754,6 +755,7 @@ function buildCoastExtras(world, scene, r, port, lights) {
   beam.geometry.translate(0, -110, 0).rotateZ(Math.PI / 2);
   const beamPivot = new THREE.Group(); beamPivot.position.set(lx, ly + 23.1, lz); beamPivot.add(beam);
   scene.add(beamPivot);
+  (world.flares = world.flares || []).push({ pos: new THREE.Vector3(lx, ly - 0.5 + 23.6, lz), col: new THREE.Color(1.0, 0.95, 0.8), size: 1.4, gain: 3, tol: 2.2 });
   world.nightMats.push((night, dt) => { lampMat.emissiveIntensity = 0.3 + night * 8; beam.material.opacity = night * 0.08; beamPivot.rotation.y += dt * 0.9; });
 
   // sailing boats offshore

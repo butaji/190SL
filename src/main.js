@@ -14,6 +14,8 @@ import { PAINTS, LEATHERS, SOFTTOPS, HARDTOPS, PRESETS } from './palette.js';
 import { clamp, lerp, smooth } from './util.js';
 import { loadTextures } from './pbr.js';
 import { Cluster, GloveClock, RoundMap, setTheme, drawLoading } from './hud.js';
+import { LensPass, LiveMirror, TyreMarks, Dust } from './fx.js';
+import { DIM } from './car.js';
 
 const $ = (s) => document.querySelector(s);
 const wait = () => new Promise((r) => setTimeout(r, 16));
@@ -32,7 +34,9 @@ addEventListener('error', (e) => fail(e.message || 'script error'));
 addEventListener('unhandledrejection', (e) => fail(String(e.reason && e.reason.message || e.reason)));
 
 // ------------------------------------------------------------------ renderer
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+// no multisampling on the canvas: every pass drawn to it is a full-screen quad.
+// The scene itself is multisampled in the composer's target instead (see msaa).
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 let pixelRatio = Math.min(window.devicePixelRatio, 1.5);
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
@@ -45,19 +49,29 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.08, 40000);
 
 const composer = new EffectComposer(renderer);
+// the scene's depth stays readable for the lens pass (flare occlusion, glass glare)
+for (const rt of [composer.renderTarget1, composer.renderTarget2]) rt.depthTexture = new THREE.DepthTexture(rt.width, rt.height);
+// 4x MSAA on the scene; the first thing given up if the frame rate struggles
+let msaa = 4;
+const setMsaa = (n) => { msaa = n; for (const rt of [composer.renderTarget1, composer.renderTarget2]) { rt.samples = n; rt.dispose(); } };
+setMsaa(4);
 composer.addPass(new RenderPass(scene, camera));
+const lens = new LensPass(camera);
+composer.addPass(lens);
 composer.addPass(new OutputPass());
 // bloom on the tone-mapped image so only genuinely bright things glow
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.3, 0.5, 0.82);
 composer.addPass(bloom);
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, warmth: { value: 0.5 }, vig: { value: 0.9 } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, warmth: { value: 0.5 }, vig: { value: 0.9 }, fringe: { value: 1 }, flash: { value: 0 }, blink: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float time, warmth, vig; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float time, warmth, vig, fringe, flash, blink; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time) * 43758.5453); }
     void main(){
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      // lateral colour of a simple lens: red and blue land a little apart towards the edges
+      vec2 dd = (vUv - 0.5) * dot(vUv - 0.5, vUv - 0.5) * 0.012 * fringe;
+      vec3 c = vec3(texture2D(tDiffuse, vUv + dd).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - dd).b);
       // gentle film curve + split toning: warm highlights, teal-ish shadows
       float l = dot(c, vec3(0.299,0.587,0.114));
       c = mix(c, c * vec3(1.06, 1.0, 0.9), warmth * smoothstep(0.35, 1.0, l));
@@ -65,7 +79,20 @@ const grade = new ShaderPass({
       c = mix(vec3(l), c, 1.06);
       c = c * 1.03 - 0.008;
       vec2 d = vUv - 0.5; c *= 1.0 - vig * dot(d, d) * 0.9;
-      c += (h(vUv * 931.7) - 0.5) * 0.028;
+      // a hard knock: blood rushes to the edges of vision
+      if (flash > 0.0) {
+        float gl = flash * (0.12 + 0.88 * smoothstep(0.02, 0.38, dot(d, d)));
+        c *= vec3(1.0, 1.0 - 0.3 * gl, 1.0 - 0.32 * gl); c += vec3(0.07, 0.0, 0.0) * gl;
+      }
+      // and on the worst ones the eyes shut for a moment: soft lids, the
+      // upper one travelling further, both curving down to the temples
+      if (blink > 0.0) {
+        float e = 4.0 * d.x * d.x, gap = 1.0 - blink, soft = 0.09 + 0.06 * gap;
+        float up = 0.45 - 0.05 * e + gap * (0.75 - 0.25 * e), lo = 0.45 - 0.05 * e - gap * (0.62 - 0.2 * e);
+        float open = (1.0 - smoothstep(up - soft, up + soft, vUv.y)) * smoothstep(lo - soft, lo + soft, vUv.y);
+        c *= open * open * (1.0 - 0.3 * blink);
+      }
+      c += (h(vUv * 931.7 + floor(time * 24.0)) - 0.5) * 0.028;
       gl_FragColor = vec4(c, 1.0);
     }`,
 });
@@ -84,6 +111,11 @@ let dentT = 0, scrapeT = 0, saveDmgT = 0;
 let world, car, vehicle, sky, audio, scen;
 const keys = new Set();
 let mode = 'loading'; // loading | garage | drive | paused
+let mirror, marks, dust;
+// the last hard knock, for the camera, the screen and the ears
+const shock = { t: 99, sev: 0, dx: 0, dz: 0, chase: 0 };
+const motionScale = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.2 : 1;
+const head = { x: 0, z: 0, roll: 0, pitch: 0 };
 let camMode = 'chase';
 const CAMS = ['chase', 'cockpit', 'cinema', 'far'];
 let lightsMode = 'auto';
@@ -108,6 +140,9 @@ async function init() {
   car.state.fold = cfg.roof === 'soft' ? 0 : 1; car.state.hard = cfg.roof === 'hard' ? 0 : 1; car.state.win = cfg.roof === 'open' ? 0 : 1;
   car.setRoof(cfg.roof); car.applyRoof();
   vehicle = new Vehicle(world);
+  mirror = new LiveMirror(car.mirrorGlass);
+  marks = new TyreMarks(scene, world);
+  dust = new Dust(scene);
   { const d = loadDamage(); if (d.hits.length) { status('Hammering out yesterday\'s dents…'); car.applyHits(d.hits); } car.damage = { hits: d.hits, pull: d.pull || 0 }; vehicle.pull = car.damage.pull; syncRepair(); }
   const startIdx = nearestRoadIndex(-330, coastZ(-330) - 50);
   vehicle.placeOnRoad(startIdx);
@@ -131,7 +166,7 @@ async function init() {
   mode = 'garage';
   $('#garage').classList.add('open');
   window.DONE = true;
-  window.__g = { renderer, audio, vehicle, sky, world, car, scen, cfg, nearestRoadIndex, setCam: (m) => { camMode = m; cineCam = null; }, tp: (x, z) => { vehicle.placeOnRoad(nearestRoadIndex(x, z)); placeCar(0); car.root.updateMatrixWorld(true); camYaw = vehicle.yaw; updateCamera(0.016, true); } };
+  window.__g = { renderer, audio, vehicle, sky, world, car, scen, cfg, nearestRoadIndex, lens, marks, dust, shock, grade, setCam: (m) => { camMode = m; cineCam = null; }, tp: (x, z) => { vehicle.placeOnRoad(nearestRoadIndex(x, z)); placeCar(0); car.root.updateMatrixWorld(true); camYaw = vehicle.yaw; updateCamera(0.016, true); } };
 }
 
 function nearestRoadIndex(x, z) {
@@ -313,6 +348,9 @@ function takeImpacts(dt) {
       scrapeT = 0.08;
       const amt = Math.min(0.25, im.scrape / 60);
       if (!car.scrape(p, d, amt)) continue;
+      if (audio) audio.scrape(amt);
+      shock.chase = Math.max(shock.chase, 0.15);
+      dust.emit(im.x, vehicle.y + 0.4, im.z, (Math.random() - 0.5), 0.5, (Math.random() - 0.5), 0, 0.25, 1.2);
       // fold nearby scrapes together so the saved list stays short
       const last = H[H.length - 1];
       if (last && last[6] && Math.hypot(last[0] - p.x, last[2] - p.z) < 0.12) last[6] = Math.min(1, last[6] + amt);
@@ -322,6 +360,9 @@ function takeImpacts(dt) {
       dentT = 0.25;
       const sev = Math.min(1, Math.max(0.06, (im.v - 2.5) / 16));
       if (!car.dent(p, d, sev)) continue;
+      if (sev > shock.sev * Math.max(0, 1 - shock.t)) Object.assign(shock, { t: 0, sev, dx: d.x, dz: d.z });
+      for (let k = 0; k < 6 + sev * 30; k++) dust.emit(im.x, vehicle.y + 0.3 + Math.random() * 0.4, im.z, (Math.random() - 0.5) * 3 + im.nx * 2, 0.4 + Math.random() * 1.6, (Math.random() - 0.5) * 3 + im.nz * 2, 0, 0.35 + Math.random() * 0.4, 1.5 + Math.random() * 1.5);
+      if (audio) audio.crunch(sev);
       if (H.length < 400) H.push([r(p.x), r(p.y), r(p.z), r(d.x), r(d.z), r(sev), 0]);
       vehicle.pull = car.damage.pull;
       saveDamage();
@@ -343,6 +384,66 @@ function syncRepair() {
 }
 $('#repair').addEventListener('click', repairCar);
 
+// ------------------------------------------------------------------ effects
+const tmpV = new THREE.Vector3(), tmpW = new THREE.Vector3();
+function updateFx(dt, lightsOn) {
+  shock.t += dt; shock.chase = Math.max(0, shock.chase - dt * 2);
+  const s = Math.sin(vehicle.yaw), c = Math.cos(vehicle.yaw), sp = Math.abs(vehicle.vx);
+  const fwd = new THREE.Vector3(s, 0, c);
+  // tyres: rubber from slides and locked wheels, ruts off the road
+  const slide = clamp((vehicle.slip - 0.12) * 4, 0, 1) * clamp(sp / 6, 0, 1);
+  const lock = smooth(0.82, 1, vehicle.brake) * clamp(sp / 5, 0, 1) * 0.8;
+  const onRoad = 1 - vehicle.offroad, dirt = vehicle.offroad * clamp(sp / 2, 0, 1) * 0.6;
+  const wheels = [[-DIM.trackF, DIM.axleF, 0], [DIM.trackF, DIM.axleF, 0], [-DIM.trackR, DIM.axleR, 1], [DIM.trackR, DIM.axleR, 1]].map(([lx, lz, rear]) => {
+    const rubber = onRoad * Math.max(slide * (rear ? 1 : 0.7), lock, rear && vehicle.hand && sp > 3 ? 0.8 : 0);
+    return { x: vehicle.x + lx * c + lz * s, z: vehicle.z - lx * s + lz * c, ax: c, az: -s, rubber, dirt, rear };
+  });
+  if (mode === 'drive') marks.update(wheels);
+  // dust off the road, smoke from sliding rubber
+  for (const w of wheels) {
+    if (!w.rear) continue;
+    const y = world.heightAt(w.x, w.z);
+    const nd = dirt * sp * 1.1 * dt, ns = w.rubber * 26 * dt;
+    for (let k = Math.floor(nd + Math.random()); k > 0; k--)
+      dust.emit(w.x - fwd.x * 0.4, y + 0.15, w.z - fwd.z * 0.4, -fwd.x * sp * 0.18 + (Math.random() - 0.5) * 1.4, 0.5 + Math.random() * 0.9, -fwd.z * sp * 0.18 + (Math.random() - 0.5) * 1.4, 0, 0.5 + Math.random() * 0.4, 2.2 + Math.random() * 1.5);
+    for (let k = Math.floor(ns + Math.random()); k > 0; k--)
+      dust.emit(w.x - fwd.x * 0.3, y + 0.2, w.z - fwd.z * 0.3, (Math.random() - 0.5) * 0.8, 0.4 + Math.random() * 0.5, (Math.random() - 0.5) * 0.8, 1, 0.45 + Math.random() * 0.3, 1.4 + Math.random());
+  }
+  dust.update(dt, sky.env, renderer.domElement.height, camera.fov);
+
+  // lens: the sun, and at night the lighthouse, village squares and the car's own lamps
+  const src = [];
+  const elev = THREE.MathUtils.radToDeg(Math.asin(sky.sunDir.y));
+  const sunUp = smooth(-1.5, 3, elev);
+  if (sunUp > 0) src.push({ pos: sky.sunDir, dir: true, size: 0.012, col: sky.sun.color.clone().multiplyScalar(5.5 * sunUp * lerp(1.25, 0.8, smooth(5, 40, elev))) });
+  const night = sky.night;
+  if (night > 0.05) {
+    const lamps = (world.flares || []).map((f) => ({ ...f, d: f.pos.distanceTo(camera.position) })).filter((f) => f.d < 2500).sort((a, b) => a.d - b.d).slice(0, 4);
+    for (const f of lamps) src.push({ pos: f.pos, size: f.size, tol: f.tol, col: f.col.clone().multiplyScalar(night * f.gain * 2.2) });
+    const L = car.lampWorld(), toCam = (p) => tmpW.copy(camera.position).sub(p).normalize().dot(fwd);
+    const brake = vehicle.brake > 0.1 && vehicle.vx > 0.2 ? 1 : 0;
+    if (lightsOn) for (const p of L.head) src.push({ pos: p, size: 0.09, tol: 0.25, col: new THREE.Color(1, 0.93, 0.82).multiplyScalar(4 * smooth(0.2, 0.8, toCam(p))) });
+    for (const p of L.tail) src.push({ pos: p, size: 0.05, tol: 0.2, col: new THREE.Color(1, 0.08, 0.03).multiplyScalar(((lightsOn ? 0.5 : 0) + brake * 1.6) * smooth(0.2, 0.8, -toCam(p))) });
+  }
+  lens.setSources(src);
+  // dusty windscreen lit by a low sun, seen from the driver's seat
+  if (camMode === 'cockpit' && mode === 'drive' && sunUp > 0) {
+    const m = car.cab.matrixWorld;
+    const glass = car.wsCorners.map((p) => { tmpV.copy(p).applyMatrix4(m).project(camera); return new THREE.Vector2(tmpV.x * 0.5 + 0.5, tmpV.y * 0.5 + 0.5); });
+    tmpV.copy(camera.position).addScaledVector(sky.sunDir, 1000).project(camera);
+    const facing = smooth(0.05, 0.75, sky.sunDir.dot(fwd)) * (tmpV.z < 1 ? 1 : 0.4);
+    lens.setVeil(facing * sunUp, sky.sun.color.clone().multiplyScalar(sky.sun.intensity * 0.7), new THREE.Vector2(tmpV.x * 0.5 + 0.5, tmpV.y * 0.5 + 0.5), glass);
+  } else lens.setVeil(0);
+  // the headlamps' light hangs in the night air
+  car.updateBeams(camera.position, lightsOn ? smooth(0.25, 0.95, night) : 0);
+  // the interior mirror, live, only when we sit behind it
+  if (camMode === 'cockpit' && mode === 'drive') mirror.update(renderer, scene, camera.position.clone());
+  // the screen after a hard knock
+  const S = shock.sev, t = shock.t;
+  grade.uniforms.flash.value = S > 0.3 ? S * smooth(0, 0.06, t) * (1 - smooth(0.18, 0.95, t)) * lerp(0.4, 1, motionScale) * (camMode === 'cockpit' ? 1 : 0.5) : 0;
+  grade.uniforms.blink.value = S > 0.75 && camMode === 'cockpit' ? smooth(0.06, 0.16, t) * (1 - smooth(0.35, 1.15, t)) : 0;
+}
+
 function placeCar(dt) {
   car.root.position.set(vehicle.x, vehicle.y, vehicle.z);
   car.root.rotation.set(-vehicle.pitch, vehicle.yaw, vehicle.roll, 'YXZ');
@@ -354,6 +455,7 @@ function updateCamera(dt, snap) {
   let want = new THREE.Vector3(), target = new THREE.Vector3();
   let fov = 55;
   car.driver.visible = true;
+  camera.up.set(0, 1, 0);
   if (mode === 'garage') {
     garageAng += dt * 0.12;
     const a = vehicle.yaw + garageAng + look.yaw;
@@ -364,8 +466,24 @@ function updateCamera(dt, snap) {
   } else if (camMode === 'cockpit') {
     const m = car.cab.matrixWorld;
     car.driver.visible = false;
-    want.set(0.33, 1.19, -0.57).applyMatrix4(m);
-    target.set(0.33 + Math.sin(look.yaw) * 10, 1.05 - look.pitch * 6, 10 * Math.cos(look.yaw)).applyMatrix4(m);
+    // The head is a mass on the neck: it swings out in bends, nods under
+    // braking, and the road comes up through the seat.
+    const k = 1 - Math.exp(-dt * 6), M = motionScale;
+    head.x = lerp(head.x, clamp(-vehicle.ay * 0.0042, -0.05, 0.05) * M, k);
+    head.z = lerp(head.z, clamp(-vehicle.ax * 0.0035, -0.025, 0.04) * M, k);
+    head.roll = lerp(head.roll, clamp(-vehicle.ay * 0.0022, -0.03, 0.03) * M, k);
+    head.pitch = lerp(head.pitch, clamp(vehicle.ax * 0.0025, -0.03, 0.02) * M, k);
+    const sp = clamp(Math.abs(vehicle.vx) / 30, 0, 1), o = odo;
+    const rough = (0.0009 + vehicle.offroad * 0.006) * sp * M * (Math.sin(o * 7.3) + 0.6 * Math.sin(o * 13.1 + 1) + 0.35 * Math.sin(o * 23.7 + 2));
+    // a crash throws the head towards the obstacle, then back into the seat
+    const t = shock.t, S = shock.sev * M;
+    const fwd = S * (smooth(0, 0.11, t) * Math.exp(-Math.max(0, t - 0.11) * 5) - 0.35 * (t > 0.11 ? Math.sin((t - 0.11) * 13) * Math.exp(-(t - 0.11) * 5) : 0));
+    const ex = head.x - shock.dx * fwd * 0.13, ez = head.z - shock.dz * fwd * 0.13;
+    const nod = head.pitch + rough * 0.6 + shock.dz * fwd * 0.35;
+    const roll = head.roll + rough * 0.4 - shock.dx * fwd * 0.25;
+    want.set(0.33 + ex, 1.19 + rough - Math.abs(fwd) * 0.04, -0.57 + ez).applyMatrix4(m);
+    target.set(0.33 + ex + Math.sin(look.yaw) * 10, 1.05 - (look.pitch + nod) * 10 + rough, -0.57 + ez + 10 * Math.cos(look.yaw)).applyMatrix4(m);
+    camera.up.set(Math.sin(roll), Math.cos(roll), 0).transformDirection(m);
     camera.position.copy(want); camera.lookAt(target);
     camera.fov = 68; camera.updateProjectionMatrix();
     return;
@@ -407,6 +525,12 @@ function updateCamera(dt, snap) {
   if (snap) { camPos.copy(want); camLook.copy(target); }
   else { camPos.lerp(want, 1 - Math.exp(-dt * 7)); camLook.lerp(target, 1 - Math.exp(-dt * 10)); }
   camera.position.copy(camPos);
+  // impacts shake the chase camera, as if it were bolted to a following car
+  const sh = (shock.sev * Math.exp(-shock.t * 6) + shock.chase) * motionScale * 0.3;
+  if (sh > 0.002) {
+    const tt = performance.now() * 0.001;
+    camera.position.x += sh * Math.sin(tt * 47); camera.position.y += sh * 0.6 * Math.sin(tt * 53 + 1); camera.position.z += sh * Math.sin(tt * 41 + 2);
+  }
   camera.lookAt(camLook);
   camera.fov = lerp(camera.fov, fov, snap ? 1 : 0.08); camera.updateProjectionMatrix();
   if (!drag) { look.yaw *= Math.exp(-dt * (mode === 'garage' ? 0.2 : 1.5)); look.pitch *= Math.exp(-dt * 1.5); }
@@ -455,6 +579,7 @@ function frame() {
   car.root.updateMatrixWorld(true);
   world.update(dt, sky.env);
   updateCamera(dt);
+  updateFx(dt, lightsOn);
   car.contactShadow.material.opacity = 0.75 * (1 - sky.night * 0.6);
   grade.uniforms.time.value = (grade.uniforms.time.value + dt) % 100;
   grade.uniforms.warmth.value = lerp(0.45, 0.2, sky.night);
@@ -472,7 +597,9 @@ function frame() {
   fpsAcc += dt; fpsN++;
   if (fpsAcc > 3) {
     const fps = fpsN / fpsAcc;
-    if (fps < 38 && pixelRatio > 0.7) { pixelRatio = Math.max(0.7, pixelRatio - 0.15); resize(); }
+    if (fps < 38 && msaa > 0) setMsaa(0);
+    else if (fps < 38 && pixelRatio > 0.7) { pixelRatio = Math.max(0.7, pixelRatio - 0.15); resize(); }
+    else if (fps > 58 && pixelRatio >= Math.min(devicePixelRatio, 1.5) && msaa === 0) setMsaa(4);
     else if (fps > 58 && pixelRatio < Math.min(devicePixelRatio, 1.5)) { pixelRatio = Math.min(devicePixelRatio, 1.5, pixelRatio + 0.1); resize(); }
     fpsAcc = 0; fpsN = 0;
   }

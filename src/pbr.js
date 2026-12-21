@@ -193,7 +193,7 @@ export function leafAtlas() {
 let _leaf, _bark;
 export function leafMaterial() {
   if (_leaf) return _leaf;
-  const m = _leaf = new THREE.MeshStandardMaterial({ vertexColors: true, map: leafAtlas(), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.8 });
+  const m = _leaf = new THREE.MeshStandardMaterial({ vertexColors: true, map: leafAtlas(), alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.8 });
   m.color.setScalar(2.2);
   m.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>

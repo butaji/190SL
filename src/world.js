@@ -157,7 +157,7 @@ export class World {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position.array, col = new Float32Array(V * V * 3), uv = geo.attributes.uv.array, spl = new Float32Array(V * V * 3);
     const c = new THREE.Color();
-    const sand = new THREE.Color(0xd9c7a0), rock = new THREE.Color(0xb7a68c), red = new THREE.Color(0xa45a3c), dry = new THREE.Color(0xa39760), green = new THREE.Color(0x6b6f3c), dark = new THREE.Color(0x4a5330), dust = new THREE.Color(0xb3a585), straw = new THREE.Color(0xc4aa6a);
+    const sand = new THREE.Color(0xd9c7a0), rock = new THREE.Color(0xc0b6a2), red = new THREE.Color(0xa45a3c), dry = new THREE.Color(0xa39760), green = new THREE.Color(0x6b6f3c), dark = new THREE.Color(0x4a5330), dust = new THREE.Color(0xb3a585), straw = new THREE.Color(0xc4aa6a);
     for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
       const k = j * V + i, x = -HALF + i * CELL, z = -HALF + j * CELL, y = hgt[k];
       pos[k * 3 + 1] = y;

@@ -406,7 +406,54 @@ export class Audio {
     if (v.bump > 0.45 && !this._bumped) { this._bumped = true; this.thud(v.lastHit || 0.5); }
     if (v.bump < 0.1) this._bumped = false;
   }
+  // Bodywork meeting something hard: a low thump, a burst of torn noise,
+  // ringing steel panels and, on the big ones, glass and trim falling.
+  crunch(sev) {
+    if (!this.ctx) return;
+    const C = this.ctx, t = C.currentTime, out = C.createGain();
+    out.gain.value = 0.35 + 0.65 * sev; out.connect(this.master);
+    if (!this.noiseBuf) this.noiseBuf = this.makeNoise(1.5);
+    const n = C.createBufferSource(); n.buffer = this.noiseBuf; n.playbackRate.value = 0.7 + Math.random() * 0.4;
+    const bp = C.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900 + sev * 900; bp.Q.value = 0.8;
+    const ng = C.createGain(); ng.gain.setValueAtTime(0.9, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.12 + sev * 0.35);
+    n.connect(bp).connect(ng).connect(out); n.start(t, Math.random()); n.stop(t + 0.6);
+    // the panels ring at a few inharmonic modes
+    for (const f of [212, 347, 589, 911, 1433]) {
+      const o = C.createOscillator(); o.type = 'triangle'; o.frequency.value = f * (0.92 + Math.random() * 0.16);
+      const g = C.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.06 * (0.4 + sev), t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25 + sev * 0.5 * Math.random());
+      o.connect(g).connect(out); o.start(t); o.stop(t + 0.9);
+    }
+    // the thump through the chassis
+    const o = C.createOscillator(); o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(34, t + 0.25);
+    const g = C.createGain(); g.gain.setValueAtTime(0.9 * (0.3 + sev), t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    o.connect(g).connect(out); o.start(t); o.stop(t + 0.4);
+    // glass and chrome bits tinkling down
+    if (sev > 0.55) for (let i = 0; i < 6 + sev * 10; i++) {
+      const tt = t + 0.05 + Math.random() * 0.6, p = C.createOscillator(); p.type = 'sine'; p.frequency.value = 2600 + Math.random() * 4800;
+      const pg = C.createGain(); pg.gain.setValueAtTime(0.0001, tt); pg.gain.linearRampToValueAtTime(0.03 + Math.random() * 0.03, tt + 0.002); pg.gain.exponentialRampToValueAtTime(0.0001, tt + 0.05 + Math.random() * 0.12);
+      p.connect(pg).connect(out); p.start(tt); p.stop(tt + 0.2);
+    }
+    this._crunchT = t;
+  }
+  // metal dragging along stone: a rasping band of noise while the scrape lasts
+  scrape(amt) {
+    if (!this.ctx) return;
+    const C = this.ctx, t = C.currentTime;
+    if (!this.scrapeG) {
+      if (!this.noiseBuf) this.noiseBuf = this.makeNoise(1.5);
+      const n = C.createBufferSource(); n.buffer = this.noiseBuf; n.loop = true;
+      const bp = C.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 2.5;
+      this.scrapeG = C.createGain(); this.scrapeG.gain.value = 0;
+      n.connect(bp).connect(this.scrapeG).connect(this.master); n.start();
+      this.scrapeBP = bp;
+    }
+    this.scrapeG.gain.cancelScheduledValues(t);
+    this.scrapeG.gain.setTargetAtTime(Math.min(0.5, 0.15 + amt * 2), t, 0.02);
+    this.scrapeG.gain.setTargetAtTime(0, t + 0.12, 0.08);
+    this.scrapeBP.frequency.setTargetAtTime(1800 + Math.random() * 1600, t, 0.05);
+  }
   thud(a) {
+    if (this.ctx && this._crunchT && this.ctx.currentTime - this._crunchT < 0.3) return; // the crunch already covers it
     const C = this.ctx, t = C.currentTime;
     const o = C.createOscillator(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.2);
     const g = C.createGain(); g.gain.setValueAtTime(0.6 * a, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);

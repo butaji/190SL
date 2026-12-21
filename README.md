@@ -61,6 +61,19 @@ Every element copies the 190 SL's own dashboard, measured from photos of origina
 
 The map is the only instrument the real car does not have; it is drawn as one more of its gauges.
 
+## Camera and road effects
+
+- **Lens:** flares are added to the HDR image before tone mapping, from the sun by day and from the lighthouse, village lamps and the car's own lamps at night. Each flare has a glow, a horizontal streak that reaches further in red, a six-blade aperture star and colour-fringed ghosts. The depth buffer hides a flare behind trees, walls or the windscreen frame.
+- **Windscreen:** seen from the cockpit into a low sun, the dusty windscreen and its wiper arcs light up.
+- **Optics:** lateral chromatic fringe towards the frame edges, and film grain that changes at 24 fps.
+- **Head motion:** in the cockpit the head leans into bends, nods under braking and picks up road roughness, more of it off the road. Respects reduced-motion settings.
+- **Hard knocks:** the head is thrown towards the obstacle and recoils, the edges of vision flush red, and on the worst crashes the eyes close for a moment. The chase camera shakes.
+- **Mirror:** the interior mirror is a live view behind the car.
+- **Tyres:** rubber marks on the tarmac from slides and locked wheels, dark ruts off the road, dust plumes on dry ground, tyre smoke and impact puffs.
+- **Headlamps:** at night the beams show in the air.
+- **Crash sounds:** a metal crunch, ringing panels and falling glass, scaled by how hard you hit, and a rasping scrape along walls.
+- **Performance:** the scene is antialiased 4× in its own render target, and that is the first thing dropped when the frame rate falls. Idle effects cost nothing.
+
 ## Damage
 
 Hitting trees, houses, walls or the corniche parapet leaves marks that stay:

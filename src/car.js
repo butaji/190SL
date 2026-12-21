@@ -6,7 +6,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { table, smooth, clamp, lerp, gauss, canvasTex, noise } from './util.js';
 import { faceCanvas, TACH, SPEED } from './hud.js';
-import { bodyGeometry, sdf, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
+import { bodyGeometry, browGeometry, sdf, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
+import { headBeams } from './fx.js';
 
 // The body is modelled around its own origin; physics wants the centre of
 // mass (1.17 m behind the front axle) at the origin, so the body is shifted.
@@ -282,6 +283,7 @@ export class Car {
     const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
     const shell = add(bodyGeometry(coarse ? 0.0225 : 0.0185), m.paint);
     this.shell = shell;
+    add(browGeometry(), m.paint);
     shell.geometry.setAttribute('aDmg', new THREE.BufferAttribute(new Float32Array(shell.geometry.attributes.position.count), 1));
 
     // ray helpers to place parts on the real surface
@@ -332,7 +334,9 @@ export class Car {
       const a = (i / 96) * Math.PI * 2;
       const [x, y] = se(a, 1.0);
       const [xo, yo] = se(a, 1.09);
-      grim.push(V(x, y, Math.min(zF(xo, yo), G.z - G.k * x * x + 0.012) + 0.002));
+      // on the face of the mouth, just outside its rounded lip
+      const zs = [0.98, 1.03, 1.09].map((k) => { const [a2, b2] = se(a, k); return zF(a2, b2); });
+      grim.push(V(x * 1.015, G.y + (y - G.y) * 1.03, Math.max(...zs) - 0.006));
     }
     add(sweep(grim, rrect(0.026, 0.03, 10), true), m.chrome);
     const back = new THREE.Shape();
@@ -404,6 +408,7 @@ export class Car {
       const hous = add(new THREE.CapsuleGeometry(0.043, 0.15, 8, 20), m.chrome, tg);
       hous.scale.set(1, 1, 0.32); hous.position.z = 0.004;
       const red = add(new THREE.CapsuleGeometry(0.034, 0.085, 8, 20), m.tail, tg, false);
+      (this.tailLamps = this.tailLamps || []).push(tg);
       red.scale.set(1, 1, 0.3); red.position.set(0, 0.03, 0.014);
       const amb = add(new THREE.SphereGeometry(0.03, 16, 10), m.amber, tg, false);
       amb.scale.set(1, 0.75, 0.3); amb.position.set(0, -0.07, 0.014);
@@ -628,8 +633,25 @@ export class Car {
       w.position.set(x, 0.968, 0.29); w.rotation.y = 0.05;
     }
     // rear view mirror
-    const rv = add(new RoundedBoxGeometry(0.2, 0.06, 0.02, 2, 0.008), m.black, b, false);
-    rv.position.set(0, 1.22, 0.11);
+    // Angled so light from straight behind reaches the driver's eye: its
+    // normal halves the angle between the eye and the rear.
+    const rvG = new THREE.Group();
+    rvG.position.set(0, 1.22, 0.11);
+    const toEye = V(0.33, 1.19, -0.57).sub(rvG.position).normalize();
+    rvG.lookAt(rvG.position.clone().add(toEye.add(V(0, 0, -1)).normalize()));
+    b.add(rvG);
+    const rv = add(new RoundedBoxGeometry(0.21, 0.068, 0.02, 2, 0.01), m.black, rvG, false);
+    rv.position.z = -0.006;
+    const glass = add(new THREE.PlaneGeometry(0.196, 0.056), new THREE.MeshBasicMaterial({ color: 0xd8dcdc }), rvG, false);
+    glass.position.z = 0.0045;
+    glass.geometry.attributes.uv.array.forEach((v, i, arr) => { if (i % 2 === 0) arr[i] = 1 - v; }); // a mirror reverses left and right
+    glass.userData.w = 0.196; glass.userData.h = 0.056;
+    this.mirrorGlass = glass;
+    const stalk = add(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 8), m.chrome, b, false);
+    stalk.position.set(0, 1.255, 0.1);
+    // windscreen corners in the cabin frame, for the glare on the glass:
+    // lower left, lower right, upper right, upper left as the driver sees them
+    this.wsCorners = [V(0.7, 0.955, 0.22), V(-0.7, 0.955, 0.22), V(-0.655, 1.285, -0.02), V(0.655, 1.285, -0.02)];
     // sun visors: chrome frames with tinted perspex lenses, as fitted until
     // May 1958 (leather-covered ones replaced them)
     const perspex = new THREE.MeshPhysicalMaterial({ color: 0x2e5444, roughness: 0.08, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
@@ -844,12 +866,20 @@ export class Car {
 
     // headlight beams
     this.beams = [];
+    this.beamFx = headBeams();
     for (const s of [-1, 1]) {
       const sl = new THREE.SpotLight(0xfff0d0, 0, 90, 0.42, 0.55, 1.4);
       sl.position.set(0.585 * s, LAMP.head.y, 2.0);
       sl.target.position.set(0.585 * s + s * 1.2, 0, 25);
       fr.add(sl, sl.target);
       this.beams.push(sl);
+      // the same beam made visible in night air
+      const bc = this.beamFx.cones[(s + 1) / 2];
+      bc.position.copy(sl.position);
+      const dir = sl.target.position.clone().sub(sl.position).normalize();
+      bc.quaternion.setFromUnitVectors(V(0, -1, 0), dir);
+      bc.userData.dir = dir; bc.userData.noDamage = true;
+      fr.add(bc);
     }
     this.applyRoof(true);
   }
@@ -967,7 +997,27 @@ export class Car {
     for (const w of this.windows) { w.position.y = -0.32 * (1 - s.win); w.visible = s.win > 0.02; }
   }
 
-  // ---------- persistent body damage ----------
+  // headlamp beams in the air: air is 0 by day, up to 1 on a dark night
+  updateBeams(camPos, air) {
+    const fr = this.frame;
+    for (const c of this.beamFx.cones) {
+      c.visible = air > 0.01;
+      if (!c.visible) continue;
+      const u = c.material.uniforms;
+      u.air.value = air;
+      u.toCar.value.copy(fr.matrixWorld).invert();
+      u.camC.value.copy(camPos).applyMatrix4(u.toCar.value);
+      u.lamp.value.copy(c.position);
+      u.dir.value.copy(c.userData.dir);
+    }
+  }
+  // world positions of the lamps, for lens flare
+  lampWorld() {
+    const v = (o) => o.getWorldPosition(new THREE.Vector3());
+    return { head: this.lampFront.map((l) => v(l.isObject3D ? l : l.group || l)), tail: (this.tailLamps || []).map(v) };
+  }
+
+    // ---------- persistent body damage ----------
   // Every body-side mesh (shell, chrome, lamps, plates) that sits near an
   // impact is pushed in along the blow with a crumpled fall-off; the paint
   // around it is scraped. Hits are stored so they can be replayed later.
@@ -979,6 +1029,7 @@ export class Car {
     const walk = (o) => {
       if (o === this.cab) return;
       // a geometry shared by both sides must dent on one side only
+      if (o.userData.noDamage) return;
       if (o.isMesh && seen.has(o.geometry)) o.geometry = o.geometry.clone();
       if (o.isMesh && !seen.has(o.geometry) && o.geometry.attributes.position) {
         seen.add(o.geometry);
