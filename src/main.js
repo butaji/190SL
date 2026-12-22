@@ -30,19 +30,57 @@ import { PAINTS, LEATHERS, SOFTTOPS, HARDTOPS, PRESETS } from './palette.js';
 import { clamp, lerp, smooth } from './util.js';
 import { terrainTiles } from './stream.js';
 import { loadTextures, textureStream, TEX } from './pbr.js';
-import { Cluster, GloveClock, RoundMap, setTheme, drawLoading } from './hud.js';
+import { Cluster, GloveClock, RoundMap, setTheme } from './hud.js';
 
 const $ = (s) => document.querySelector(s);
 const wait = () => new Promise((r) => setTimeout(r, 16));
-// loading: the speedometer needle sweeps as each step completes
-let loadP = 0, loadShown = 0;
+// let the loading screen actually repaint before the next blocking step
+const paint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+// Loading is a drive down the coast road: each stage is a stop, weighted by
+// how long it really takes, and the car keeps creeping on during long waits.
+const STAGES = [
+  ['ATELIER', 'Downloading stone, tile and earth textures', 18],
+  ['PINÈDE', 'Shaping the hills and planting the pines', 26],
+  ['LUMIÈRES', 'Lighting the sky and the villages', 6],
+  ['CHROME', 'Building the 190 SL', 20],
+  ['MOTEUR', 'Preparing shaders for your graphics card', 25],
+  ['DÉPART', 'Rolling out', 5],
+];
+const stageStart = STAGES.map((_, i) => STAGES.slice(0, i).reduce((a, s) => a + s[2], 0));
+let stage = 0, stageFrac = 0, loadShown = 0;
+const stopEls = STAGES.map(([name], i) => {
+  const li = document.createElement('li');
+  li.textContent = name;
+  li.style.left = ((i + 1) / STAGES.length * 100) + '%'; // evenly spaced stops
+  document.querySelector('#load-road .stops').appendChild(li);
+  return li;
+});
 (function loadAnim() {
-  if ($('#loading').classList.contains('done')) return;
-  loadShown += (loadP - loadShown) * 0.12;
-  drawLoading($('#load-dial'), loadShown);
-  requestAnimationFrame(loadAnim);
+  const finished = document.querySelector('#loading').classList.contains('done');
+  // within a stage: real progress where we have it, otherwise ease towards 90% of it
+  if (stageFrac < 0.9) stageFrac += (0.9 - stageFrac) * 0.004;
+  if (finished) { stage = STAGES.length - 1; stageFrac = 1; loadShown = 100; }
+  const target = stageStart[stage] + STAGES[stage][2] * stageFrac;
+  loadShown += (target - loadShown) * 0.1;
+  const p = Math.min(100, loadShown);
+  // true (time-weighted) progress mapped onto the evenly spaced road
+  let k = STAGES.length - 1;
+  while (k > 0 && p < stageStart[k]) k--;
+  const x = Math.min(100, (k + Math.min(1, (p - stageStart[k]) / STAGES[k][2])) / STAGES.length * 100);
+  document.querySelector('#load-road .done').style.width = x + '%';
+  document.querySelector('#load-road .car').style.left = x + '%';
+  document.querySelector('#load-pct').textContent = Math.floor(p) + '\u2009%';
+  document.querySelector('#load-road').setAttribute('aria-valuenow', Math.floor(p));
+  stopEls.forEach((li, i) => { li.classList.toggle('passed', p >= stageStart[i] + STAGES[i][2] - 0.5); li.classList.toggle('here', i === stage); });
+  if (!finished) requestAnimationFrame(loadAnim);
 })();
-const status = (t) => { $('#load-step').textContent = t; loadP = Math.min(100, loadP + 12); };
+// status(i): move to stage i; status(text): only change the caption
+const status = (s) => {
+  if (typeof s === 'number') { stage = Math.min(s, STAGES.length - 1); stageFrac = 0; loadShown = Math.max(loadShown, stageStart[stage]); s = STAGES[stage][1] + '…'; }
+  document.querySelector('#load-step').textContent = s;
+};
+// texture downloads report real per-file progress
+THREE.DefaultLoadingManager.onProgress = (url, done, total) => { if (stage === 0 && total) stageFrac = Math.max(stageFrac, Math.min(1, done / total)); };
 // show any failure on the loading screen instead of leaving it waiting
 const fail = (msg) => { if (!$('#loading').classList.contains('done')) $('#load-step').textContent = 'Something went wrong: ' + msg; };
 addEventListener('error', (e) => fail(e.message || 'script error'));
@@ -275,14 +313,14 @@ function setGuided(on) {
 $('#ride').addEventListener('click',()=>setGuided(!guided));
 
 async function init() {
-  status('Unpacking stone, tiles and earth…');
+  status(0);
   await loadTextures(renderer);
-  status(route===3 ? 'Crossing the salt flats…' : 'Planting stone pines, cypress and lavender…'); await wait();
+  status(1); await paint();
   landscape(route===3);
-  status('Hanging the evening lights…'); await wait();
+  status(2); await paint();
   sky = new DaySky(scene, renderer);
   sky.time = world.desert ? 6.7 : cfg.start;
-  status('Polishing the chrome…'); await wait();
+  status(3); await paint();
   car = new Car();
   scene.add(car.root);
   rain = new Rain(scene);
@@ -299,7 +337,7 @@ async function init() {
   debris = new Debris(scene,world);
   const savedDamage = loadDamage();
   if (savedDamage.hits?.length) {
-    status('Restoring bodywork condition…');
+    status('Restoring the bodywork as you left it…');
     car.applyHits(savedDamage.hits);
     Object.assign(car.damage,savedDamage);
     car.syncParts();
@@ -329,10 +367,10 @@ async function init() {
   buildGarageUI();
   updateShadows = configureShadows(scene,camera,sky);
   updateShadows.setSize?.(profiles[activeTier].shadow);
-  status('Warming up the engine…'); await wait();
+  status(4); await paint();
   // compile every shader before the first frame; in parallel where the browser allows it
   try { await renderer.compileAsync(scene, camera); } catch (e) { renderer.compile(scene, camera); }
-  status('Prêt.');
+  status(5);
   // warm-up render
   const origin = new THREE.Vector3(vehicle.x, vehicle.y, vehicle.z);
   const detail=profiles[activeTier].detail;
@@ -419,7 +457,7 @@ function routeMenu() {
       mark.onclick = () => showPostcard($('#album'), trail, i);
       const earned = trail.stars.has(i);
       const count = trail.items.slice(i*6,i*6+6).filter(p=>p.taken).length;
-      mark.textContent = earned ? '★' : trail.cards.has(i) ? '✉' : count ? count+'/6' : '·';
+      mark.textContent = earned ? '★' : trail.cards.has(i) ? '▭' : count ? count+'/6' : '·';
       mark.className = earned ? 'earned' : trail.cards.has(i) ? 'filled' : '';
       mark.title = 'Postcard '+(i+1)+' · '+(mark.disabled ? count+' of 6' : 'Read again');
       mark.setAttribute('aria-label',mark.title);

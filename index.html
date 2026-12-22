@@ -19,9 +19,26 @@
 <div id="loading">
   <div class="load-inner">
     <p class="kicker">MERCEDES-BENZ 190 SL · CÔTE D'AZUR · ÉTÉ 1957</p>
-    <canvas id="load-dial"></canvas>
     <h1>LA ROUTE DU SOLEIL</h1>
-    <p id="load-step">Unfolding the road map…</p>
+    <div id="load-road" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <svg class="sea" viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 78 C120 60 200 96 320 80 S520 52 640 74 S860 96 1000 70" />
+      </svg>
+      <div class="sun" aria-hidden="true"></div>
+      <div class="track"><div class="done"></div></div>
+      <ol class="stops"></ol>
+      <svg class="car" viewBox="0 0 120 40" aria-hidden="true">
+        <path class="body" d="M4 27 C4 21 10 19 20 18 L38 16 C44 11 52 9 58 10 L66 16 L92 17 C104 17 114 20 116 25 L116 29 L4 29 Z" />
+        <path class="glass" d="M44 15 L50 6 L52 6 L48 15 Z" />
+        <circle class="wheel" cx="25" cy="29" r="7" /><circle class="hub" cx="25" cy="29" r="3" />
+        <circle class="wheel" cx="95" cy="29" r="7" /><circle class="hub" cx="95" cy="29" r="3" />
+        <rect class="scarf" x="56" y="11" width="10" height="3" rx="1.5" />
+      </svg>
+    </div>
+    <div class="load-read">
+      <span id="load-pct">0&thinsp;%</span>
+      <span id="load-step">Starting…</span>
+    </div>
   </div>
 </div>
 
