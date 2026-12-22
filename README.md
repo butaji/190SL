@@ -179,6 +179,12 @@ Every element copies the 190 SL's own dashboard, measured from photos of origina
 
 The map is the only instrument the real car does not have; it is drawn as one more of its gauges.
 
+## Photo mode
+
+Stop the car, then press **P** or the PHOTO button in the drive HUD. The game pauses (time of day, traffic and engine sound stop) and a camera appears: drag to orbit, scroll or pinch to dolly, tap the picture to focus, and set focal length (28-135 mm), aperture (f/1.4-f/16) and quality. The shutter accumulates 64 to 256 raw samples: sub-pixel jitter for anti-aliasing, a lens-disc offset for depth of field, a jittered sun inside a widened disc for soft shadows, and every third sample lit by a shadow-casting sky light drawn from the cosine-weighted hemisphere. The samples are averaged in linear HDR, then tone mapped with the live exposure. Save downloads a PNG (share sheet on touch devices). Escape or CLOSE returns to the drive. Resolution is up to 2x the device pixels, capped at 8 MP (4 MP on touch).
+
+Limitation: the environment map supplies most of the ambient light and cannot be occluded per sample, so the sky-occlusion term adds only a small part of the contact darkening.
+
 ## Camera and road effects
 
 - **Lens:** flares are added to the HDR image before tone mapping, from the sun by day and from the lighthouse, village lamps and the car's own lamps at night. Each flare has a glow, a horizontal streak that reaches further in red, a six-blade aperture star and colour-fringed ghosts. The depth buffer hides a flare behind trees, walls or the windscreen frame.

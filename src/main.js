@@ -31,6 +31,7 @@ import { clamp, lerp, smooth } from './util.js';
 import { terrainTiles } from './stream.js';
 import { loadTextures, textureStream, TEX } from './pbr.js';
 import { Cluster, GloveClock, RoundMap, setTheme } from './hud.js';
+import { PhotoMode } from './photo.js';
 
 const $ = (s) => document.querySelector(s);
 const wait = () => new Promise((r) => setTimeout(r, 16));
@@ -244,7 +245,7 @@ let mode = 'loading'; // loading | garage | drive | paused
 let camMode = 'chase';
 const CAMS = ['chase', 'cockpit', 'cinema', 'far'];
 let lightsMode = 'auto';
-let cluster, gloveClock, roundMap, dayIdx = 0, odo = 0;
+let cluster, gloveClock, roundMap, dayIdx = 0, odo = 0, photo;
 let hideUI = false;
 
 const regions = new Map();
@@ -367,6 +368,12 @@ async function init() {
   buildGarageUI();
   updateShadows = configureShadows(scene,camera,sky);
   updateShadows.setSize?.(profiles[activeTier].shadow);
+  photo = new PhotoMode({
+    renderer, camera, scene, sky, composer: { render: () => composer.render() },
+    car: () => car, vehicle: () => vehicle, world: () => world, mode: () => mode,
+    tier: () => activeTier, shadows: (t) => updateShadows?.(t), audio: () => audio, toast,
+  });
+  window.__photo = photo;
   status(4); await paint();
   // compile every shader before the first frame; in parallel where the browser allows it
   try { await renderer.compileAsync(scene, camera); } catch (e) { renderer.compile(scene, camera); }
@@ -530,6 +537,7 @@ $('#rnext').addEventListener('click', () => audio.next());
 document.querySelectorAll('.keysrow button, .seg button').forEach((b) => b.classList.add('key'));
 $('#k-roof').addEventListener('click', () => setRoof(car.cycleRoof()));
 $('#k-cam').addEventListener('click', () => cycleCam());
+$('#k-photo').addEventListener('click', () => photo?.toggle());
 function toggleRain() {
   cfg.weather = cfg.weather === 'rain' ? 'clear' : 'rain';
   reflections.invalidate();
@@ -667,6 +675,8 @@ addEventListener('keydown', (e) => {
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
   if (mode === 'loading') return;
   if (e.repeat) return;
+  if (photo.active) { if (photo.key(k)) e.preventDefault(); return; }
+  if (k === 'p') { photo.toggle(); return; }
   if (k === 'enter' && mode === 'garage') { e.preventDefault(); startDriving(); return; }
   if (k === 'g' || k === 'escape') { if (mode === 'drive') openGarage(); else if (mode === 'garage' && k === 'g') startDriving(); return; }
   if (k === 'v' && !world.desert) toggleRain();
@@ -1032,6 +1042,7 @@ function frame() {
   if (mode === 'loading') return;
   const elapsed = clock.getDelta();
   if(document.hidden) return;
+  if (photo?.active) { photo.tick(); return; }
   stats.begin(elapsed);
   if (cfg.quality === 'Auto' && meter.sample(elapsed, document.hidden)) applyTier();
   const dt = Math.min(elapsed, 0.05);

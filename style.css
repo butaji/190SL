@@ -353,3 +353,60 @@ body.photo #memory { display: none; }
   background: #08181ee8; color: #f6f1dc; pointer-events: none;
   font: 12px/1.55 ui-monospace, monospace; font-variant-numeric: tabular-nums;
 }
+
+/* photo mode: a 1950s hand camera in chrome and ivory over the frozen scene */
+body.shooting #hud, body.shooting #toast, body.shooting #memory, body.shooting #help { opacity: 0 !important; pointer-events: none; }
+#photo { position: fixed; inset: 0; z-index: 20; color: var(--ink); }
+#photo[hidden], #photo-result[hidden], #photo-cam[hidden], #ph-progress[hidden], #ph-reticle[hidden] { display: none; }
+#photo-view { position: absolute; inset: 0; touch-action: none; cursor: grab; }
+#photo-view:active { cursor: grabbing; }
+#ph-reticle { position: absolute; width: 58px; height: 58px; margin: -29px 0 0 -29px; pointer-events: none; border-radius: 50%;
+  border: 1.5px solid rgba(255, 250, 235, 0.92); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(0, 0, 0, 0.3); }
+#ph-reticle::before, #ph-reticle::after { content: ''; position: absolute; background: rgba(255, 250, 235, 0.92); }
+#ph-reticle::before { left: 50%; top: -9px; bottom: -9px; width: 1px; margin-left: -0.5px; }
+#ph-reticle::after { top: 50%; left: -9px; right: -9px; height: 1px; margin-top: -0.5px; }
+#photo-cam { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; width: min(440px, calc(100vw - 20px)); padding: 12px 16px 16px;
+  border-radius: 20px 20px 12px 12px; background: linear-gradient(100deg, rgba(255, 255, 255, 0.6), transparent 32%), linear-gradient(#f8f3e4, var(--ivory) 40%, var(--ivory2));
+  box-shadow: 0 0 0 2px #e6e9ec, 0 0 0 4px #6a6f74, 0 0 0 5px #1b1b1b, 0 22px 44px rgba(0, 0, 0, 0.5); }
+.cam-top { display: flex; align-items: center; gap: 12px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 3px solid transparent; border-image: var(--chromeH) 1; }
+.cam-top h2 { flex: 1; margin: 0; font: 300 26px/1 var(--cond); letter-spacing: 0.22em; color: var(--ink); }
+.cam-top .key { min-height: 34px; padding: 0 14px; font-size: 12px; }
+.cam-badge { display: inline-grid; place-items: center; min-width: 58px; height: 34px; padding: 0 10px; border-radius: 4px; background: #111; color: var(--num);
+  font: 600 16px/1 var(--cond); letter-spacing: 0.1em; box-shadow: inset 0 0 0 1px #3a3a3a, 0 2px 0 #6a6f74; }
+.cam-slider { display: block; margin: 6px 0 8px; font: 500 12.5px var(--cond); letter-spacing: 0.16em; color: var(--ink2); text-transform: uppercase; }
+.cam-slider b { font: 400 19px var(--cond); letter-spacing: 0.04em; color: var(--ink); text-transform: none; margin-left: 6px; }
+.cam-focus { margin: 2px 0 8px; font: 400 13.5px var(--font); color: var(--ink2); min-height: 1.3em; }
+#photo-cam input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 26px; margin: 4px 0 0; background: transparent; }
+#photo-cam input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: #0d0d0e; box-shadow: inset 0 1px 2px #000, 0 1px 0 #fff; }
+#photo-cam input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -10px; border-radius: 50%; border: 1px solid #333;
+  background: radial-gradient(circle at 40% 35%, #ffffff, #b5babe 45%, #5d6268); box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4); }
+#photo-cam input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: #0d0d0e; }
+#photo-cam input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; border: 1px solid #333; background: radial-gradient(circle at 40% 35%, #fff, #b5babe 45%, #5d6268); }
+.cam-quality { display: flex; gap: 6px; margin-top: 8px; }
+.cam-quality button { flex: 1 1 0; min-height: 36px; padding: 0 4px; }
+.cam-shutter { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 12px; }
+#ph-progress { display: flex; align-items: center; gap: 10px; width: 100%; font: 500 13px var(--cond); letter-spacing: 0.14em; color: var(--ink); }
+#ph-progress .track { flex: 1; height: 9px; border-radius: 5px; background: #0d0d0e; box-shadow: inset 0 1px 2px #000; overflow: hidden; }
+#ph-progress i { display: block; height: 100%; width: 0; background: var(--chrome); transition: width 0.2s; }
+#ph-progress span { min-width: 9.5em; text-align: right; }
+#ph-progress .key { min-height: 30px; padding: 0 12px; font-size: 11px; }
+.shutter { position: relative; width: 78px; height: 78px; padding: 0; border: 0; border-radius: 50%;
+  background: radial-gradient(circle at 40% 34%, #ffffff, #c9ced2 34%, #6d7377 70%, #2a2c2e);
+  box-shadow: 0 0 0 4px #1b1b1b, 0 0 0 7px #d9dde0, 0 0 0 9px #5d6268, 0 8px 14px rgba(0, 0, 0, 0.45); transition: transform 0.08s; }
+.shutter::after { content: ''; position: absolute; inset: 20px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f07a5e, #a52a1a 60%, #5e1409); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+.shutter:active { transform: scale(0.95); }
+.shutter:disabled { opacity: 0.45; }
+#photo-result { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 14px; box-sizing: border-box; background: #0b0b0c; }
+#ph-img { max-width: 100%; max-height: calc(100% - 80px); object-fit: contain; border: 8px solid #f4efe2; box-shadow: 0 12px 34px rgba(0, 0, 0, 0.7); background: #222; }
+.res-bar { display: flex; gap: 12px; }
+.res-bar .key { min-width: 132px; min-height: 44px; font-size: 14px; }
+/* wide screens: the camera hangs on the right so the car stays in the frame */
+@media (min-width: 900px) {
+  #photo-cam { left: auto; right: 18px; bottom: auto; top: 50%; translate: 0 -50%; width: 300px; }
+  .cam-quality button { font-size: 11px; }
+}
+@media (max-width: 720px) {
+  #photo-cam { bottom: 0; width: 100vw; border-radius: 18px 18px 0 0; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .shutter { width: 66px; height: 66px; }
+  .shutter::after { inset: 17px; }
+}
