@@ -199,7 +199,10 @@ const profiles = {
   Ultra: { detail: 1.5, mb: 2048, goal: 60, cube: 256, samples: 4, ratio: 2, shadow: 4096 },
 };
 let reflections, rain, tyres, drawBadges, trails, run = null, route = 0;
-let activeTier, meter;
+let activeTier;
+// the window can change size (a turned tablet, sliding browser bars) while
+// the game is still loading, before setQuality() has run
+let meter = new PerformanceMeter(0);
 function setQuality(name) {
   cfg.quality = name;
   meter = new PerformanceMeter(initialTier(navigator.hardwareConcurrency || 6,
