@@ -197,6 +197,10 @@ export class PhotoMode {
     this.yaw = Math.atan2(off.x, off.z);
     this.pitch = clamp(Math.asin(clamp(off.y / Math.max(EPS, off.length()), -1, 1)), -0.1, 1.2);
     this.focal = clamp(this.focal, FOCAL.min, FOCAL.max);
+    // game markers do not belong in a photograph
+    this.markers = ctx.scene.getObjectByName('souvenirs');
+    this.markersOn = this.markers?.visible;
+    if (this.markers) this.markers.visible = false;
     this.active = true;
     this.applyPreview();
     this.dirty = true;
@@ -219,6 +223,7 @@ export class PhotoMode {
     if (this.job) this.stopJob();
     this.clearResult();
     this.restoreCamera();
+    if (this.markers) this.markers.visible = this.markersOn;
     this.active = false;
     this.el.hidden = true;
     document.body.classList.remove('shooting');
