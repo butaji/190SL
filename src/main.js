@@ -116,7 +116,7 @@ composer.addPass(new OutputPass());
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.3, 0.5, 0.82);
 composer.addPass(bloom);
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, warmth: { value: 0.5 }, vig: { value: 0.52 }, fringe: { value: 1 }, flash: { value: 0 }, blink: { value: 0 }, sharp: { value: 0 }, px: { value: new THREE.Vector2() } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, warmth: { value: 0.5 }, vig: { value: 0.2 }, fringe: { value: 1 }, flash: { value: 0 }, blink: { value: 0 }, sharp: { value: 0 }, px: { value: new THREE.Vector2() } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: `
     uniform sampler2D tDiffuse; uniform float time, warmth, vig, fringe, flash, blink, sharp; uniform vec2 px; varying vec2 vUv;
