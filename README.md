@@ -179,6 +179,12 @@ Every element copies the 190 SL's own dashboard, measured from photos of origina
 
 The map is the only instrument the real car does not have; it is drawn as one more of its gauges.
 
+## Photo mode
+
+Stop the car, then press **P** or the PHOTO button in the drive HUD. The game pauses (time of day, traffic and engine sound stop) and a camera appears: drag to orbit, scroll or pinch to dolly, tap the picture to focus, and set focal length (28-135 mm), aperture (f/1.4-f/16) and quality. The shutter accumulates 64 to 256 raw samples: sub-pixel jitter for anti-aliasing, a lens-disc offset for depth of field, a jittered sun inside a widened disc for soft shadows, and every third sample lit by a shadow-casting sky light drawn from the cosine-weighted hemisphere. The samples are averaged in linear HDR, then tone mapped with the live exposure. Save downloads a PNG (share sheet on touch devices). Escape or CLOSE returns to the drive. Resolution is up to 2x the device pixels, capped at 8 MP (4 MP on touch).
+
+Limitation: the environment map supplies most of the ambient light and cannot be occluded per sample, so the sky-occlusion term adds only a small part of the contact darkening.
+
 ## Camera and road effects
 
 - **Lens:** flares are added to the HDR image before tone mapping, from the sun by day and from the lighthouse, village lamps and the car's own lamps at night. Each flare has a glow, a horizontal streak that reaches further in red, a six-blade aperture star and colour-fringed ghosts. The depth buffer hides a flare behind trees, walls or the windscreen frame.
@@ -288,6 +294,19 @@ The KTX2 loader and supporting modules come from three.js r170. The vendored
 Basis Universal transcoder is distributed under the [Apache 2.0 license](vendor/three/addons/libs/basis/LICENSE).
 Run `sh tools/textures.sh` with Basis Universal 1.16.3 to rebuild the 15 compressed
 maps from the original JPGs. Colour maps use ETC1S and data maps use linear UASTC.
+
+## People, light and landscape sources
+
+- The driver and his passenger are original characters shaped from the
+  [Human Base Meshes](https://www.blender.org/download/demo-files/) bundle by
+  Blender Studio (CC0). `tools/people.py` poses, dresses and exports them; the
+  game reads `tex/people/*.bin` through `src/people.js`. The passenger can be
+  turned off in the garage.
+- `src/gi.js` bakes horizon shading and bounced sunlight for the land when the
+  game loads, and tints distant air by the direction of the sun.
+- Roadside boulders, stones, shrubs and weeds (`tex/scans/`), and the tree
+  leaves and bark (`tex/trees/`), are adapted from Poly Haven scans (CC0). The
+  scripts that prepare them are in `tools/`.
 
 ## Reference photos
 

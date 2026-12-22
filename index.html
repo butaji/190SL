@@ -150,6 +150,7 @@
       <button id="k-cam" title="Camera (C)">VUE</button>
       <button id="k-lights" title="Headlights (L)">PHARES</button>
       <button id="k-rain" title="Toggle rain (V)">PLUIE</button>
+      <button id="k-photo" title="Photo mode (P)">PHOTO</button>
     </div>
   </div>
   <div class="touchpad">
@@ -169,6 +170,33 @@
   <p>Radio <b>N</b> next, <b>M</b> mute · hide interface <b>H</b> · atelier <b>G</b></p>
 </div>
 <div id="memory" class="postcard" role="status" hidden></div>
+<div id="photo" hidden>
+  <div id="photo-view" title="Drag to orbit · pinch or scroll to dolly · tap to focus"></div>
+  <div id="ph-reticle" hidden></div>
+  <section id="photo-cam" aria-label="Camera">
+    <header class="cam-top">
+      <span class="cam-badge">190 SL</span>
+      <h2>PHOTO</h2>
+      <button id="photo-close" class="key">CLOSE</button>
+    </header>
+    <div class="cam-body">
+      <label class="cam-slider"><span>Focal length <b id="ph-focal-out">35 mm</b></span><input id="ph-focal" type="range" min="28" max="135" step="1" value="35"></label>
+      <label class="cam-slider"><span>Aperture <b id="ph-aper-out">f/2.8</b></span><input id="ph-aper" type="range" min="0" max="7" step="1" value="2"></label>
+      <p id="ph-focus-out" class="cam-focus">Focus on the car · tap the picture to move it</p>
+      <div class="cam-quality" id="ph-quality" role="group" aria-label="Quality">
+        <button class="key" data-q="Low">Low</button><button class="key" data-q="Medium">Medium</button><button class="key" data-q="High">High</button><button class="key" data-q="Ultra">Ultra</button>
+      </div>
+    </div>
+    <div class="cam-shutter">
+      <div id="ph-progress" hidden><div class="track"><i></i></div><span></span><button id="ph-cancel" class="key">STOP</button></div>
+      <button id="ph-shutter" class="shutter" aria-label="Take the photo"></button>
+    </div>
+  </section>
+  <section id="photo-result" hidden>
+    <img id="ph-img" alt="Photograph of the 190 SL">
+    <div class="res-bar"><button id="ph-save" class="key">SAVE</button><button id="ph-back" class="key">BACK</button></div>
+  </section>
+</div>
 <div id="toast"></div>
 <script type="module" src="src/main.js?v=stream1"></script>
 </body>

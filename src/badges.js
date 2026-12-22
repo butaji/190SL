@@ -70,6 +70,7 @@ function miniature(kind,far=false) {
 
 export function badges(scene) {
   const pool = new THREE.Group();
+  pool.name = 'souvenirs';
   scene.add(pool);
   const batch = (geo,mat) => {
     const mesh = new THREE.InstancedMesh(geo,mat,64);

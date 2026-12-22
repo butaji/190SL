@@ -21,8 +21,10 @@ import { TyreEffects } from './tyres.js';
 import { Rain } from './rain.js';
 import { CarReflections } from './reflections.js';
 import { Car, SHIFT, DIM } from './car.js';
+import { patchProps } from './gi.js';
 import { World, PLACES, coastZ, HALF } from './world.js';
 import { buildScenery } from './scenery.js';
+import { loadScans } from './scans.js';
 import { DaySky } from './sky.js';
 import { Vehicle } from './vehicle.js';
 import { Audio, TRACKS } from './audio.js';
@@ -31,6 +33,7 @@ import { clamp, lerp, smooth } from './util.js';
 import { terrainTiles } from './stream.js';
 import { loadTextures, textureStream, TEX } from './pbr.js';
 import { Cluster, GloveClock, RoundMap, setTheme } from './hud.js';
+import { PhotoMode } from './photo.js';
 
 const $ = (s) => document.querySelector(s);
 const wait = () => new Promise((r) => setTimeout(r, 16));
@@ -115,7 +118,7 @@ composer.addPass(new OutputPass());
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.3, 0.5, 0.82);
 composer.addPass(bloom);
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, warmth: { value: 0.5 }, vig: { value: 0.52 }, fringe: { value: 1 }, flash: { value: 0 }, blink: { value: 0 }, sharp: { value: 0 }, px: { value: new THREE.Vector2() } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, warmth: { value: 0.5 }, vig: { value: 0.2 }, fringe: { value: 1 }, flash: { value: 0 }, blink: { value: 0 }, sharp: { value: 0 }, px: { value: new THREE.Vector2() } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: `
     uniform sampler2D tDiffuse; uniform float time, warmth, vig, fringe, flash, blink, sharp; uniform vec2 px; varying vec2 vUv;
@@ -176,7 +179,7 @@ const stats=profiler(renderer,composer,()=>{
 
 // ------------------------------------------------------------------ state
 const saved = (() => { try { return JSON.parse(localStorage.getItem('190sl-config') || '{}'); } catch { return {}; } })();
-const cfg = Object.assign({ handling: 'touring', volume: 70, engineVolume: 50, musicOn: true, weather: 'clear', paint: 'DB 040', leather: 'Red', top: 'Beige canvas', hard: 'Body colour', whitewall: true, roof: 'open', start: 17, day: 12 }, saved);
+const cfg = Object.assign({ handling: 'touring', volume: 70, engineVolume: 50, musicOn: true, weather: 'clear', paint: 'DB 040', leather: 'Red', top: 'Beige canvas', hard: 'Body colour', whitewall: true, roof: 'open', passenger: true, start: 17, day: 12 }, saved);
 const save = () => { try { localStorage.setItem('190sl-config', JSON.stringify(cfg)); } catch {} };
 // crash damage persists between drives and visits
 const DKEY = '190sl-damage';
@@ -244,7 +247,7 @@ let mode = 'loading'; // loading | garage | drive | paused
 let camMode = 'chase';
 const CAMS = ['chase', 'cockpit', 'cinema', 'far'];
 let lightsMode = 'auto';
-let cluster, gloveClock, roundMap, dayIdx = 0, odo = 0;
+let cluster, gloveClock, roundMap, dayIdx = 0, odo = 0, photo;
 let hideUI = false;
 
 const regions = new Map();
@@ -263,6 +266,7 @@ function landscape(desert) {
     });
     updateShadows?.register?.(land);
     regions.set(desert,{land,map,scenery});
+    patchProps(land);
     scene.add(land);
   }
   for (const [key,r] of regions) if(key!==desert) {
@@ -315,6 +319,7 @@ $('#ride').addEventListener('click',()=>setGuided(!guided));
 async function init() {
   status(0);
   await loadTextures(renderer);
+  await loadScans(renderer);
   status(1); await paint();
   landscape(route===3);
   status(2); await paint();
@@ -367,6 +372,12 @@ async function init() {
   buildGarageUI();
   updateShadows = configureShadows(scene,camera,sky);
   updateShadows.setSize?.(profiles[activeTier].shadow);
+  photo = new PhotoMode({
+    renderer, camera, scene, sky, composer: { render: () => composer.render() },
+    car: () => car, vehicle: () => vehicle, world: () => world, mode: () => mode,
+    tier: () => activeTier, shadows: (t) => updateShadows?.(t), audio: () => audio, toast,
+  });
+  window.__photo = photo;
   status(4); await paint();
   // compile every shader before the first frame; in parallel where the browser allows it
   try { await renderer.compileAsync(scene, camera); } catch (e) { renderer.compile(scene, camera); }
@@ -530,6 +541,7 @@ $('#rnext').addEventListener('click', () => audio.next());
 document.querySelectorAll('.keysrow button, .seg button').forEach((b) => b.classList.add('key'));
 $('#k-roof').addEventListener('click', () => setRoof(car.cycleRoof()));
 $('#k-cam').addEventListener('click', () => cycleCam());
+$('#k-photo').addEventListener('click', () => photo?.toggle());
 function toggleRain() {
   cfg.weather = cfg.weather === 'rain' ? 'clear' : 'rain';
   reflections.invalidate();
@@ -667,6 +679,8 @@ addEventListener('keydown', (e) => {
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
   if (mode === 'loading') return;
   if (e.repeat) return;
+  if (photo.active) { if (photo.key(k)) e.preventDefault(); return; }
+  if (k === 'p') { photo.toggle(); return; }
   if (k === 'enter' && mode === 'garage') { e.preventDefault(); startDriving(); return; }
   if (k === 'g' || k === 'escape') { if (mode === 'drive') openGarage(); else if (mode === 'garage' && k === 'g') startDriving(); return; }
   if (k === 'v' && !world.desert) toggleRain();
@@ -1032,6 +1046,7 @@ function frame() {
   if (mode === 'loading') return;
   const elapsed = clock.getDelta();
   if(document.hidden) return;
+  if (photo?.active) { photo.tick(); return; }
   stats.begin(elapsed);
   if (cfg.quality === 'Auto' && meter.sample(elapsed, document.hidden)) applyTier();
   const dt = Math.min(elapsed, 0.05);

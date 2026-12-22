@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, smooth, noise, fbm, rng, canvasTex } from './util.js';
 import { terrainMaterial, addWorldDetail } from './pbr.js';
+import { buildGI, patchGI, patchAerial, SUN } from './gi.js';
 
 const SIZE = 3800, N = 720, CELL = SIZE / N, HALF = SIZE / 2;
 
@@ -29,9 +30,80 @@ export const PLACES = [
   { name: 'Col des Cigales', x: -1230, z: -260, kind: 'pass' },
 ];
 
+// Value noise and fbm for shader-side albedo breakup (no extra textures).
+const BREAKUP_GLSL = /* glsl */`
+  float bkHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float bkNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+    return mix(mix(bkHash(i), bkHash(i+vec2(1,0)), f.x), mix(bkHash(i+vec2(0,1)), bkHash(i+vec2(1,1)), f.x), f.y); }
+  float bkFbm(vec2 p){ return 0.55*bkNoise(p) + 0.3*bkNoise(p*2.03+vec2(5.2,1.3)) + 0.15*bkNoise(p*4.1+vec2(1.7,9.2)); }
+`;
+
+// Terrain albedo: dry straw, maquis, bare limestone and red earth on the
+// slopes, broken up at several scales, and greyer with altitude.
+function terrainDetail(mat, desert) {
+  const prev = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey;
+  mat.onBeforeCompile = function (sh, renderer) {
+    prev.call(this, sh, renderer);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + BREAKUP_GLSL)
+      .replace('#include <lights_fragment_begin>', `
+        {
+          vec2 q = vGIW.xz;
+          float big = bkFbm(q / 430.0 + 3.0);
+          float straw = smoothstep(0.50, 0.66, bkFbm(q / 240.0 + 11.0));
+          float maquis = smoothstep(0.55, 0.72, bkFbm(q / 130.0 + 27.0));
+          float slope = 1.0 - clamp(vGIN.y, 0.0, 1.0);
+          float bare = smoothstep(0.42, 0.6, slope * 1.1 + (big - 0.5) * 0.5);
+          float fine = bkNoise(q / 6.0) * 0.6 + bkNoise(q / 1.7) * 0.4;
+          vec3 base = diffuseColor.rgb;
+          base *= mix(vec3(1.0), vec3(0.8, 0.85, 0.74), maquis * 0.55);
+          base = mix(base, base * vec3(1.14, 1.04, 0.84), straw * 0.45);
+          base = mix(base, base * vec3(1.18, 0.92, 0.8), bare * 0.35);
+          base = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.5);
+          base *= 0.88 + 0.24 * fine;
+          base *= mix(1.0, 0.86, smoothstep(40.0, 180.0, vGIW.y) * ${desert ? "0.0" : "1.0"});
+          diffuseColor.rgb = base;
+        }
+        #include <lights_fragment_begin>`);
+  };
+  mat.customProgramCacheKey = function () { return (key ? key.call(this) : 'terrain') + '+detail'; };
+  return mat;
+}
+
+// Road: polished wheel tracks along the lanes and tone breakup, added to the
+// canvas wear. The lateral offset comes in as an attribute.
+function roadDetail(mat) {
+  const prev = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey;
+  mat.onBeforeCompile = function (sh, renderer) {
+    prev.call(this, sh, renderer);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aLat; varying float vLat;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n vLat = aLat;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vLat;\n' + BREAKUP_GLSL)
+      .replace('#include <lights_fragment_begin>', `
+        {
+          float tracks = exp(-pow((abs(vLat) - 1.2) / 0.35, 2.0)) + exp(-pow((abs(vLat) - 2.6) / 0.35, 2.0));
+          float edge = smoothstep(3.1, 3.7, abs(vLat));
+          float tone = 0.9 + 0.18 * bkFbm(vGIW.xz / 9.0) + 0.06 * bkNoise(vGIW.xz * 1.9);
+          float patchMask = smoothstep(0.62, 0.74, bkFbm(vGIW.xz / 22.0 + 4.0));
+          diffuseColor.rgb *= tone * (1.0 - 0.06 * tracks) * (1.0 - 0.1 * patchMask);
+          // the outer strip is gravel and rolled earth
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.35, 1.25, 1.05), edge * 0.7);
+          roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.72, tracks * (1.0 - edge));
+        }
+        #include <lights_fragment_begin>`);
+  };
+  mat.customProgramCacheKey = function () { return (key ? key.call(this) : 'road') + '+road'; };
+  return mat;
+}
+
 export class World {
   constructor(scene, opts = {}) {
     this.scene = scene;
+    this.size = SIZE;
     this.desert = !!opts.desert;
     this.relief = opts.relief || rawHeight;
     this.controls = opts.controls;
@@ -41,7 +113,12 @@ export class World {
     this.nightMats = [];
     this.progress = opts.progress || (() => {});
     this.buildRoad();
+    // the bundle is filled after the terrain bake; patches read it at compile time
+    this.gi = { uniforms: {} };
     this.buildTerrain();
+    const gi = buildGI(this);
+    Object.assign(this.gi.uniforms, gi.uniforms);
+    this.gi.bakeMs = gi.bakeMs;
     if (!this.desert) this.buildSea();
     this.buildRoadMesh();
     this.buildFar();
@@ -161,7 +238,7 @@ export class World {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position.array, col = new Float32Array(V * V * 3), uv = geo.attributes.uv.array, spl = new Float32Array(V * V * 3);
     const c = new THREE.Color();
-    const sand = new THREE.Color(0xd9c7a0), rock = new THREE.Color(0xc0b6a2), red = new THREE.Color(0xa45a3c), dry = new THREE.Color(0xa39760), green = new THREE.Color(0x6b6f3c), dark = new THREE.Color(0x4a5330), dust = new THREE.Color(0xb3a585), straw = new THREE.Color(0xc4aa6a);
+    const sand = new THREE.Color(0xd2c3a2), rock = new THREE.Color(0xbdb5a3), red = new THREE.Color(0x8d5b44), dry = new THREE.Color(0x938a68), green = new THREE.Color(0x5f6446), dark = new THREE.Color(0x3f4533), dust = new THREE.Color(0xaaa089), straw = new THREE.Color(0xa99a74);
     for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
       const k = j * V + i, x = -HALF + i * CELL, z = -HALF + j * CELL, y = hgt[k];
       pos[k * 3 + 1] = y;
@@ -193,7 +270,7 @@ export class World {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setAttribute('splat', new THREE.BufferAttribute(spl, 3));
     geo.computeVertexNormals();
-    const mat = terrainMaterial();
+    const mat = terrainDetail(patchAerial(patchGI(terrainMaterial(), this.gi)), this.desert);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
     this.group.add(mesh);
@@ -281,6 +358,8 @@ export class World {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    const lat = []; for (let i = 0; i <= n; i++) for (const s of [-1, 1]) lat.push(s * half);
+    g.setAttribute('aLat', new THREE.Float32BufferAttribute(lat, 1));
     g.setIndex(idx);
     g.computeVertexNormals();
     // make sure normals face up
@@ -305,6 +384,7 @@ export class World {
           roughnessFactor = mix(roughnessFactor,0.085,film);`)
         .replace('vec3 wn = normalize', 'tn.xy *= 1.0 - 0.94*film; vec3 wn = normalize');
     };
+    roadDetail(patchAerial(patchGI(mesh.material, this.gi)));
     mesh.receiveShadow = true;
     this.group.add(mesh);
   }
@@ -394,7 +474,9 @@ export class World {
           float foamTex = vn(vW.xz*2.0 + time*0.3) * vn(vW.xz*0.7 - time*0.2);
           col = mix(col, vec3(0.95) * (lightCol*0.6 + skyCol*0.4) * ambient, clamp(foamBand * (0.4 + foamTex*1.4), 0.0, 0.9) * step(0.02, depth));
           float f = 1.0 - exp(-pow(fogDensity * dist, 2.0));
-          col = mix(col, fogCol, f);
+          float towards = smoothstep(-0.1, 1.0, dot(-V, lightDir));
+          vec3 aerial = mix(fogCol * vec3(0.9, 0.97, 1.1), fogCol * vec3(1.1, 0.99, 0.86), towards);
+          col = mix(col, aerial, f);
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -430,7 +512,7 @@ export class World {
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    const m = new THREE.Mesh(g, patchAerial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })));
     m.position.y = -0.3;
     this.group.add(m);
   }

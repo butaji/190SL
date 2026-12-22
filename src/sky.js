@@ -3,6 +3,7 @@ import { TEX } from './pbr.js';
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { clamp, lerp, smooth, rng } from './util.js';
+import { setSun } from './gi.js';
 
 const LAT = THREE.MathUtils.degToRad(43.5), DEC = THREE.MathUtils.degToRad(20);
 
@@ -196,9 +197,9 @@ export class DaySky {
     this.hemi.color.copy(sample(elev, 'hemiSky'));
     this.hemi.groundColor.copy(sample(elev, 'hemiGround'));
     const amb = sample(elev, 'amb');
-    this.hemi.intensity = 0.6 * amb;
+    this.hemi.intensity = 0.5 * amb;
     const fog = sample(elev, 'fog');
-    this.scene.fog.density = rain ? 0.0032 : 0.00135;
+    this.scene.fog.density = rain ? 0.0032 : lerp(0.00135, 0.00095, smooth(0, 20, elev));
     this.scene.fog.color.copy(fog);
     this.renderer.toneMappingExposure = lerp(this.renderer.toneMappingExposure,
       sample(elev, 'exp') * (rain ? 1.08 : 1), dt ? 1-Math.exp(-dt*3) : 1);
@@ -212,7 +213,8 @@ export class DaySky {
     // refresh the reflection environment every so often
     this.envTimer += dt;
     const jump = Math.abs(this.time - this.lastEnvTime) > 0.25;
-    this.scene.environmentIntensity = lerp(0.75, 0.25, night);
+    setSun(ld, this.sun.color, this.sun.intensity);
+    this.scene.environmentIntensity = lerp(0.6, 0.25, night);
     if ((this.envTimer > 1.2 && Math.abs(this.time - this.lastEnvTime) > 0.02) || jump) {
       this.envTimer = 0; this.lastEnvTime = this.time;
       this.envGround.material.color.copy(this.hemi.groundColor).multiplyScalar(1.3);
@@ -221,7 +223,7 @@ export class DaySky {
       if (this.envRT) this.envRT.dispose();
       this.envRT = rt;
       this.scene.environment = rt.texture;
-      this.scene.environmentIntensity = lerp(0.75, 0.25, night);
+      this.scene.environmentIntensity = lerp(0.6, 0.25, night);
     }
   }
 }

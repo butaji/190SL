@@ -280,11 +280,18 @@ test('occlusion requires an unbroken terrain barrier across the batch',()=>{
   assert.equal(behindRidge(world,eye,sphere),false);
 });
 
-test('Auto lowers render scale before dropping a tier under moderate load',()=>{
+test('Auto drops effects before resolution, so the picture stays sharp',()=>{
   const meter=new PerformanceMeter(2);
   for(let i=0;i<7*44;i++) meter.sample(1/44,false);
+  assert.equal(meter.scale,1);
+  assert.equal(meter.level,1);
+  // the render scale only gives way once every effect tier is spent
+  for(let i=0;i<40*25;i++) {
+    meter.sample(1/25,false);
+    if(meter.level>0) assert.equal(meter.scale,1);
+  }
+  assert.equal(meter.level,0);
   assert.equal(meter.scale,.85);
-  assert.equal(meter.level,2);
   for(let i=0;i<60*14;i++) meter.sample(1/60,false);
   assert.equal(meter.scale,1);
 });
