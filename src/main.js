@@ -23,6 +23,7 @@ import { CarReflections } from './reflections.js';
 import { Car, SHIFT, DIM } from './car.js';
 import { World, PLACES, coastZ, HALF } from './world.js';
 import { buildScenery } from './scenery.js';
+import { loadScans } from './scans.js';
 import { DaySky } from './sky.js';
 import { Vehicle } from './vehicle.js';
 import { Audio, TRACKS } from './audio.js';
@@ -315,6 +316,7 @@ $('#ride').addEventListener('click',()=>setGuided(!guided));
 async function init() {
   status(0);
   await loadTextures(renderer);
+  await loadScans(renderer);
   status(1); await paint();
   landscape(route===3);
   status(2); await paint();
