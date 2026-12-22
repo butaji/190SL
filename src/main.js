@@ -21,6 +21,7 @@ import { TyreEffects } from './tyres.js';
 import { Rain } from './rain.js';
 import { CarReflections } from './reflections.js';
 import { Car, SHIFT, DIM } from './car.js';
+import { patchProps } from './gi.js';
 import { World, PLACES, coastZ, HALF } from './world.js';
 import { buildScenery } from './scenery.js';
 import { loadScans } from './scans.js';
@@ -178,7 +179,7 @@ const stats=profiler(renderer,composer,()=>{
 
 // ------------------------------------------------------------------ state
 const saved = (() => { try { return JSON.parse(localStorage.getItem('190sl-config') || '{}'); } catch { return {}; } })();
-const cfg = Object.assign({ handling: 'touring', volume: 70, engineVolume: 50, musicOn: true, weather: 'clear', paint: 'DB 040', leather: 'Red', top: 'Beige canvas', hard: 'Body colour', whitewall: true, roof: 'open', start: 17, day: 12 }, saved);
+const cfg = Object.assign({ handling: 'touring', volume: 70, engineVolume: 50, musicOn: true, weather: 'clear', paint: 'DB 040', leather: 'Red', top: 'Beige canvas', hard: 'Body colour', whitewall: true, roof: 'open', passenger: true, start: 17, day: 12 }, saved);
 const save = () => { try { localStorage.setItem('190sl-config', JSON.stringify(cfg)); } catch {} };
 // crash damage persists between drives and visits
 const DKEY = '190sl-damage';
@@ -265,6 +266,7 @@ function landscape(desert) {
     });
     updateShadows?.register?.(land);
     regions.set(desert,{land,map,scenery});
+    patchProps(land);
     scene.add(land);
   }
   for (const [key,r] of regions) if(key!==desert) {

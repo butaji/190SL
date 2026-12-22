@@ -196,3 +196,30 @@ export function setSun(dir, color, intensity) {
   SUN.col.copy(color).multiplyScalar(intensity);
 }
 
+// Everything standing on the land: sunlight bounced up from the ground (so
+// undersides and backlit faces are not black) and the same air as the terrain.
+export function patchProps(root) {
+  const seen = new Set();
+  root.traverse((o) => {
+    for (const m of [o.material].flat()) {
+      if (!m || seen.has(m) || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial)) continue;
+      seen.add(m);
+      // own key: every wrapper has the same source, so three cannot tell them apart
+      const own = Object.hasOwn(m, 'customProgramCacheKey');
+      const prev = m.onBeforeCompile, base = own ? m.customProgramCacheKey() : prev.toString();
+      if (base.includes('+aer')) continue;
+      m.onBeforeCompile = function (sh, renderer) {
+        prev.call(this, sh, renderer);
+        Object.assign(sh.uniforms, { bncSun: { value: SUN.dir }, bncCol: { value: SUN.col } });
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform vec3 bncSun, bncCol;')
+          .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+            { float down = 0.5 - 0.5 * inverseTransformDirection(normal, viewMatrix).y;
+              reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.34, 0.29, 0.20) * bncCol * max(bncSun.y, 0.0) * (0.12 + 0.88 * down) * 0.318; }`);
+      };
+      m.customProgramCacheKey = () => base + '+bounce';
+      patchAerial(m);
+      m.needsUpdate = true;
+    }
+  });
+}

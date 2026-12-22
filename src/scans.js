@@ -63,7 +63,9 @@ export async function loadScans(renderer) {
         } else {
           const normalMap = m.normal ? await tex(m.normal, false).catch(() => null) : null;
           mat[key] = new THREE.MeshStandardMaterial({ map, normalMap, roughness: m.roughness ?? 0.86, metalness: 0 });
-          mat[key].color.setScalar(2); // matches the procedural rock material
+          // bring every scan to the same pale Provence limestone
+          const mean = MEAN[key] || [0.25, 0.21, 0.18];
+          mat[key].color.setRGB(0.68 / mean[0], 0.62 / mean[1], 0.53 / mean[2]);
         }
       } catch (e) { /* texture missing: that set is skipped */ }
     }));
@@ -84,6 +86,8 @@ export async function loadScans(renderer) {
 
 // Scale of one model unit in the game; the scans are in metres at scale 1.
 // Gravel models are small, so they are scaled up; shrub_03 and the weed are tiny in the scan.
+// mean linear colour of each scan's texture
+const MEAN = { boulder_01: [0.252, 0.212, 0.178], boulder_02: [0.209, 0.166, 0.132], pebble_09: [0.113, 0.09, 0.068], stones: [0.264, 0.189, 0.128] };
 const UNIT = { boulder_01: 1.8, boulder_02: 1.8, pebble_09: 3, stones: 0.35, shrub_02: 0.9, shrub_03: 2.2, shrub_04: 1.6, weed_02: 2.5 };
 
 // Limestone tints: pale grey-cream, with some warmer and darker stones.

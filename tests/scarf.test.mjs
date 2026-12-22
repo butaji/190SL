@@ -16,7 +16,7 @@ function simulate(speed, wind, yaw = 0, open = 1, lateral = 0) {
   const scarf = new Scarf(new THREE.Group(), new THREE.MeshStandardMaterial());
   const frame = () => scarf.update(1/60, { speed, wind, yaw, lateral }, open);
   for (let i = 0; i < 120; i++) frame();
-  const { position, normal } = scarf.tails[1].geo.attributes;
+  const { position, normal } = scarf.geo.attributes;
   const tip = () => new THREE.Vector3().fromBufferAttribute(position, position.count - 4);
   assert.ok(position.array.every(Number.isFinite) && normal.array.every(Number.isFinite));
   const start = tip();

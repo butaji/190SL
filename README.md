@@ -295,6 +295,19 @@ Basis Universal transcoder is distributed under the [Apache 2.0 license](vendor/
 Run `sh tools/textures.sh` with Basis Universal 1.16.3 to rebuild the 15 compressed
 maps from the original JPGs. Colour maps use ETC1S and data maps use linear UASTC.
 
+## People, light and landscape sources
+
+- The driver and his passenger are original characters shaped from the
+  [Human Base Meshes](https://www.blender.org/download/demo-files/) bundle by
+  Blender Studio (CC0). `tools/people.py` poses, dresses and exports them; the
+  game reads `tex/people/*.bin` through `src/people.js`. The passenger can be
+  turned off in the garage.
+- `src/gi.js` bakes horizon shading and bounced sunlight for the land when the
+  game loads, and tints distant air by the direction of the sun.
+- Roadside boulders, stones, shrubs and weeds (`tex/scans/`), and the tree
+  leaves and bark (`tex/trees/`), are adapted from Poly Haven scans (CC0). The
+  scripts that prepare them are in `tools/`.
+
 ## Reference photos
 
 The body proportions (2.40 m wheelbase, short front and long rear overhang,

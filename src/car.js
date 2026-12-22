@@ -1,5 +1,6 @@
 import { intact } from './damage.js';
 import { Scarf } from './scarf.js';
+import { buildDriverFigure, buildPassengerFigure, animateHair } from './people.js';
 // Procedural Mercedes-Benz 190 SL (W121) — body lofted from cross sections
 // that follow the real car's proportions (length 4.29 m, width 1.74 m,
 // wheelbase 2.40 m, height 1.32 m with the top up).
@@ -1079,68 +1080,12 @@ export class Car {
       [tire, m.rubber], [wall, this.wallMat], [rim, m.paintPlain], [trim, m.chrome], [cap, m.paintPlain], [lip, m.chrome], [st, m.chrome], [ringStar, m.chrome]];
   }
 
+  // The driver is an original man; the passenger is a woman with a silk headscarf.
+  // Both are built in people.js; the passenger's scarf is simulated here.
   buildDriver(passenger = false) {
-    const m = this.mats, g = new THREE.Group();
-    const add = (geo, mat, p = g) => { const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = true; p.add(mesh); return mesh; };
-    // Breton-stripe shirt
-    const st = canvasTex(64, 64, (x, w, h) => { x.fillStyle = '#f4f0e6'; x.fillRect(0, 0, w, h); x.fillStyle = '#1d2a4a'; for (let i = 0; i < 8; i++) x.fillRect(0, i * 8, w, 3); });
-    const stT = new THREE.CanvasTexture(st); stT.wrapS = stT.wrapT = THREE.RepeatWrapping; stT.repeat.set(1, 2.2); stT.colorSpace = THREE.SRGBColorSpace;
-    const shirt = passenger ? new THREE.MeshStandardMaterial({color:0xdfceb0,roughness:.92}) : m.shirt;
-    if (!passenger) shirt.map = stT;
-    const torso = add(new THREE.CapsuleGeometry(0.16, 0.3, 6, 16), shirt);
-    torso.scale.set(1.1, 1, 0.7); torso.position.set(0.33, 0.82, -0.56); torso.rotation.x = -0.18;
-    const neck = add(new THREE.CylinderGeometry(0.045, 0.05, 0.08), m.skin); neck.position.set(0.33, 1.07, -0.6);
-    const head = add(new THREE.SphereGeometry(0.095, 24, 16), m.skin); head.scale.set(0.95, 1.12, 1.05); head.position.set(0.33, 1.17, -0.58);
-    if (!passenger) this.head = head;
-    // headscarf
-    const scarfT = canvasTex(128, 128, (x, w, h) => {
-      x.fillStyle = '#d12724'; x.fillRect(0, 0, w, h);
-      x.fillStyle = '#f3e6c8';
-      for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { x.beginPath(); x.arc(i * 16 + (j % 2) * 8 + 4, j * 16 + 8, 2.6, 0, Math.PI * 2); x.fill(); }
-    });
-    m.scarf.map = new THREE.CanvasTexture(scarfT); m.scarf.map.colorSpace = THREE.SRGBColorSpace;
-    const scarf = add(new THREE.SphereGeometry(0.1, 24, 16, 0, Math.PI * 2, 0, 1.45), m.scarf);
-    scarf.scale.set(0.98, 1.1, 1.08); scarf.position.set(0.33, 1.18, -0.6); scarf.rotation.x = -1.05;
-    const hair = add(new THREE.SphereGeometry(0.1, 16, 12, 0, Math.PI * 2, 1.2, 1.2), new THREE.MeshStandardMaterial({ color: 0x3b2416, roughness: 0.8 }));
-    hair.scale.set(1, 1.1, 1.08); hair.position.set(0.33, 1.15, -0.6);
-    if (passenger) {
-      scarf.material = hair.material;
-      scarf.rotation.x = -.55;
-      scarf.scale.set(.97,1.05,1.08);
-    } else this.scarf = new Scarf(g, m.scarf);
-    // Tortoiseshell glasses, nose, ears and a narrow gold rim.
-    const lenses = new THREE.MeshPhysicalMaterial({ color: 0x24180f, roughness: 0.14, clearcoat: 1 });
-    const brass = new THREE.MeshStandardMaterial({ color: 0xba864d, metalness: 0.8, roughness: 0.28 });
-    for (const side of [-1, 1]) {
-      const ear = add(new THREE.SphereGeometry(0.019, 12, 8), m.skin);
-      ear.scale.set(0.55, 1.35, 0.8); ear.position.set(0.33 + side * 0.087, 1.165, -0.57);
-      const glass = add(new THREE.SphereGeometry(0.039, 20, 12), lenses);
-      glass.position.set(0.33 + side * 0.043, 1.188, -0.483);
-      glass.scale.set(1, 0.79, 0.18); glass.rotation.y = side * 0.25;
-      const rim = add(new THREE.TorusGeometry(0.039, 0.0025, 6, 24), brass);
-      rim.position.copy(glass.position); rim.rotation.copy(glass.rotation); rim.scale.y = 0.79;
-      add(new THREE.BoxGeometry(0.005, 0.006, 0.092), brass).position.set(0.33 + side * 0.082, 1.19, -0.536);
-    }
-    add(new THREE.BoxGeometry(0.023, 0.004, 0.005), brass).position.set(0.33, 1.19, -0.475);
-    const nose = add(new THREE.SphereGeometry(0.014, 12, 8), m.skin);
-    nose.position.set(0.33, 1.164, -0.483); nose.scale.y = 1.5;
-    // arms
-    const arm = (s) => {
-      const sh = new THREE.Vector3(0.33 + s * 0.17, 0.98, -0.55);
-      const hand = passenger ? new THREE.Vector3(0.33 + s * 0.045, 0.69, -0.22)
-        : new THREE.Vector3(0.33 + s * 0.19, 0.936, 0.03);
-      add(new THREE.SphereGeometry(.043, 12, 8), m.skin).position.copy(hand);
-      const mid = sh.clone().lerp(hand, 0.5); mid.y -= 0.12;
-      for (const [a, c] of [[sh, mid], [mid, hand]]) {
-        const len = a.distanceTo(c);
-        const seg = add(new THREE.CapsuleGeometry(0.04, len, 4, 10), a === sh ? shirt : m.skin);
-        seg.position.copy(a).lerp(c, 0.5);
-        seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), c.clone().sub(a).normalize());
-      }
-    };
-    arm(-1); arm(1);
-    const legs = add(new THREE.CapsuleGeometry(0.065, 0.4, 4, 10), new THREE.MeshStandardMaterial({ color: 0xe9e0cc, roughness: 0.9 }));
-    legs.rotation.x = Math.PI / 2 - 0.25; legs.position.set(0.33, 0.55, -0.15); legs.scale.set(2.5, 1, 1);
+    if (!passenger) return buildDriverFigure();
+    const g = buildPassengerFigure();
+    this.scarf = new Scarf(g, g.userData.silk);
     return g;
   }
 
@@ -1413,7 +1358,8 @@ export class Car {
       beam.intensity = this.damage.detached.includes('front'+(i ? 1 : -1)) ? 0 : L*590;
     });
     this.fabricTime=(this.fabricTime||0)+dt;
-    const hidden=!this.driver.visible || Math.min(s.fold,s.hard)<.7;
+    animateHair(this.driver, dt, d.speed, smooth(.7,1,Math.min(s.fold,s.hard)));
+    const hidden=!this.passenger.visible || Math.min(s.fold,s.hard)<.7;
     if(this.fabricTime >= (hidden?.125:d.distant?1/24:0)) {
       this.scarf.update(this.fabricTime,d,smooth(.7,1,Math.min(s.fold,s.hard)));
       this.fabricTime=0;
