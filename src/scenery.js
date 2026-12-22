@@ -807,7 +807,9 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
   // Place the long edge of the scanned formation along the road cut.
   if (TEX.outcrop && TEX.coast_diff && TEX.coast_nor_gl) {
     const mat = new THREE.MeshStandardMaterial({map:TEX.coast_diff,normalMap:TEX.coast_nor_gl,
-      roughness:.89,color:0xede3d3});
+      roughness:.89});
+    // the scan is dark beach rock: lift it to the local pale limestone
+    mat.color.setRGB(3.4,3.95,5.4);
     const sites = [], stoneRandom = rng(1946);
     for (let i=0; i<R.length; i+=5) {
       const p=R[i];
