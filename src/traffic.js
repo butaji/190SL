@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { saloon, lamp, tail } from './saloons.js';
 import { lerp, clamp } from './util.js';
 
 function part(parent, geo, mat, x, y, z) {
@@ -11,33 +11,7 @@ function part(parent, geo, mat, x, y, z) {
 }
 
 const enamel = color => new THREE.MeshStandardMaterial({ color, roughness: .36 });
-const tire = enamel(0x171616), glass = enamel(0x24363c);
-const trim = new THREE.MeshStandardMaterial({color:0xcccccc,metalness:.85,roughness:.2});
-const lamp = enamel(0xffeed4), tail = enamel(0xaf1914);
-lamp.emissive.set(0xffdd97); tail.emissive.set(0xee2108);
-
-function saloon(color) {
-  const group = new THREE.Group();
-  const paint = enamel(color);
-  const box = (w,h,d,r,mat,x,y,z) => part(group,new RoundedBoxGeometry(w,h,d,2,r),mat,x,y,z);
-  box(1.65,.68,4,.27,paint,0,.69,0);
-  box(1.46,.68,2.27,.29,glass,0,1.13,-.16);
-  box(1.44,.21,2.18,.1,paint,0,1.42,-.16);
-  box(1.47,.48,.085,.04,paint,0,1.17,-.23);
-  box(1.67,.045,3.72,.02,trim,0,.81,0);
-  box(1.14,.26,.09,.04,tire,0,.68,1.98);
-  for (const s of [-1,1]) {
-    box(1.7,.12,.16,.055,trim,0,.42,1.98*s);
-    part(group,new THREE.SphereGeometry(.124,12,8),lamp,.58*s,.79,1.93);
-    box(.16,.24,.085,.04,tail,.62*s,.74,-1.98);
-    for (const z of [-1.23,1.23]) {
-      part(group,new THREE.CylinderGeometry(.335,.335,.19,16),tire,.76*s,.34,z).rotation.z=Math.PI/2;
-      part(group,new THREE.CylinderGeometry(.19,.19,.2,16),trim,.77*s,.34,z).rotation.z=Math.PI/2;
-    }
-  }
-  return group;
-}
-
+const tire = enamel(0x171616);
 function walker(color) {
   const group = new THREE.Group(), limbs = [];
   const shirt=enamel(color), skin=enamel(0xb67951), pants=enamel(0x2b3948);
@@ -64,11 +38,12 @@ export class Traffic {
     this.cars=[];
     this.people=[];
     const road=world.road;
+    const enamels=[0x7f9f9c,0x1d2226,0xd9cda8,0x8d3a30,0xb4b2a8,0x31465a,0x6f7f62,0xc9c4b6];
     const colors=[0x89a7a3,0xaf4138,0xf0dcae,0x284056];
     for (let i=0;i<16;i++) {
-      const group=saloon(colors[i%4]);
+      const group=saloon(['berline','fastback','berline','van'][i%4],enamels[(i*5)%enamels.length]);
       scene.add(group);
-      this.cars.push({group,collision:{hw:.83,hd:2},wait:0,index:(start+80+i*road.length/16)%road.length,dir:i%2?1:-1,speed:11});
+      this.cars.push({group,collision:{...group.userData.half},wait:0,index:(start+80+i*road.length/16)%road.length,dir:i%2?1:-1,speed:11});
     }
     // Only walk short, unobstructed stretches outside the carriageway.
     for (const center of [scenery.village,scenery.port]) {
