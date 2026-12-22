@@ -146,7 +146,7 @@ export function profiler(renderer,composer,inspect) {
         'F3   /   '+tier+'   ·   target '+goal+' fps',
         (frames/total).toFixed(1)+' fps   '+(1000*total/frames).toFixed(1)+' ms/frame',
         'CPU '+(cpu/frames).toFixed(1)+' ms   GPU '+(sample==null?'—':sample.toFixed(1)+' ms'),
-        width+'×'+height+' → '+out.width+'×'+out.height,
+        width+'×'+height+' to '+out.width+'×'+out.height,
         calls+' calls   '+triangles.toLocaleString()+' triangles',
         active.toLocaleString()+' active scenery instances',
         'GPU est. '+Math.round(bytes/1048576)+' / '+mb+' MiB',

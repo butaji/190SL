@@ -4,6 +4,7 @@ import { sway } from './weather.js';
 // scene's own colours stay in charge of the overall palette and the scans
 // add the grain, cracks, tiles and stones on top.
 import * as THREE from 'three';
+import { lite, texURL } from './device.js';
 
 export const TEX = {};
 const NAMES = ['grass', 'dry', 'rock', 'sand', 'asphalt', 'plaster', 'roof', 'stone', 'bark'];
@@ -16,10 +17,10 @@ function flat(rgb) {
 
 export async function loadTextures(renderer) {
   const loader = new THREE.TextureLoader();
-  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const aniso = Math.min(lite ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
   const jobs = [];
   for (const name of ['afternoon','sunset','coast_diff','coast_nor_gl']) {
-    jobs.push(loader.loadAsync('tex/hd/'+name+'.jpg').then(t=>{
+    jobs.push(loader.loadAsync(texURL('tex/hd/'+name+'.jpg')).then(t=>{
       if (name !== 'coast_nor_gl') t.colorSpace = THREE.SRGBColorSpace;
       if (name === 'sunset' || name === 'afternoon') t.wrapS = THREE.RepeatWrapping;
       t.anisotropy = aniso;
@@ -40,7 +41,7 @@ export async function loadTextures(renderer) {
   }).catch(()=>{}));
   // Tree maps: CC0 Poly Haven pine twigs, island-tree leaf cards and pine bark (see tex/trees).
   for (const [key, file] of [['leafAtlas', 'trees/leaf_atlas.webp'], ['treeBark', 'trees/bark.jpg'], ['treeBark_n', 'trees/bark_n.jpg']]) {
-    jobs.push(loader.loadAsync('tex/' + file).then((t) => {
+    jobs.push(loader.loadAsync(texURL('tex/' + file)).then((t) => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso;
       if (key === 'leafAtlas') { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.colorSpace = THREE.SRGBColorSpace; }
       else if (key === 'treeBark') t.colorSpace = THREE.SRGBColorSpace;
@@ -49,7 +50,7 @@ export async function loadTextures(renderer) {
   }
   for (const n of NAMES) for (const s of ['', '_n']) {
     const file = n+s+'.jpg';
-    const job = loader.loadAsync('tex/'+file);
+    const job = loader.loadAsync(texURL('tex/'+file));
     jobs.push(job.then((t) => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso;
       if (!s) t.colorSpace = THREE.SRGBColorSpace;
@@ -112,6 +113,7 @@ export function textureStream(renderer,scene) {
     old.dispose();
   };
   async function read(file) {
+    if(lite && file==='asphalt_4k') return jpeg.loadAsync(texURL('tex/asphalt_4k.jpg'));
     if(compressed && codec!==false) {
       try {
         if(!codec) {
@@ -138,7 +140,7 @@ export function textureStream(renderer,scene) {
         const t=await read(file);
         if(!wanted.includes(next)) { t.dispose(); continue; }
         t.wrapS=t.wrapT=THREE.RepeatWrapping;
-        t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+        t.anisotropy=Math.min(lite?4:8,renderer.capabilities.getMaxAnisotropy());
         t.colorSpace=key.endsWith('_n')||key==='rough'?THREE.NoColorSpace:THREE.SRGBColorSpace;
         swap(key,t);
       } catch { failed.add(key); }
@@ -152,7 +154,7 @@ export function textureStream(renderer,scene) {
     // quarter of the memory of plain images, and far sharper than the base maps.
     const hd=renderer.capabilities.maxTextureSize>=4096 && (!matchMedia('(pointer: coarse)').matches || compressed);
     skySize(tier===0 || !hd);
-    wanted=maps.filter(([k],i)=>hd && tier>0 && (tier>1 || i<3 || (compressed && !k.endsWith('_n')))
+    wanted=maps.filter(([k],i)=>hd && tier>0 && (lite ? i===0 || (tier>1 && compressed && !k.endsWith('_n')) : tier>1 || i<3)
       && !(desert && /^(grass|stone|plaster|roof)/.test(k)));
     for(const entry of maps) {
       const key=entry[0];

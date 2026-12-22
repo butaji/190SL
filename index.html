@@ -10,8 +10,65 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;400;500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=stream1">
-<script type="importmap">{"imports":{"./src/souvenirs.js":"./src/souvenirs.js?v=stream1","./src/badges.js":"./src/badges.js?v=stream1","three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+<link rel="stylesheet" href="style.css?v=load1">
+<script type="importmap">{"imports":{"./src/souvenirs.js":"./src/souvenirs.js?v=load1","./src/badges.js":"./src/badges.js?v=load1","three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+<!-- fetch every module at once instead of following the import chain -->
+<link rel="modulepreload" href="src/main.js?v=load1">
+<link rel="modulepreload" href="src/performance.js">
+<link rel="modulepreload" href="src/sierra.js">
+<link rel="modulepreload" href="src/ride.js">
+<link rel="modulepreload" href="src/damage.js">
+<link rel="modulepreload" href="src/debris.js">
+<link rel="modulepreload" href="src/quality.js">
+<link rel="modulepreload" href="src/shadows.js">
+<link rel="modulepreload" href="src/traffic.js">
+<link rel="modulepreload" href="src/weather.js">
+<link rel="modulepreload" href="src/optics.js">
+<link rel="modulepreload" href="src/fx.js">
+<link rel="modulepreload" href="vendor/three/three.module.min.js">
+<link rel="modulepreload" href="vendor/three/addons/postprocessing/EffectComposer.js">
+<link rel="modulepreload" href="vendor/three/addons/postprocessing/RenderPass.js">
+<link rel="modulepreload" href="vendor/three/addons/postprocessing/UnrealBloomPass.js">
+<link rel="modulepreload" href="vendor/three/addons/postprocessing/OutputPass.js">
+<link rel="modulepreload" href="vendor/three/addons/postprocessing/ShaderPass.js">
+<link rel="modulepreload" href="src/souvenirs.js?v=load1">
+<link rel="modulepreload" href="src/badges.js?v=load1">
+<link rel="modulepreload" href="src/tyres.js">
+<link rel="modulepreload" href="src/rain.js">
+<link rel="modulepreload" href="src/reflections.js">
+<link rel="modulepreload" href="src/car.js">
+<link rel="modulepreload" href="src/gi.js">
+<link rel="modulepreload" href="src/world.js">
+<link rel="modulepreload" href="src/scenery.js">
+<link rel="modulepreload" href="src/scans.js">
+<link rel="modulepreload" href="src/sky.js">
+<link rel="modulepreload" href="src/vehicle.js">
+<link rel="modulepreload" href="src/audio.js">
+<link rel="modulepreload" href="src/palette.js">
+<link rel="modulepreload" href="src/util.js">
+<link rel="modulepreload" href="src/stream.js">
+<link rel="modulepreload" href="src/pbr.js">
+<link rel="modulepreload" href="src/hud.js">
+<link rel="modulepreload" href="src/photo.js">
+<link rel="modulepreload" href="src/device.js">
+<link rel="modulepreload" href="vendor/three/addons/utils/BufferGeometryUtils.js">
+<link rel="modulepreload" href="vendor/three/addons/csm/CSM.js">
+<link rel="modulepreload" href="vendor/three/addons/shaders/FXAAShader.js">
+<link rel="modulepreload" href="src/saloons.js">
+<link rel="modulepreload" href="vendor/three/addons/postprocessing/Pass.js">
+<link rel="modulepreload" href="vendor/three/addons/shaders/CopyShader.js">
+<link rel="modulepreload" href="vendor/three/addons/postprocessing/MaskPass.js">
+<link rel="modulepreload" href="vendor/three/addons/shaders/OutputShader.js">
+<link rel="modulepreload" href="vendor/three/addons/shaders/LuminosityHighPassShader.js">
+<link rel="modulepreload" href="src/scarf.js">
+<link rel="modulepreload" href="src/people.js">
+<link rel="modulepreload" href="vendor/three/addons/geometries/RoundedBoxGeometry.js">
+<link rel="modulepreload" href="src/body.js">
+<link rel="modulepreload" href="src/finish.js">
+<link rel="modulepreload" href="src/wreck.js">
+<link rel="modulepreload" href="vendor/three/addons/objects/Sky.js">
+<link rel="modulepreload" href="vendor/three/addons/csm/CSMFrustum.js">
+<link rel="modulepreload" href="vendor/three/addons/csm/CSMShader.js">
 </head>
 <body>
 <div id="stage"></div>
@@ -113,8 +170,8 @@
       <button data-quality="High">High</button><button data-quality="Ultra">Ultra</button>
     </div>
   </section>
-  <button id="go">EN ROUTE <span>↵</span></button>
-  <p class="keys">Drive <b>WASD</b>/<b>ZQSD</b>/arrows · hold <b>↓ / S</b> to brake and reverse in automatic · handbrake <b>Space</b> · roof <b>R</b> · camera <b>C</b> · lights <b>L</b> · time speed <b>T</b> · hour <b>[ ]</b> · radio <b>N</b> next, <b>M</b> mute · gears <b>X</b> auto/manual, <b>E</b>/<b>F</b> · back to road <b>B</b> · hide UI <b>H</b> · atelier <b>G</b></p>
+  <button id="go">EN ROUTE <span>ENTER</span></button>
+  <p class="keys">Drive <b>WASD</b>/<b>ZQSD</b>/arrows · hold <b>S</b> or arrow down to brake and reverse in automatic · handbrake <b>Space</b> · roof <b>R</b> · camera <b>C</b> · lights <b>L</b> · time speed <b>T</b> · hour <b>[ ]</b> · radio <b>N</b> next, <b>M</b> mute · gears <b>X</b> auto/manual, <b>E</b>/<b>F</b> · back to road <b>B</b> · hide UI <b>H</b> · atelier <b>G</b></p>
   <p class="credit">Paint and leather from period 190 SL charts.</p>
 </aside>
 
@@ -154,13 +211,13 @@
     </div>
   </div>
   <div class="touchpad">
-    <button data-touch="left">◀</button><button data-touch="right">▶</button>
+    <button data-touch="left" aria-label="Steer left"><i class="tri left"></i></button><button data-touch="right" aria-label="Steer right"><i class="tri"></i></button>
     <button data-touch="brake">FREIN / R</button><button data-touch="gas">GAZ</button>
   </div>
 </div>
 <div id="help">
   <h3>LES COMMANDES</h3>
-  <p>Drive <b>WASD</b> / <b>ZQSD</b> / arrows · hold <b>↓ / S</b> to brake and reverse in automatic · handbrake <b>Space</b></p>
+  <p>Drive <b>WASD</b> / <b>ZQSD</b> / arrows · hold <b>S</b> or arrow down to brake and reverse in automatic · handbrake <b>Space</b></p>
   <p>Roof <b>R</b> · camera <b>C</b> · headlights <b>L</b> · back to road <b>B</b></p>
   <p>Sierra · <b>V</b> for Ride along · Steer or use the pedals to take over</p>
   <p>Collect souvenirs in any order · <b>Y</b> or tap the count to find a missing souvenir · <b>B</b> or tap map to recover</p>
@@ -198,6 +255,6 @@
   </section>
 </div>
 <div id="toast"></div>
-<script type="module" src="src/main.js?v=stream1"></script>
+<script type="module" src="src/main.js?v=load1"></script>
 </body>
 </html>

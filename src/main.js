@@ -34,6 +34,7 @@ import { terrainTiles } from './stream.js';
 import { loadTextures, textureStream, TEX } from './pbr.js';
 import { Cluster, GloveClock, RoundMap, setTheme } from './hud.js';
 import { PhotoMode } from './photo.js';
+import { lite, savedLevel, rememberLevel } from './device.js';
 
 const $ = (s) => document.querySelector(s);
 const wait = () => new Promise((r) => setTimeout(r, 16));
@@ -94,6 +95,9 @@ const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'h
 let pixelRatio = Math.min(window.devicePixelRatio, 1.5);
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
+// Asking for a shader's error log makes the browser finish it on the spot,
+// one after another. Only do that when debugging.
+renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has('debug');
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.55;
 renderer.shadowMap.enabled = true;
@@ -192,9 +196,10 @@ const shock = { t: 99, sev: 0, dx: 0, dz: 0, chase: 0 };
 const motionScale = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.2 : 1;
 const head = { x: 0, z: 0, roll: 0, pitch: 0 };
 
+// The reflection cube matches the sky's (256), so the car's shaders fit both.
 const profiles = {
   Low: { detail: .65, mb: 300, goal: 30, cube: 0, samples: 0, ratio: 1.25, shadow: 1024 },
-  Medium: { detail: .9, mb: 600, goal: 60, cube: 128, samples: 0, ratio: 1.5, shadow: 2048 },
+  Medium: { detail: .9, mb: 600, goal: 60, cube: 256, samples: 0, ratio: 1.5, shadow: 2048 },
   High: { detail: 1.1, mb: 1024, goal: 60, cube: 256, samples: 4, ratio: 1.5, shadow: 2048 },
   Ultra: { detail: 1.5, mb: 2048, goal: 60, cube: 256, samples: 4, ratio: 2, shadow: 4096 },
 };
@@ -205,7 +210,7 @@ let activeTier;
 let meter = new PerformanceMeter(0);
 function setQuality(name) {
   cfg.quality = name;
-  meter = new PerformanceMeter(initialTier(navigator.hardwareConcurrency || 6,
+  meter = new PerformanceMeter(savedLevel ?? initialTier(navigator.hardwareConcurrency || 6,
     navigator.deviceMemory || 8, matchMedia('(pointer: coarse)').matches,
     innerWidth*innerHeight*devicePixelRatio**2));
   applyTier();
@@ -319,10 +324,55 @@ function setGuided(on) {
 }
 $('#ride').addEventListener('click',()=>setGuided(!guided));
 
+// Compile the shaders of a list of objects, lit as they are in the scene, and
+// wait for them without blocking. A material can be disposed meanwhile, when
+// the player picks another region.
+async function compile(objects) {
+  const list = { traverse: (f) => objects.forEach(f), traverseVisible() {} };
+  renderer.setRenderTarget(composer.readBuffer);
+  let pending = [];
+  try { pending = [...renderer.compile(list, camera, scene)]; } catch (e) { console.warn('shader warm-up', e); }
+  renderer.setRenderTarget(null);
+  for (const end = performance.now() + 30000; pending.length && performance.now() < end;) {
+    await new Promise((r) => setTimeout(r, 10));
+    pending = pending.filter((m) => renderer.properties.get(m).currentProgram?.isReady() === false);
+  }
+}
+// Everything drawable, split into what the camera sees now and the rest.
+function drawables() {
+  scene.updateMatrixWorld();
+  camera.updateMatrixWorld();
+  const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const seen = [], rest = [];
+  const walk = (o, shown) => {
+    shown &&= o.visible;
+    if (o.material) (shown && (!o.frustumCulled || o.isSprite || view.intersectsObject(o)) ? seen : rest).push(o);
+    for (const c of o.children) walk(c, shown);
+  };
+  walk(scene, true);
+  return { seen, rest };
+}
+// While the menu is open, prepare the shaders of everything out of sight, a
+// few objects at a time. The reflections wait: they look in every direction.
+let warm = false, started = false;
+async function warmUp(rest) {
+  for (let region = null; region !== world; rest = drawables().rest) {
+    region = world;
+    const seen = new Set();
+    const todo = rest.filter((o) => {
+      const key = [o.material].flat().map((m) => m.uuid) + (o.isInstancedMesh ? '-many' : '');
+      return !seen.has(key) && seen.add(key);
+    });
+    while (todo.length && region === world) {
+      await compile(todo.splice(0, 6));
+      await new Promise(requestAnimationFrame);
+    }
+  }
+  warm = true;
+}
 async function init() {
   status(0);
-  await loadTextures(renderer);
-  await loadScans(renderer);
+  await Promise.all([loadTextures(renderer), loadScans(renderer)]);
   status(1); await paint();
   landscape(route===3);
   status(2); await paint();
@@ -382,10 +432,9 @@ async function init() {
   });
   window.__photo = photo;
   status(4); await paint();
-  // compile every shader before the first frame; in parallel where the browser allows it
-  try { await renderer.compileAsync(scene, camera); } catch (e) { renderer.compile(scene, camera); }
-  status(5);
-  // warm-up render
+  // Put the scene in its first-frame state, then compile every shader in
+  // parallel. The composer's own buffer must be bound: shaders for the screen
+  // differ (tone mapping, colour space) and would all be compiled twice.
   const origin = new THREE.Vector3(vehicle.x, vehicle.y, vehicle.z);
   const detail=profiles[activeTier].detail;
   world.updateTerrain(origin,detail);
@@ -396,11 +445,17 @@ async function init() {
   mode = 'garage';
   updateCamera(0, true);
   updateShadows();
+  const { seen, rest } = drawables();
+  await compile(seen);
+  status(5); await paint();
   composer.render();
+  started = true;
   $('#loading').classList.add('done');
   $('#garage').classList.add('open');
-  streamMaps=textureStream(renderer,scene);
-  streamMaps(tiers.indexOf(activeTier),world.desert);
+  warmUp(rest).then(() => {
+    streamMaps=textureStream(renderer,scene);
+    streamMaps(tiers.indexOf(activeTier),world.desert);
+  });
   window.DONE = true;
   window.__g = { TEX, get trails(){return trails}, renderer, camera, audio, vehicle, sky, get world(){return world}, car, get scen(){return scen}, cfg, nearestRoadIndex, setCam: (m) => { camMode = m; cineCam = null; }, tp: (x, z) => { vehicle.placeOnRoad(nearestRoadIndex(x, z)); placeCar(0); car.root.updateMatrixWorld(true); camYaw = vehicle.yaw; updateCamera(0.016, true); } };
 }
@@ -471,7 +526,7 @@ function routeMenu() {
       mark.onclick = () => showPostcard($('#album'), trail, i);
       const earned = trail.stars.has(i);
       const count = trail.items.slice(i*6,i*6+6).filter(p=>p.taken).length;
-      mark.textContent = earned ? '★' : trail.cards.has(i) ? '▭' : count ? count+'/6' : '·';
+      mark.innerHTML = earned ? '<i class="star"></i>' : trail.cards.has(i) ? '<i class="card"></i>' : count ? count+'/6' : '·';
       mark.className = earned ? 'earned' : trail.cards.has(i) ? 'filled' : '';
       mark.title = 'Postcard '+(i+1)+' · '+(mark.disabled ? count+' of 6' : 'Read again');
       mark.setAttribute('aria-label',mark.title);
@@ -479,7 +534,7 @@ function routeMenu() {
     }));
   }
   const action = world.desert ? 'START SIERRA' : !trail ? 'EN ROUTE' : trail.complete ? 'PLAY AGAIN' : trail.total ? 'RESUME' : 'BON VOYAGE';
-  $('#go').innerHTML = (car.damage.disabled ? 'REPAIR CAR' : action) + ' <span>↵</span>';
+  $('#go').innerHTML = (car.damage.disabled ? 'REPAIR CAR' : action) + ' <span>ENTER</span>';
 }
 $('#routes').addEventListener('click', e => {
   if (e.target.dataset.route !== undefined) {
@@ -561,7 +616,7 @@ $('#k-box').addEventListener('click', () => toggleBox());
 function toggleBox() { vehicle.auto = !vehicle.auto; if (vehicle.auto && vehicle.gear === 0) vehicle.gear = 1; toast(vehicle.auto ? 'Automatic gearbox' : 'Manual gearbox: E / Shift up, F / Ctrl down'); }
 const DAYOPTS = [6, 12, 24, 48, 0];
 function cycleDay() { cfg.day = DAYOPTS[(DAYOPTS.indexOf(cfg.day) + 1) % DAYOPTS.length]; save(); syncControls(); toast(cfg.day ? `A day lasts ${cfg.day} min` : 'Time stands still'); }
-function syncRotary() { $('#day-lab').textContent = cfg.day ? String(cfg.day) : '∞'; }
+function syncRotary() { $('#day-lab').textContent = cfg.day ? String(cfg.day) : 'STOP'; }
 function cycleCam() { if (guided) setGuided(false); camMode = CAMS[(CAMS.indexOf(camMode) + 1) % CAMS.length]; cineCam = null; if (mode === 'drive') updateCamera(0, true); toast({ chase: 'Chase camera', cockpit: 'Cockpit', cinema: 'Cinéma — roadside cameras', far: 'Wide chase' }[camMode]); }
 function cycleLights() { lightsMode = { auto: 'on', on: 'off', off: 'auto' }[lightsMode]; $('#k-lights').classList.toggle('on', lightsMode === 'on'); toast(`Headlights: ${lightsMode}`); }
 $('#rmute').addEventListener('click', () => toggleMusic());
@@ -970,10 +1025,10 @@ function updateHeader() {
   $('#collection').hidden = !run;
   if (run) {
     setText('#collection strong', run.total + ' / ' + run.tour.count + '  ·  ' + (run.complete ? 'Bravo !' : 'Souvenirs'));
-    const beads = '●'.repeat(run.chain) + '○'.repeat(6-run.chain);
+    const beads = run.chain + ' of 6';
     const close = run.items.some(p=>!p.taken && Math.hypot(vehicle.x-p.x,vehicle.z-p.z)<80);
-    setText('#collection span', run.complete ? '★ '+run.stars.size+' · Tap to replay' :
-      run.chain && close ? beads+'  ★ '+run.stars.size : 'Tap to find a souvenir');
+    setText('#collection span', run.complete ? 'Stars: '+run.stars.size+' · Tap to replay' :
+      run.chain && close ? beads+'  ·  Stars: '+run.stars.size : 'Tap to find a souvenir');
   }
   let best = null, bd = 520;
   for (const p of places) { const d = Math.hypot(p.x - vehicle.x, p.z - vehicle.z); if (d < bd) { bd = d; best = p; } }
@@ -1048,10 +1103,10 @@ function frame() {
   requestAnimationFrame(frame);
   if (mode === 'loading') return;
   const elapsed = clock.getDelta();
-  if(document.hidden) return;
+  if(document.hidden || !started) return;
   if (photo?.active) { photo.tick(); return; }
   stats.begin(elapsed);
-  if (cfg.quality === 'Auto' && meter.sample(elapsed, document.hidden)) applyTier();
+  if (cfg.quality === 'Auto' && meter.sample(elapsed, document.hidden)) { applyTier(); rememberLevel(meter.level); }
   const dt = Math.min(elapsed, 0.05);
   const x0 = vehicle.x, z0 = vehicle.z;
   world.wetness.value = cfg.weather === 'clear' ? Math.max(0,world.wetness.value-dt*.08) : 1;
@@ -1078,7 +1133,7 @@ function frame() {
       $('#collection strong').animate([{transform:'scale(1.17)',color:'#fff'},{transform:'scale(1)'}],{duration:290});
     }
     if (run.complete) toast(run.tour.name + ' · Collection complete !');
-    else if (hit.perfect) toast('★ '+run.stars.size+'  ·  Perfect six !'+(run.magnetStart >= 0 ? '  ·  Magnet ×3' : ''));
+    else if (hit.perfect) toast('Perfect six !  ·  Stars: '+run.stars.size+(run.magnetStart >= 0 ? '  ·  Magnet ×3' : ''));
     else if (run.total === 1) $('#toast').classList.remove('on');
   }
   drawBadges(dt,mode === 'garage' ? trails[route] : run,vehicle,hit);
@@ -1123,7 +1178,7 @@ function frame() {
   bloom.strength = lerp(0.12, 0.5, sky.night);
   bloom.threshold = lerp(0.97, 0.72, sky.night);
   stats.mark('Reflections');
-  reflections.update(sky.time, mode === 'drive' && !guided && camMode === 'cockpit', activeTier, raining);
+  if (warm) reflections.update(sky.time, mode === 'drive' && !guided && camMode === 'cockpit', activeTier, raining);
   const cinematic = mode === 'garage' || camMode === 'cinema';
   updateShadows(activeTier);
   optics.update(cinematic ? 0 : vehicle.vx, cinematic ? camera.position.distanceTo(car.root.position) : 0, sky);

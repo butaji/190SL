@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from './util.js';
 import { ROAD_W } from './world.js';
+import { texURL } from './device.js';
 
 const BASE = 'tex/scans/';
 let LIB = null; // { geo: {key: BufferGeometry}, mat: {key: Material}, radius: {key: r} }
@@ -48,7 +49,7 @@ export async function loadScans(renderer) {
     const tl = new THREE.TextureLoader();
     const aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     const tex = async (url, srgb) => {
-      const t = await tl.loadAsync(BASE + url.replace(BASE, ''));
+      const t = await tl.loadAsync(texURL(BASE + url.replace(BASE, '')));
       t.flipY = false; // glTF UVs: v = 0 is the top row of the image
       t.anisotropy = aniso;
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;

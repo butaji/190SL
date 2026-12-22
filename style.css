@@ -410,3 +410,9 @@ body.shooting #hud, body.shooting #toast, body.shooting #memory, body.shooting #
   .shutter { width: 66px; height: 66px; }
   .shutter::after { inset: 17px; }
 }
+
+/* drawn shapes: text symbols turn into emoji on some tablets */
+.tri { display: inline-block; width: 18px; height: 22px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); pointer-events: none; }
+.tri.left { transform: scaleX(-1); }
+.star { display: inline-block; width: 1em; height: 1em; vertical-align: -0.1em; background: currentColor; clip-path: polygon(50% 0, 62% 36%, 100% 36%, 69% 58%, 81% 95%, 50% 72%, 19% 95%, 31% 58%, 0 36%, 38% 36%); }
+.card { display: inline-block; width: 1em; height: 0.66em; border: 1px solid currentColor; }

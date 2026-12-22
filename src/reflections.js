@@ -30,6 +30,15 @@ export class CarReflections {
     this.invalidate();
   }
 
+  // Hide what the car draws but leave its lamps in the scene: a different
+  // number of lights would make three compile every landscape shader again.
+  hideCar(on) {
+    if (on) {
+      this.hidden = [];
+      this.car.root.traverse((o) => { if ((o.isMesh || o.isPoints || o.isSprite || o.isLine) && o.layers.mask) { this.hidden.push(o, o.layers.mask); o.layers.mask = 0; } });
+    } else for (let i = 0; i < this.hidden.length; i += 2) this.hidden[i].layers.mask = this.hidden[i + 1];
+  }
+
   invalidate() {
     this.face = 0;
     this.lastHour = -100;
@@ -53,7 +62,7 @@ export class CarReflections {
     if (!capture && !rear) return;
     const old = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
-    car.root.visible = false;
+    this.hideCar(true);
     try {
       if (rear) {
         this.rear.position.set(0, 1.22, 0.11).applyMatrix4(car.cab.matrixWorld);
@@ -81,7 +90,7 @@ export class CarReflections {
     } finally {
       renderer.setRenderTarget(old);
       renderer.shadowMap.autoUpdate = shadows;
-      car.root.visible = true;
+      this.hideCar(false);
     }
   }
 }

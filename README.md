@@ -347,3 +347,7 @@ The instruments and dashboard follow these Commons photos:
 - `190_SL_Armaturenbrett.jpg` (Aida200400, CC BY-SA 3.0)
 - `2007-07-15_Armaturenbrett_und_Lenkrad_eines_Mercedes-Benz_W_121_B_II_(190_SL)_IMG_3074.jpg`
   (Eckhard Henkel, CC BY-SA 3.0 DE)
+
+## Loading per machine
+
+`src/device.js` decides whether the machine is small (touch screen, four cores or fewer, 4 GB or less). Small machines load the compact WebP textures in `tex/lite` (built by `tools/lite.py`) and stream one 2K road map afterwards. The quality level that Auto settles on is remembered for the next visit. Only the shaders of the first view are compiled before the start; the rest are prepared while the menu is open. Add `?debug` to the address to see shader errors.

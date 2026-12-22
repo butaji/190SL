@@ -203,6 +203,7 @@ const grad = (x, y, z, out, e = 0.0015) => {
   return out;
 };
 
+const SLOPE = 3; // the blended field changes at most this fast per metre
 // Surface nets over the box; returns an indexed BufferGeometry with normals.
 export function bodyGeometry(h = 0.0185) {
   const Y0 = 0.12, Zs = -2.28;
@@ -210,19 +211,19 @@ export function bodyGeometry(h = 0.0185) {
   const half = Math.ceil(nx / 2), X0 = -(half - 1) * h;
   const F = new Float32Array(nx * ny * nz);
   const id = (i, j, k) => i + nx * (j + ny * k);
-  for (let k = 0; k < nz; k++) {
-    const z = Zs + k * h;
-    for (let j = 0; j < ny; j++) {
-      const y = Y0 + j * h;
-      for (let i = 0; i < nx; i++) {
-        const x = X0 + i * h;
-        F[id(i, j, k)] = i < half ? sdf(x, y, z) : F[id(nx - 1 - i, j, k)];
-      }
+  // Only cells near the skin matter. Test the field on a coarse lattice and
+  // evaluate a block fully only if the surface could pass through it.
+  const B = 5, reach = B * h * Math.sqrt(3) / 2 * SLOPE + h;
+  for (let k0 = 0; k0 < nz; k0 += B) for (let j0 = 0; j0 < ny; j0 += B) for (let i0 = 0; i0 < half; i0 += B) {
+    const mid = (B - 1) / 2, d = sdf(X0 + (i0 + mid) * h, Y0 + (j0 + mid) * h, Zs + (k0 + mid) * h), near = Math.abs(d) < reach;
+    for (let k = k0; k < Math.min(nz, k0 + B); k++) for (let j = j0; j < Math.min(ny, j0 + B); j++) for (let i = i0; i < Math.min(half, i0 + B); i++) {
+      const v = near ? sdf(X0 + i * h, Y0 + j * h, Zs + k * h) : d;
+      F[id(i, j, k)] = v; F[id(nx - 1 - i, j, k)] = v;
     }
   }
   const cell = new Int32Array((nx - 1) * (ny - 1) * (nz - 1)).fill(-1);
   const cid = (i, j, k) => i + (nx - 1) * (j + (ny - 1) * k);
-  const pos = [];
+  const pos = [], twin = []; // twin: a left-hand vertex and its mirror image
   const corner = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]];
   const edges = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
   const v = new Float32Array(8);
@@ -237,7 +238,8 @@ export function bodyGeometry(h = 0.0185) {
       const ca = corner[a], cb = corner[b];
       sx += ca[0] + (cb[0] - ca[0]) * t; sy += ca[1] + (cb[1] - ca[1]) * t; sz += ca[2] + (cb[2] - ca[2]) * t; n++;
     }
-    cell[cid(i, j, k)] = pos.length / 3;
+    const v0 = cell[cid(i, j, k)] = pos.length / 3;
+    if (i >= half - 1) twin.push(v0, cell[cid(nx - 2 - i, j, k)]);
     pos.push(X0 + (i + sx / n) * h, Y0 + (j + sy / n) * h, Zs + (k + sz / n) * h);
   }
   const idx = [];
@@ -257,10 +259,14 @@ export function bodyGeometry(h = 0.0185) {
   // project onto the surface and take normals from the field gradient
   const g = new THREE.Vector3();
   const nrm = new Float32Array(pos.length);
+  const mirrored = new Int32Array(pos.length / 3).fill(-1);
+  for (let t = 0; t < twin.length; t += 2) mirrored[twin[t]] = twin[t + 1];
   for (let p = 0; p < pos.length; p += 3) {
+    if (mirrored[p / 3] >= 0) continue;
     let x = pos[p], y = pos[p + 1], z = pos[p + 2];
     for (let it = 0; it < 3; it++) {
       const d = sdf(x, y, z);
+      if (Math.abs(d) < 1e-6) break;
       grad(x, y, z, g);
       const l2 = g.lengthSq() / (0.003 * 0.003);
       if (l2 < 1e-8) break;
@@ -270,6 +276,12 @@ export function bodyGeometry(h = 0.0185) {
     pos[p] = x; pos[p + 1] = y; pos[p + 2] = z;
     grad(x, y, z, g).normalize();
     nrm[p] = g.x; nrm[p + 1] = g.y; nrm[p + 2] = g.z;
+  }
+  for (let v = 0; v < mirrored.length; v++) {
+    const m = mirrored[v] * 3, p = v * 3;
+    if (m < 0) continue;
+    pos[p] = -pos[m]; pos[p + 1] = pos[m + 1]; pos[p + 2] = pos[m + 2];
+    nrm[p] = -nrm[m]; nrm[p + 1] = nrm[m + 1]; nrm[p + 2] = nrm[m + 2];
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
