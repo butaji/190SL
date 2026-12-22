@@ -61,16 +61,17 @@ export function patchPaint(mat, axles) {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.21, 0.17, 0.12), dust * 0.055);
 
         float dmg = clamp(vDmg, 0.0, 1.0);
-        float edgeHash = fhash(floor(vDP * vec3(40.0, 120.0, 40.0)));
+        float sa = vScr, run = cos(sa) * vDP.x + sin(sa) * vDP.z;
+        // a flank slides along its own length: lines keep their height and drift slowly
+        float edgeHash = vnoise(vec3(run * 5.0, vDP.y * 70.0, 3.0));
         float scrape = smoothstep(0.25, 0.8, dmg * (0.7 + 0.5 * edgeHash));
         // scratches run along the direction the body slid
-        float sa = vScr;
-        vec2 q = vec2(cos(sa) * vDP.x + sin(sa) * vDP.z, -sin(sa) * vDP.x + cos(sa) * vDP.z);
-        float across = step(0.8, fhash(vec3(floor(q.y * 520.0), 7.0, 3.0)));
-        float along = 0.55 + 0.45 * vnoise(vec3(q.x * 8.0, q.y * 60.0, 1.0));
-        float scratch = across * along;
+        float yy = vDP.y + 0.004 * vnoise(vec3(run * 3.0, 2.0, 5.0));
+        float fine = vnoise(vec3(run * 2.2, yy * 620.0, 1.0)), broad = vnoise(vec3(run * 1.1, yy * 150.0, 8.0));
+        float gap = smoothstep(0.25, 0.6, vnoise(vec3(run * 6.0, yy * 45.0, 4.0)));
+        float scratch = clamp(smoothstep(0.62, 0.8, fine) + 0.8 * smoothstep(0.62, 0.78, broad), 0.0, 1.0) * gap;
         vec3 bare = mix(vec3(0.17, 0.165, 0.16), vec3(0.42, 0.41, 0.4), scratch);
-        diffuseColor.rgb = mix(diffuseColor.rgb, bare, scrape * (0.35 + 0.65 * scratch));
+        diffuseColor.rgb = mix(diffuseColor.rgb, bare, max(scrape * 0.5 * smoothstep(0.35, 0.65, broad), smoothstep(0.08, 0.3, dmg) * scratch));
 
         // radiating cracks at the creases: grey primer, then bare metal in flakes
         float spokes = 1.0 - smoothstep(0.0, 0.12, abs(sin(vCrk.y * 7.0 + 0.9 * sin(vCrk.z * 11.0))));
@@ -86,7 +87,7 @@ export function patchPaint(mat, axles) {
         // orange peel: a few millimetres of waviness in the coat only
         float peel = vnoise(vDP * 160.0) * 0.6 + vnoise(vDP * 60.0) * 0.4;
         float peelFade = 1.0 - smoothstep(0.004, 0.012, px);
-        clearcoatNormal = peelNormal(-vViewPosition, clearcoatNormal, peel, 4e-4 * peelFade);`)
+        clearcoatNormal = peelNormal(-vViewPosition, clearcoatNormal, peel, 0.8e-4 * peelFade);`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
         // slight edge darkening of the lacquer on surfaces turning away
@@ -127,7 +128,7 @@ export function makeTyreMaterial() {
     for (let j = 0; j < h; j += 6) { x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(0, j, w, 1); }
   }));
   bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
-  const mat = new THREE.MeshStandardMaterial({ color: 0x1c1b1a, roughness: 0.92, bumpMap: bump, bumpScale: 0.6 });
+  const mat = new THREE.MeshStandardMaterial({ color: 0x1c1b1a, roughness: 0.92, bumpMap: bump, bumpScale: 0.12 });
   mat.userData.finishKey = 'tyre';
   patch(mat, (sh) => {
     sh.vertexShader = sh.vertexShader

@@ -308,6 +308,11 @@ maps from the original JPGs. Colour maps use ETC1S and data maps use linear UAST
   leaves and bark (`tex/trees/`), are adapted from Poly Haven scans (CC0). The
   scripts that prepare them are in `tools/`.
 
+- Traffic is three original 1950s body shapes generated in `src/saloons.js`.
+- `src/finish.js` holds the lacquer, chrome, leather and tyre shading;
+  `src/wreck.js` adds windscreen cracks, broken headlamps, steam and a bent
+  wheel's wobble from the stored damage.
+
 ## Reference photos
 
 The body proportions (2.40 m wheelbase, short front and long rear overhang,

@@ -44,7 +44,7 @@ function drawStar(ctx, x, y, r, seed, dark, light) {
     }
     if (arc.length > 1) paths.push(arc);
   }
-  for (const [stroke, w] of [[dark, 3], [light, 1]]) {
+  for (const [stroke, w] of [[dark, 2.6], [light, 1.3]]) {
     ctx.strokeStyle = stroke; ctx.lineWidth = w; ctx.lineJoin = 'round';
     for (const p of paths) {
       ctx.beginPath();
@@ -67,7 +67,10 @@ export class Wreck {
       return c;
     };
     this.glassCanvas = crackCanvas();
+    this.glassCanvas.width = 1024; this.glassCanvas.height = 512;
+    this.glassCanvas.getContext('2d').scale(2, 2);
     this.glassTex = new THREE.CanvasTexture(this.glassCanvas);
+    this.glassTex.anisotropy = 4;
     this.glassTex.colorSpace = THREE.SRGBColorSpace;
     this.glassMat = new THREE.MeshStandardMaterial({ map: this.glassTex, transparent: true, depthWrite: false,
       roughness: 0.06, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -146,7 +149,7 @@ export class Wreck {
   paintGlass() {
     const c = this.glassCanvas.getContext('2d');
     c.clearRect(0, 0, 512, 256);
-    for (const [x, y, r, seed] of this.cracks) drawStar(c, x, y, r, seed, 'rgba(30,34,38,0.6)', 'rgba(235,240,246,0.75)');
+    for (const [x, y, r, seed] of this.cracks) drawStar(c, x, y, r, seed, 'rgba(24,28,32,0.55)', 'rgba(246,250,255,0.95)');
     this.glassTex.needsUpdate = true;
     this.glass.visible = this.cracks.length > 0;
   }
