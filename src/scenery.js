@@ -863,6 +863,32 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
   }, true);
 }
 
+// Age for limewash (rain streaks, bleached and damp patches) and for canal
+// tiles (every tile its own firing, lichen on the older ones).
+function weathered(m, tiles) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAge;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAge = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vAge;
+      float ah(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+      float an(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(ah(i), ah(i + vec2(1, 0)), f.x), mix(ah(i + vec2(0, 1)), ah(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float wide = clamp(1.4 - length(fwidth(vAge)) * 2.5, 0.0, 1.0);` + (tiles ? `
+        float tone = ah(floor(vAge.xz * vec2(4.6, 4.6))), patchy = an(vAge.xz * 0.55), lichen = smoothstep(0.58, 0.85, an(vAge.xz * 1.7 + 9.0));
+        diffuseColor.rgb *= mix(1.0, 0.72 + 0.56 * tone, 0.75 * wide) * (0.84 + 0.32 * patchy);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))) * vec3(1.02, 1.0, 0.86), 0.45 * lichen + 0.15);` : `
+        vec2 wp = vec2(vAge.x + vAge.z * 0.83, vAge.y);
+        float cloud = an(wp * 0.33) * 0.6 + an(wp * 1.3 + 4.0) * 0.4, streak = an(vec2(wp.x * 5.2, wp.y * 0.28)) * an(vec2(wp.x * 1.1, wp.y * 0.5) + 7.0);
+        diffuseColor.rgb *= 0.86 + 0.26 * cloud;
+        diffuseColor.rgb *= 1.0 - 0.42 * smoothstep(0.22, 0.62, streak);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.34))) * vec3(1.04, 1.0, 0.93), 0.35 * smoothstep(0.55, 0.8, cloud));`));
+  };
+  m.customProgramCacheKey = () => 'aged' + tiles;
+  return m;
+}
+
 function buildHouses(world, scene, houses, r) {
   const walls = [], stones = [], roofs = [], shutters = [], winDark = [], winLit = [];
   // Keep a transform and tint per slat, railing and flower instead of
@@ -870,9 +896,10 @@ function buildHouses(world, scene, houses, r) {
   const fittings=new Map(), unitBox=new THREE.BoxGeometry(), flower=new THREE.IcosahedronGeometry(1);
   const matrix=new THREE.Matrix4(), tint=new THREE.Color();
   const detail = rng(1753), garden = rng(8652);
-  const wallCols = [0xe6b07a, 0xeec9a3, 0xf1e4c8, 0xdca08c, 0xeed39a, 0xe8d9bd, 0xd8b98f, 0xf3ede0];
-  const shutCols = [0x6b8fb5, 0x8aa387, 0x4b8a8c, 0x3f6e9e, 0x9a8bb8, 0x6b7b4a, 0xc8b45a, 0x9b5b4a];
-  const roofCols = [0xb25a3c, 0xc46e48, 0xa8533a, 0xbd7a52, 0x9e4d35];
+  // sun-faded limewash, old mixed tiles and chalky shutter paint
+  const wallCols = [0xdcbd97, 0xe6d0b2, 0xebe2cd, 0xd6b3a0, 0xe4d2ae, 0xe2d7c2, 0xcfb996, 0xeae4d8];
+  const shutCols = [0x8398a8, 0x93a08c, 0x6f8b8a, 0x6a8296, 0x9a95a6, 0x7b8468, 0xaaa07c, 0x8f6c60];
+  const roofCols = [0xb58a74, 0xc49c82, 0xa97e6a, 0xc2a48a, 0xa58574];
   const lit = [];
   for (const h of houses) {
     const m = new THREE.Matrix4().makeRotationY(h.rot).setPosition(h.x, 0, h.z);
@@ -1096,9 +1123,9 @@ function buildHouses(world, scene, houses, r) {
     }
     for(const cell of cells.values()) mk(cell,material);
   }
-  masonry(walls, detailMaterial('plaster', { roughness: 0.93, normal: 0.8 }));
+  masonry(walls, weathered(detailMaterial('plaster', { roughness: 0.93, normal: 0.8 }), false));
   masonry(stones, detailMaterial('stone', { roughness: 0.95, normal: 1.2 }));
-  mk(roofs, detailMaterial('roof', { roughness: 0.82, normal: 1.3 }));
+  mk(roofs, weathered(detailMaterial('roof', { roughness: 0.88, normal: 1.5 }), true));
   // Cull groups of small trim separately. A single global mesh would
   // submit every shutter, balcony and door even across the mountain.
   const blocks = new Map();
