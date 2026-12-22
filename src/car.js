@@ -10,6 +10,8 @@ import { table, smooth, clamp, lerp, gauss, canvasTex, noise, rng } from './util
 import { faceCanvas, TACH, SPEED } from './hud.js';
 import { bodyGeometry, browGeometry, sdf, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
 import { headBeams } from './fx.js';
+import { patchPaint, patchChrome, patchLeather, patchReflector, makeTyreMaterial } from './finish.js';
+import { Wreck } from './wreck.js';
 
 // The body is modelled around its own origin; physics wants the centre of
 // mass (1.17 m behind the front axle) at the origin, so the body is shifted.
@@ -59,6 +61,14 @@ const rrect = (w, h, n = 12) => Array.from({ length: n }, (_, i) => {
   const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
   return [Math.sign(c) * Math.pow(Math.abs(c), 0.5) * w / 2, Math.sign(s) * Math.pow(Math.abs(s), 0.5) * h / 2];
 });
+
+// per-vertex paint damage channels (all zero on an undamaged car)
+function addPaintAttributes(g) {
+  const n = g.attributes.position.count;
+  if (!g.attributes.aDmg) g.setAttribute('aDmg', new THREE.BufferAttribute(new Float32Array(n), 1));
+  if (!g.attributes.aCrk) g.setAttribute('aCrk', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  if (!g.attributes.aScr) g.setAttribute('aScr', new THREE.BufferAttribute(new Float32Array(n), 1));
+}
 
 function starShape(R) {
   const s = new THREE.Shape();
@@ -278,39 +288,19 @@ export class Car {
         diffuseColor.a = mix(0.095, 0.82, grazing);
         #include <opaque_fragment>`);
     };
-    // scraped paint: a per-vertex damage value on the body shell mixes the
-    // lacquer towards bare primer and steel, rougher and without clearcoat
-    this.mats.paint.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aDmg;\nvarying float vDmg;\nvarying vec3 vDP;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDmg = aDmg; vDP = position;');
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vDmg;\nvarying vec3 vDP;')
-        .replace('#include <color_fragment>', `#include <color_fragment>
-          // Subtle lower-panel road film and fine metallic pigment.
-          float dust = 1.0 - smoothstep(0.19, 0.49, vDP.y);
-          float fleck = fract(sin(dot(floor(vDP * 720.0), vec3(4.1, 8.7, 11.9))) * 1731.0);
-          float closeUp = 1.0 - smoothstep(0.001, 0.004, length(fwidth(vDP)));
-          diffuseColor.rgb *= 1.0 + (fleck - 0.5) * closeUp * metalness * 0.55;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.21, 0.17, 0.12), dust * 0.055);
-          float dmg = clamp(vDmg, 0.0, 1.0);
-          // fine horizontal score marks over a patch of primer
-          float streak = fract(sin(floor(vDP.y * 500.0) * 157.1 + floor(vDP.z * 6.0 + vDP.x * 6.0) * 7.13) * 9137.31);
-          float edge = fract(sin(dot(floor(vDP * vec3(40.0, 120.0, 40.0)), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-          float scrape = smoothstep(0.25, 0.8, dmg * (0.7 + 0.5 * edge));
-          vec3 bare = mix(vec3(0.17, 0.165, 0.16), vec3(0.42, 0.41, 0.4), pow(streak, 3.0));
-          diffuseColor.rgb = mix(diffuseColor.rgb, bare, scrape);`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor + dust * 0.15, 0.7, clamp(vDmg * 1.4, 0.0, 1.0));')
-        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= 1.0 - clamp(vDmg * 1.5, 0.0, 1.0);');
-    };
+    // lacquer, chrome, leather and tyres: see finish.js
+    patchPaint(this.mats.paint, { front: DIM.axleF, rear: DIM.axleR });
+    patchChrome(this.mats.chrome);
+    patchLeather(this.mats.leather); patchLeather(this.mats.leatherDark);
+    this.mats.tyre = makeTyreMaterial();
     this.damage = intact();
     this.state = { roof: 'open', fold: 1, hard: 1, win: 0, lights: 0, brake: 0, steer: 0, spin: 0 };
     this.target = { roof: 'open' };
     this.build();
-    // every mesh drawn with the shell's paint needs the damage attribute
+    // every mesh drawn with the shell's paint needs the damage attributes:
+    // aDmg scrape/dent amount, aCrk (crack amount, spoke angle, radius), aScr (slide angle)
     this.root.traverse((o) => {
-      if (o.isMesh && o.material === this.mats.paint && !o.geometry.attributes.aDmg)
-        o.geometry.setAttribute('aDmg', new THREE.BufferAttribute(new Float32Array(o.geometry.attributes.position.count), 1));
+      if (o.isMesh && o.material === this.mats.paint) addPaintAttributes(o.geometry);
     });
   }
 
@@ -331,7 +321,7 @@ export class Car {
     const shell = add(bodyGeometry(coarse ? 0.02 : 0.014), m.paint);
     this.shell = shell;
     add(browGeometry(), m.paint);
-    shell.geometry.setAttribute('aDmg', new THREE.BufferAttribute(new Float32Array(shell.geometry.attributes.position.count), 1));
+    addPaintAttributes(shell.geometry);
 
     // ray helpers to place parts on the real surface
     // Rays are sphere-traced against the body's distance field rather than
@@ -417,11 +407,14 @@ export class Car {
     b.add(star);
 
     // ---------- lamps ----------
+    // vertical flutes: a soft sawtooth ramp per flute, as on the period lens
     const fluted = canvasTex(128, 128, (x, w, h) => {
       x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
-      x.strokeStyle = 'rgba(120,130,140,0.55)'; x.lineWidth = 2;
-      for (let i = 0; i < w; i += 9) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, h); x.stroke(); }
-      for (let j = 0; j < h; j += 18) { x.beginPath(); x.moveTo(0, j); x.lineTo(w, j); x.stroke(); }
+      for (let i = 0; i < w; i += 12) {
+        const g = x.createLinearGradient(i, 0, i + 12, 0);
+        g.addColorStop(0, '#d8dde2'); g.addColorStop(0.5, '#ffffff'); g.addColorStop(1, '#c4cad0');
+        x.fillStyle = g; x.fillRect(i, 0, 12, h);
+      }
     });
     const ribs = new THREE.CanvasTexture(fluted);
     const lensMat = new THREE.MeshPhysicalMaterial({ color: 0xe7eff4, map: ribs, bumpMap: ribs,
@@ -437,9 +430,11 @@ export class Car {
       const pr = []; for (let i = 0; i <= 10; i++) { const r = (i / 10) * R; pr.push(new THREE.Vector2(r, -0.05 + 0.05 * (r / R) ** 2)); }
       const refl = new THREE.LatheGeometry(pr.reverse(), 64); refl.rotateX(Math.PI / 2);
       add(refl, reflMat, g, false).position.z = -0.008;
+      if (!this.reflectorPatched) { patchReflector(reflMat); this.reflectorPatched = true; }
       const bulb = add(new THREE.SphereGeometry(R * 0.16, 12, 8), reflMat, g, false); bulb.position.z = -0.035;
       const D = 0.012, SR = (R * R + D * D) / (2 * D);
       const lens = add(new THREE.SphereGeometry(SR, 64, 14, 0, Math.PI * 2, 0, Math.asin(R / SR)), lensMat, g, false);
+      lens.userData.lens = true;
       const { position, uv } = lens.geometry.attributes;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, position.getX(i) / (2 * R) + 0.5, position.getZ(i) / (2 * R) + 0.5);
       const seal = add(new THREE.TorusGeometry(R - 0.005, 0.003, 6, 48), m.rubber, g, false);
@@ -689,7 +684,11 @@ export class Car {
     };
     for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) { const p = wsPt((i / NU) * 2 - 1, j / NV); wsPos.push(p.x, p.y, p.z); }
     for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i; wsIdx.push(a, a + 1, a + NU + 1, a + 1, a + NU + 2, a + NU + 1); }
+    const wsUV = [];
+    for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) wsUV.push(i / NU, j / NV);
     wsGeo.setAttribute('position', new THREE.Float32BufferAttribute(wsPos, 3)); wsGeo.setIndex(wsIdx); wsGeo.computeVertexNormals();
+    wsGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wsUV, 2));
+    this.windscreenGeo = wsGeo;
     add(wsGeo, m.glass, b, false).renderOrder = 2;
     const droplets = [], dr = rng(121);
     for (let i = 0; i < 1100; i++) {
@@ -1042,6 +1041,7 @@ export class Car {
       fr.add(bc);
     }
     this.applyRoof(true);
+    this.wreck = new Wreck(this);
   }
 
   wheelGeoms() {
@@ -1075,8 +1075,8 @@ export class Car {
     st.rotateY(Math.PI / 2); st.translate(0.118, 0, 0);
     const ringStar = new THREE.TorusGeometry(0.057, 0.003, 6, 32); ringStar.rotateY(Math.PI / 2); ringStar.translate(0.121, 0, 0);
     this.wallMat = m.white.clone();
-    return [[mergeGeometries([...beads, ...tread]), m.rubber], [mergeGeometries(vents), m.black],
-      [tire, m.rubber], [wall, this.wallMat], [rim, m.paintPlain], [trim, m.chrome], [cap, m.paintPlain], [lip, m.chrome], [st, m.chrome], [ringStar, m.chrome]];
+    return [[mergeGeometries([...beads, ...tread]), m.tyre], [mergeGeometries(vents), m.black],
+      [tire, m.tyre], [wall, this.wallMat], [rim, m.paintPlain], [trim, m.chrome], [cap, m.paintPlain], [lip, m.chrome], [st, m.chrome], [ringStar, m.chrome]];
   }
 
   buildDriver(passenger = false) {
@@ -1255,13 +1255,15 @@ export class Car {
     const height = 0.17 + 0.46*sev;
     const D = 0.006 + (end ? 0.53 : 0.265)*sev*sev;
     const MAXD = end ? 0.61 : 0.3;
+    // crease spacing: more, finer folds on a harder blow
+    const PLEAT = 4.5 + 4*sev;
     const v = new THREE.Vector3(), w = new THREE.Vector3(), dl = new THREE.Vector3();
     for (const t of this.damageTargets()) {
       if (t.c.distanceTo(cp) > t.r + Math.max(R,depth)*1.5) continue;
       const g = t.g, pa = g.attributes.position, arr = pa.array;
       const ud = g.userData;
       if (!ud.rest) { ud.rest = arr.slice(); ud.restN = g.attributes.normal ? g.attributes.normal.array.slice() : null; ud.moved = new Uint8Array(pa.count); }
-      const dmg = g.attributes.aDmg;
+      const dmg = g.attributes.aDmg, crk = g.attributes.aCrk;
       const m3 = new THREE.Matrix3().setFromMatrix4(t.inv);
       let any = false;
       for (let i = 0; i < pa.count; i++) {
@@ -1272,12 +1274,17 @@ export class Car {
         const d2 = (across/R)**2 + (dy/height)**2 + (Math.max(0,along)/depth)**2;
         if (d2 >= 1 || along < -0.38) continue;
         const f = (1-d2)**2;
-        // Fold the bonnet or boot upward behind the impact, while trim
-        // below the load line bends downward. Work in metres, before scale.
-        const fold = Math.sin(24*along+4*across)*Math.sin(16*across+22*dy);
-        w.copy(dir).multiplyScalar(D*f*(1+0.11*fold));
+        // Folded sheet metal: the panel buckles along straight creases
+        // across the blow. The triangle wave has sharp kinks at each crease,
+        // so the normals break into ridges instead of a smooth crater.
+        const pl = along*PLEAT + across*0.05, tri = Math.abs(2*(pl-Math.floor(pl+0.5)));
+        const crease = 0.5 + 0.5*tri;
+        // paint only breaks on the crease lines themselves (kinks at tri 0 and 1)
+        const cl = Math.max(1-smooth(0,0.2,tri), smooth(0.8,1,tri));
+        const buckle = Math.sin(13*along+5*across)*0.5+0.5;
+        w.copy(dir).multiplyScalar(D*f*crease*(1+0.08*buckle));
         const ridge = smooth(0.08,0.38,along)*smooth(0.02,0.19,dy);
-        w.y = D*f*(0.19*fold - 0.12 + (end ? 1.28 : 0.4)*ridge);
+        w.y = D*f*crease*(-0.12 + (end ? 1.28 : 0.4)*ridge) + D*f*0.19*(tri-0.5);
         const spread = D*f*across/R*0.36;
         w.x += dir.z*spread;
         w.z -= dir.x*spread;
@@ -1288,11 +1295,21 @@ export class Car {
         if (rl > MAXD) { const k = MAXD / rl; x = ud.rest[i * 3] + rx * k; y = ud.rest[i * 3 + 1] + ry * k; z = ud.rest[i * 3 + 2] + rz * k; }
         arr[i * 3] = x; arr[i * 3 + 1] = y; arr[i * 3 + 2] = z;
         ud.moved[i] = 1; any = true;
-        if (dmg) dmg.array[i] = Math.min(1, dmg.array[i] + f * (0.16 + 1.32 * sev));
+        if (dmg) dmg.array[i] = Math.min(1, dmg.array[i] + f * (0.05 + 0.45 * sev) * (0.3 + 0.7 * cl));
+        if (crk) {
+          // crack amount, spoke angle and normalised radius for the paint shader
+          const c = f * (0.2 + 0.8 * sev) * cl;
+          if (c > crk.array[i * 3]) {
+            crk.array[i * 3] = Math.min(1, c);
+            crk.array[i * 3 + 1] = Math.atan2(across / R, Math.max(along, 0) / depth + 1e-3);
+            crk.array[i * 3 + 2] = Math.min(1.5, Math.sqrt(d2));
+          }
+        }
       }
-      if (any) { ud.dirty = true; pa.needsUpdate = true; if (dmg) dmg.needsUpdate = true; }
+      if (any) { ud.dirty = true; pa.needsUpdate = true; if (dmg) dmg.needsUpdate = true; if (crk) crk.needsUpdate = true; }
     }
     if (!batch) this.finishDamage();
+    this.wreck?.onDent(cp, dir, sev);
     return true;
   }
 
@@ -1302,16 +1319,20 @@ export class Car {
     const h = this._hitN(p.clone().addScaledVector(dir, -1.5), dir);
     const cp = h && h.p.distanceTo(p)<0.4 ? h.p : p, R = 0.65, v = new THREE.Vector3();
     for (const t of this.damageTargets()) {
-      const dmg = t.g.attributes.aDmg;
+      const dmg = t.g.attributes.aDmg, scr = t.g.attributes.aScr;
       if (!dmg || t.c.distanceTo(cp) > t.r + R) continue;
-      const arr = t.g.attributes.position.array;
+      const arr = t.g.attributes.position.array, slide = Math.atan2(dir.z, dir.x);
       for (let i = 0; i < dmg.count; i++) {
         v.fromArray(arr, i * 3).applyMatrix4(t.rel);
         // a long, low band: the scrape follows the wall along the flank
         const dy = (v.y - cp.y) * 5.2, d2 = (v.x - cp.x) ** 2 + dy * dy + (v.z - cp.z) ** 2;
-        if (d2 < R * R) dmg.array[i] = Math.min(1, dmg.array[i] + amt * (1 - d2 / (R * R)));
+        if (d2 < R * R) {
+          dmg.array[i] = Math.min(1, dmg.array[i] + amt * (1 - d2 / (R * R)));
+          if (scr) scr.array[i] = slide;
+        }
       }
       dmg.needsUpdate = true;
+      if (scr) scr.needsUpdate = true;
     }
     return true;
   }
@@ -1344,12 +1365,15 @@ export class Car {
       const g = t.g, ud = g.userData;
       // Paint-only scrapes do not allocate a rest-position buffer.
       if (g.attributes.aDmg) { g.attributes.aDmg.array.fill(0); g.attributes.aDmg.needsUpdate = true; }
+      if (g.attributes.aCrk) { g.attributes.aCrk.array.fill(0); g.attributes.aCrk.needsUpdate = true; }
+      if (g.attributes.aScr) { g.attributes.aScr.array.fill(0); g.attributes.aScr.needsUpdate = true; }
       if (!ud.rest) continue;
       g.attributes.position.array.set(ud.rest); g.attributes.position.needsUpdate = true;
       if (ud.restN) { g.attributes.normal.array.set(ud.restN); g.attributes.normal.needsUpdate = true; }
       ud.moved.fill(0); g.computeBoundingSphere();
     }
     this.damage = intact();
+    this.wreck?.reset();
     this.syncParts();
   }
 
@@ -1418,5 +1442,6 @@ export class Car {
       this.scarf.update(this.fabricTime,d,smooth(.7,1,Math.min(s.fold,s.hard)));
       this.fabricTime=0;
     }
+    this.wreck?.update(dt, d);
   }
 }
