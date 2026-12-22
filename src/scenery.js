@@ -49,7 +49,7 @@ function canopyAO(g, y0, y1, dark = 0.55) {
 // Leaf cards scattered over canopy volumes. Each card carries the volume's
 // outward normal so the crown lights like a soft mass, while its cut-out
 // silhouette (from the leaf atlas) breaks up the outline.
-function cards(blobs, per, size, cell, color, seed) {
+function cards(blobs, per, size, cell, color, seed, jitter = 1, upright = false) {
   const r = rng(seed), pos = [], nor = [], col = [], uv = [];
   const base = new THREE.Color(color), c = new THREE.Color();
   const u0 = (cell % 2) * 0.5, v0 = 0.5 - Math.floor(cell / 2) * 0.5;
@@ -69,10 +69,10 @@ function cards(blobs, per, size, cell, color, seed) {
       }
       // card plane: partly facing out, partly random
       q.set(r() * 2 - 1, r() * 2 - 1, r() * 2 - 1).normalize();
-      n.copy(nn).multiplyScalar(0.6).add(q).normalize();
+      n.copy(nn).multiplyScalar(0.6).addScaledVector(q, jitter).normalize();
       a.set(0, 1, 0).cross(n); if (a.lengthSq() < 1e-3) a.set(1, 0, 0); a.normalize();
       b.copy(n).cross(a).normalize();
-      const ang = r() * Math.PI * 2, ca = Math.cos(ang), sa = Math.sin(ang);
+      const ang = upright ? (r() - 0.5) * 0.9 : r() * Math.PI * 2, ca = Math.cos(ang), sa = Math.sin(ang);
       const A = a.clone().multiplyScalar(ca).addScaledVector(b, sa), B = a.clone().multiplyScalar(-sa).addScaledVector(b, ca);
       const sz = size * (0.75 + r() * 0.5) / 2;
       // light shading: darker underneath and inside
@@ -90,6 +90,17 @@ function cards(blobs, per, size, cell, color, seed) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return g;
 }
+// Tapered trunk with radial segments, a root flare and a slight lean.
+function trunkGeo(rTop, rBot, h, seg, flare = 0.3, lean = 0) {
+  const g = new THREE.CylinderGeometry(rTop, rBot, h, seg, 8, false).translate(0, h / 2, 0);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), t = y / h, k = 1 + flare * Math.exp(-y / 0.7);
+    p.setXYZ(i, p.getX(i) * k + lean * t * t, y, p.getZ(i) * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
 const shrink = (g, k, dark = 0.55) => { g.scale(k, k, k); const c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * dark, c.getY(i) * dark, c.getZ(i) * dark); return g; };
 
 function treeGeoms() {
@@ -100,9 +111,10 @@ function treeGeoms() {
     const pts = [];
     for (let i = 0; i <= 16; i++) { const t = i / 16; pts.push(new THREE.Vector2(prof(t) * 0.85, t * 10 + 0.8)); }
     const c = lumpy(new THREE.LatheGeometry(pts, 10), 0.22, 1.3, 2);
-    const trunk = new THREE.CylinderGeometry(0.12, 0.18, 1.2, 6).translate(0, 0.6, 0);
-    const at = (r) => { const t = Math.pow(r(), 0.85) * 0.97, a = r() * Math.PI * 2, rr = prof(t) * (0.8 + r() * 0.3); return [new THREE.Vector3(Math.cos(a) * rr, t * 10 + 0.8, Math.sin(a) * rr), new THREE.Vector3(Math.cos(a), 0.25, Math.sin(a)).normalize()]; };
-    T.cypress = { parts: [[shrink(canopyAO(colorize(clean(c), 0x2c3a20), 1, 8), 1, 0.7)], [colorize(clean(trunk), 0x6a5a4a)], [cards([{ at, n: 170 }], 0, 1.0, 3, 0x33452a, 3)]], mats: ['core', 'bark', 'leaf'], r: 0.5 };
+    const trunk = trunkGeo(0.1, 0.16, 1.2, 8, 0.25);
+    // sprays rise from the trunk: cards hug the surface and stand near-vertical
+    const at = (r) => { const t = Math.pow(r(), 0.85) * 0.97, a = r() * Math.PI * 2, rr = prof(t) * (0.75 + r() * 0.35); return [new THREE.Vector3(Math.cos(a) * rr, t * 10 + 0.8, Math.sin(a) * rr), new THREE.Vector3(Math.cos(a), 0.25, Math.sin(a)).normalize()]; };
+    T.cypress = { parts: [[shrink(canopyAO(colorize(clean(c), 0x2c3a20), 1, 8), 0.55, 0.4)], [colorize(clean(trunk), 0x6b665c)], [cards([{ at, n: 260 }], 0, 0.78, 3, 0x3a4a33, 3, 0.2, true)]], mats: ['core', 'bark', 'leaf'], r: 0.5 };
   }
   // stone (umbrella) pine
   {
@@ -117,15 +129,15 @@ function treeGeoms() {
       blobs.push(colorize(clean(lumpy(s, 0.14, 0.8, i)), 0x5c7437));
       bl.push({ c: [Math.cos(a) * d, y + 0.1, Math.sin(a) * d], r: [rad * 1.02, rad * 0.5, rad * 1.02] });
     }
-    const can = shrink(canopyAO(mergeGeometries(blobs), 8.8, 10.6, 0.71), 0.82, 0.84).translate(0, 1.72, 0);
+    const can = shrink(canopyAO(mergeGeometries(blobs), 8.8, 10.6, 0.5), 0.6, 0.38).translate(0, 1.72, 0);
     // Forks grow into each individual crown, with flared roots below.
     const wood = [], up = new THREE.Vector3(0, 1, 0);
     function limb(a, b, base, tip) {
       const dir = b.clone().sub(a);
-      const geo = new THREE.CylinderGeometry(tip, base, dir.length() + tip, 7);
+      const geo = new THREE.CylinderGeometry(tip, base, dir.length() + tip, 9);
       geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, dir.normalize()));
       geo.translate(...a.clone().lerp(b, 0.5).toArray());
-      wood.push(colorize(clean(geo), 0x806452));
+      wood.push(colorize(clean(geo), 0x8a8175));
     }
     const trunk = y => new THREE.Vector3(0.05*y, y, -0.024*y);
     limb(trunk(-0.7), trunk(0.55), 0.61, 0.35);
@@ -138,7 +150,7 @@ function treeGeoms() {
       limb(elbow, end, 0.12, 0.045);
       limb(elbow, end.clone().add(new THREE.Vector3(1.4, 0, -1)), 0.08, 0.032);
     }
-    T.pine = { parts: [[can], wood, [cards(bl, 68, 1.85, 0, 0x8eaa58, 5)]], mats: ['core', 'bark', 'leaf'], r: 0.45 };
+    T.pine = { parts: [[can], wood, [cards(bl, 96, 1.25, 0, 0x65773c, 5)]], mats: ['core', 'bark', 'leaf'], r: 0.45 };
   }
   // olive
   {
@@ -150,12 +162,12 @@ function treeGeoms() {
       blobs.push(colorize(clean(lumpy(s, 0.22, 1.1, i)), 0x7b8a5c));
       bl.push({ c: [cx, cy, cz], r: [1.55, 1.35, 1.55] });
     }
-    const can = shrink(canopyAO(mergeGeometries(blobs), 1.8, 3.6), 0.85, 0.6).translate(0, 0.4, 0);
-    const trunk = new THREE.CylinderGeometry(0.16, 0.32, 2.6, 6).translate(0, 1.3, 0);
+    const can = shrink(canopyAO(mergeGeometries(blobs), 1.8, 3.6), 0.7, 0.4).translate(0, 0.4, 0);
+    const trunk = trunkGeo(0.16, 0.32, 2.6, 8, 0.3);
     const p = trunk.attributes.position;
     for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + Math.sin(p.getY(i) * 2.2) * 0.18);
     trunk.computeVertexNormals();
-    T.olive = { parts: [[can], [colorize(clean(trunk), 0x8a7e72)], [cards(bl, 34, 1.1, 2, 0x8a9a6c, 7)]], mats: ['core', 'bark', 'leaf'], r: 0.4 };
+    T.olive = { parts: [[can], [colorize(clean(trunk), 0x9a948a)], [cards(bl, 46, 0.8, 2, 0x7d8a5f, 7)]], mats: ['core', 'bark', 'leaf'], r: 0.4 };
   }
   // plane tree (platane): the village square and avenue tree
   {
@@ -168,14 +180,14 @@ function treeGeoms() {
       blobs.push(colorize(clean(lumpy(s, 0.16, 0.5, i)), 0x50692f));
       bl.push({ c: [x, y, z], r: [rad * 1.05, rad, rad * 1.05] });
     }
-    const can = shrink(canopyAO(mergeGeometries(blobs), 8, 14), 0.88, 0.6).translate(0, 1.4, 0);
-    const trunk = new THREE.CylinderGeometry(0.3, 0.45, 10, 8).translate(0, 5, 0);
-    T.plane = { parts: [[can], [colorize(clean(trunk), 0xb8b096)], [cards(bl, 60, 2.2, 1, 0x5a7434, 13)]], mats: ['core', 'bark', 'leaf'], r: 0.55 };
+    const can = shrink(canopyAO(mergeGeometries(blobs), 8, 14), 0.72, 0.4).translate(0, 1.4, 0);
+    const trunk = trunkGeo(0.3, 0.45, 10, 12, 0.35, 0.25);
+    T.plane = { parts: [[can], [colorize(clean(trunk), 0xc2bdb1)], [cards(bl, 90, 1.5, 1, 0x4d6230, 13)]], mats: ['core', 'bark', 'leaf'], r: 0.55 };
   }
   // garrigue scrub
   {
     const s = lumpy(new THREE.IcosahedronGeometry(0.9, 1).scale(1, 0.6, 1).translate(0, 0.35, 0), 0.3, 1.8, 1);
-    T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x63703a), 0, 0.8), 0.68, 0.85)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 42, 0.64, 3, 0x788044, 17)]], mats: ['core', 'leaf'], r: 0 };
+    T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x63703a), 0, 0.8), 0.5, 0.5)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x788044, 17)]], mats: ['core', 'leaf'], r: 0 };
   }
   // Canary palm
   {
@@ -188,7 +200,7 @@ function treeGeoms() {
       f.rotateX(-0.6 - (i % 3) * 0.25).rotateY((i / 14) * Math.PI * 2).translate(0, 7, 0);
       fr.push(colorize(clean(f), i % 2 ? 0x4c6b2a : 0x5a7a32));
     }
-    T.palm = { parts: [[mergeGeometries(fr)], [colorize(clean(trunk), 0xa8927a)]], mats: ['plain', 'bark'], r: 0.4, double: true };
+    T.palm = { parts: [[mergeGeometries(fr)], [colorize(clean(trunk), 0xb0aaa0)]], mats: ['plain', 'bark'], r: 0.4, double: true };
   }
   return T;
 }
@@ -537,7 +549,8 @@ export function buildScenery(world, scene) {
           tmpQ.setFromEuler(tmpE.set(tilt, rot, tilt * 0.5));
           m.setMatrixAt(i, tmpM.compose(tmpP.set(x, y, z), tmpQ, tmpS.set(s, s * (0.96 + 0.16 * Math.sin(x * 7 + z)), s * (1 + .18*Math.cos(x-z)))));
           const v = 0.83 + 0.38 * Math.abs(Math.sin(x * 12.9 + z * 78.2));
-          m.setColorAt(i, c.setRGB(v * (1 + 0.25 * Math.sin(x)), v, v * (0.91 + 0.21 * Math.cos(z))));
+          if (kind === 'bark') m.setColorAt(i, c.setRGB(v, v, v * 0.98));
+          else m.setColorAt(i, c.setRGB(v * (1 + 0.25 * Math.sin(x)), v, v * (0.91 + 0.21 * Math.cos(z))));
         });
         m.castShadow = type !== 'bush';
         m.receiveShadow = true;

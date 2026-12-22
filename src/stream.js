@@ -83,10 +83,12 @@ export function behindRidge(world,eye,sphere) {
 }
 
 // Low-cost camera-facing cutouts for distant groves. Draw the silhouette
-// from a side projection of the same crown and trunk triangles once per species.
+// from a side projection of the same leaf-card and trunk triangles once per
+// species, so the far tree has the same extent as the near one (the dark
+// core is inside the cards and is left out).
 export function treeSprite(def) {
   const box=new THREE.Box3(), p=new THREE.Vector3(), color=new THREE.Color();
-  const parts=def.parts.flatMap((parts,i)=>def.mats[i]==='leaf'?[]:parts);
+  const parts=def.parts.flatMap((parts,i)=>def.mats[i]==='core'?[]:parts);
   for(const g of parts) box.union(new THREE.Box3().setFromBufferAttribute(g.attributes.position));
   const width=Math.max(box.max.x,-box.min.x)*2, height=box.max.y-box.min.y;
   const canvas=document.createElement('canvas');
