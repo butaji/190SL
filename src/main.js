@@ -399,7 +399,7 @@ async function init() {
   streamMaps=textureStream(renderer,scene);
   streamMaps(tiers.indexOf(activeTier),world.desert);
   window.DONE = true;
-  window.__g = { TEX, get trails(){return trails}, renderer, audio, vehicle, sky, get world(){return world}, car, get scen(){return scen}, cfg, nearestRoadIndex, setCam: (m) => { camMode = m; cineCam = null; }, tp: (x, z) => { vehicle.placeOnRoad(nearestRoadIndex(x, z)); placeCar(0); car.root.updateMatrixWorld(true); camYaw = vehicle.yaw; updateCamera(0.016, true); } };
+  window.__g = { TEX, get trails(){return trails}, renderer, camera, audio, vehicle, sky, get world(){return world}, car, get scen(){return scen}, cfg, nearestRoadIndex, setCam: (m) => { camMode = m; cineCam = null; }, tp: (x, z) => { vehicle.placeOnRoad(nearestRoadIndex(x, z)); placeCar(0); car.root.updateMatrixWorld(true); camYaw = vehicle.yaw; updateCamera(0.016, true); } };
 }
 
 function nearestRoadIndex(x, z) {
