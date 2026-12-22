@@ -18,8 +18,8 @@ export async function loadTextures(renderer) {
   const loader = new THREE.TextureLoader();
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const jobs = [];
-  for (const name of ['afternoon','sunset','needles','coast_diff','coast_nor_gl']) {
-    jobs.push(loader.loadAsync('tex/hd/'+name+(name==='needles'?'.png':'.jpg')).then(t=>{
+  for (const name of ['afternoon','sunset','coast_diff','coast_nor_gl']) {
+    jobs.push(loader.loadAsync('tex/hd/'+name+'.jpg').then(t=>{
       if (name !== 'coast_nor_gl') t.colorSpace = THREE.SRGBColorSpace;
       if (name === 'sunset' || name === 'afternoon') t.wrapS = THREE.RepeatWrapping;
       t.anisotropy = aniso;
@@ -282,6 +282,8 @@ export function leafAtlas() {
 // leaf-card material: alpha-tested, both sides lit with the card's
 // outward (canopy-radial) normal so the crown shades like a soft volume
 let _leaf, _bark;
+// Alpha scale per mip level (measured on tex/trees/leaf_atlas.webp by tools/leaf_atlas.py).
+const MIP_ALPHA = [0.998, 0.65, 0.623, 0.632, 0.643, 0.709, 0.735, 0.893, 0.947];
 
 export function leafMaterial() {
   if (_leaf) return _leaf;
@@ -289,13 +291,24 @@ export function leafMaterial() {
   m.color.setScalar(2.2);
   m.onBeforeCompile = (sh) => {
     sway(sh, 0.003);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+    sh.uniforms.uMipAlpha = { value: MIP_ALPHA };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform float uMipAlpha[9];`)
+      .replace('#include <alphatest_fragment>', `
+      // Keep the alpha coverage of the atlas at distance: each mip level gets
+      // the scale that restores the share of pixels above the test threshold.
+      vec2 mipDx = dFdx(vMapUv * 1024.0), mipDy = dFdy(vMapUv * 1024.0);
+      float mipLod = 0.5 * log2(max(dot(mipDx, mipDx), dot(mipDy, mipDy)) + 1e-6);
+      diffuseColor.a *= uMipAlpha[int(clamp(mipLod, 0.0, 8.0) + 0.5)];
+      #include <alphatest_fragment>`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       normal = normalize(vNormal);
-      // Preserve the green transmitted light on the shaded side of a spray.
-      diffuseColor.rgb = max(diffuseColor.rgb, vColor.rgb*.5);`)
+      // Shadowed leaves are lit by the sky, not black: floor the colour at a
+      // dark green and let the sky bounce in.
+      diffuseColor.rgb = max(diffuseColor.rgb, vColor.rgb*.8);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-      // light through the leaves
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.29 * irradiance;`);
+      // light through the leaves: sky bounce plus a small transmitted term
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * (0.5 + 0.15 * max(0.0, dot(normal, vec3(0.0, 1.0, 0.0)))) * irradiance;`);
   };
   m.customProgramCacheKey = () => 'leaf-cards';
   return m;
@@ -305,10 +318,11 @@ export function leafMaterial() {
 export function barkMaterial() {
   if (_bark) return _bark;
   const m = _bark = new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.treeBark || TEX.bark, normalMap: TEX.treeBark_n || TEX.bark_n, roughness: 0.9 });
-  m.color.setScalar(1.25);
+  m.color.setScalar(1.0);
+  m.normalScale.set(1.6, 1.6);
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-      vMapUv = vec2(atan(position.z, position.x) * 0.48, position.y / 1.4);
+      vMapUv = vec2(atan(position.z, position.x) * 0.48, position.y / 0.8);
       vNormalMapUv = vMapUv;`);
   };
   m.customProgramCacheKey = () => 'bark';

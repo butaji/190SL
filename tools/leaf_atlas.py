@@ -116,8 +116,24 @@ print('atlas coverage per cell', [round(float((alpha[(i//2)*512:(i//2+1)*512,(i%
 # --- bark: plated pine bark (CC0 Poly Haven pine_tree_01), re-encoded at 1k
 bark = load_rgb(D + 'pine_tree_01/pine_tree_01_bark_diff_1k.jpg')
 lin = bark ** 2.2
-lin *= 0.2 / float(lin.mean())          # normalise to a mid grey-brown, like the other game maps
+lin *= 0.3 / float(lin.mean())          # normalise to a mid grey-brown, like the other game maps
 bark = np.clip(lin, 0, 1) ** (1 / 2.2)
 Image.fromarray((bark * 255 + 0.5).astype(np.uint8)).save(OUT + 'bark.jpg', quality=84, optimize=True)
 Image.open(D + 'pine_tree_01/pine_tree_01_bark_nor_gl_1k.jpg').convert('RGB').save(OUT + 'bark_n.jpg', quality=88, optimize=True)
+# per-mip alpha scale: keeps the share of pixels above the alpha test (0.31) equal to mip 0
+T = 0.31
+def share(x): return float((x > T).mean())
+levels = [alpha]
+for _ in range(8):
+    h = levels[-1].shape[0] // 2
+    levels.append(levels[-1].reshape(h, 2, h, 2).mean(axis=(1, 3)))
+scales = []
+for lv in levels:
+    lo, hi = 0.2, 3.0
+    for _ in range(40):
+        m = (lo + hi) / 2
+        if share(lv * m) < share(alpha): lo = m
+        else: hi = m
+    scales.append(round((lo + hi) / 2, 3))
+print('MIP_ALPHA', scales)
 print('done')
