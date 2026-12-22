@@ -18,8 +18,8 @@ export async function loadTextures(renderer) {
   const loader = new THREE.TextureLoader();
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const jobs = [];
-  for (const name of ['afternoon','sunset','needles','coast_diff','coast_nor_gl']) {
-    jobs.push(loader.loadAsync('tex/hd/'+name+(name==='needles'?'.png':'.jpg')).then(t=>{
+  for (const name of ['afternoon','sunset','coast_diff','coast_nor_gl']) {
+    jobs.push(loader.loadAsync('tex/hd/'+name+'.jpg').then(t=>{
       if (name !== 'coast_nor_gl') t.colorSpace = THREE.SRGBColorSpace;
       if (name === 'sunset' || name === 'afternoon') t.wrapS = THREE.RepeatWrapping;
       t.anisotropy = aniso;
@@ -38,6 +38,15 @@ export async function loadTextures(renderer) {
     }
     TEX.outcrop = geo;
   }).catch(()=>{}));
+  // Tree maps: CC0 Poly Haven pine twigs, island-tree leaf cards and pine bark (see tex/trees).
+  for (const [key, file] of [['leafAtlas', 'trees/leaf_atlas.webp'], ['treeBark', 'trees/bark.jpg'], ['treeBark_n', 'trees/bark_n.jpg']]) {
+    jobs.push(loader.loadAsync('tex/' + file).then((t) => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso;
+      if (key === 'leafAtlas') { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.colorSpace = THREE.SRGBColorSpace; }
+      else if (key === 'treeBark') t.colorSpace = THREE.SRGBColorSpace;
+      TEX[key] = t;
+    }).catch(() => {}));
+  }
   for (const n of NAMES) for (const s of ['', '_n']) {
     const file = n+s+'.jpg';
     const job = loader.loadAsync('tex/'+file);
@@ -261,103 +270,20 @@ export function terrainMaterial() {
   return m;
 }
 
-// Leaf atlas: 2x2 cells drawn once on a canvas: stone-pine needle tufts,
-// plane-tree leaves, olive leaves, cypress scale sprays. Grey values only;
-// the tree's vertex colour supplies the green.
-let _atlas;
+// Leaf atlas: 2x2 cells of 512 px (tex/trees/leaf_atlas.webp, built offline
+// from CC0 Poly Haven scans with tools/leaf_atlas.py). Cell 0: pine needle
+// sprays, 1: broad leaves, 2: olive leaves, 3: dense upright sprays (cypress,
+// garrigue). Edge colour is extended under the transparent pixels.
 export function leafAtlas() {
-  if (_atlas) return _atlas;
-  const S = 1024, c = document.createElement('canvas'); c.width = c.height = S;
-  const x = c.getContext('2d');
-  x.scale(2,2);
-  let seed = 7; const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const grey = (v, a = 1) => `rgba(${v | 0},${v | 0},${(v * 0.97) | 0},${a})`;
-  const cell = (ci, fn) => { x.save(); x.translate((ci % 2) * 256, ((ci / 2) | 0) * 256); x.beginPath(); x.rect(0, 0, 256, 256); x.clip(); fn(); x.restore(); };
-  const inDisc = (r) => { for (;;) { const a = R() * 2 - 1, b = R() * 2 - 1; if (a * a + b * b < 1) return [128 + a * r, 128 + b * r]; } };
-  // 0: stone pine: needle tufts
-  cell(0, () => {
-    if (TEX.needles) {
-      // The scan includes black padding inside its coarse cutout. Use
-      // luminance for fine needle coverage before compositing the sprays.
-      const image = TEX.needles.image;
-      const twig = document.createElement('canvas');
-      twig.width = image.width;
-      twig.height = image.height;
-      const ctx = twig.getContext('2d');
-      ctx.drawImage(image, 0, 0);
-      const pixels = ctx.getImageData(0, 0, twig.width, twig.height);
-      const data = pixels.data;
-      for (let i = 0; i < data.length; i += 4) {
-        data[i + 3] *= Math.min(1, data[i] / 80);
-        data[i] = data[i + 1] = data[i + 2] = 120 + data[i] * .5;
-      }
-      ctx.putImageData(pixels, 0, 0);
-      for (let t=0; t<48; t++) {
-        const a = t * 2.4, d = Math.sqrt(R())*82;
-        x.save();
-        x.translate(128+Math.sin(a)*d,128+Math.cos(a)*d);
-        x.rotate(Math.PI-a+R()*.75);
-        x.drawImage(twig,-19,-53,38,74);
-        x.restore();
-      }
-      return;
-    }
-    for (let t = 0; t < 34; t++) {
-      const [cx, cy] = inDisc(92), v = 120 + R() * 110;
-      for (let k = 0; k < 34; k++) {
-        const a = R() * Math.PI * 2, l = 14 + R() * 20;
-        x.strokeStyle = grey(v * (0.75 + R() * 0.4)); x.lineWidth = 1.3 + R();
-        x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * l, cy + Math.sin(a) * l * 0.8); x.stroke();
-      }
-    }
-  });
-  const leaf = (cx, cy, a, l, w, v) => {
-    x.save(); x.translate(cx, cy); x.rotate(a);
-    x.fillStyle = grey(v); x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(w, l * 0.45, 0, l); x.quadraticCurveTo(-w, l * 0.45, 0, 0); x.fill();
-    x.strokeStyle = grey(v * 0.7, 0.8); x.lineWidth = 0.8; x.beginPath(); x.moveTo(0, 0); x.lineTo(0, l * 0.9); x.stroke();
-    x.restore();
-  };
-  // 1: plane tree: broad lobed leaves
-  cell(1, () => {
-    for (let k = 0; k < 70; k++) {
-      const [cx, cy] = inDisc(96), a = R() * Math.PI * 2, v = 110 + R() * 130;
-      for (const d of [-0.7, 0, 0.7]) leaf(cx, cy, a + d, d ? 24 : 32, 13, v);
-    }
-  });
-  // 2: olive: narrow silvery leaves on twigs
-  cell(2, () => {
-    for (let t = 0; t < 26; t++) {
-      let [px, py] = inDisc(80); const a0 = R() * Math.PI * 2;
-      x.strokeStyle = grey(70); x.lineWidth = 1.4;
-      for (let k = 0; k < 9; k++) {
-        const nx = px + Math.cos(a0 + Math.sin(k) * 0.3) * 6, ny = py + Math.sin(a0 + Math.sin(k) * 0.3) * 6;
-        x.beginPath(); x.moveTo(px, py); x.lineTo(nx, ny); x.stroke();
-        for (const s of [-1, 1]) leaf(nx, ny, a0 + s * 0.9 - Math.PI / 2, 20 + R() * 8, 3.5, 150 + R() * 90);
-        px = nx; py = ny;
-      }
-    }
-  });
-  // 3: cypress / garrigue: dense scale sprays
-  cell(3, () => {
-    // Preserve gaps between sprays even in the mipmapped silhouettes.
-    for (let k = 0; k < 42; k++) {
-      const a = R()*Math.PI*2, len = 56+R()*66;
-      const cx = 128+Math.cos(a)*len*0.44, cy = 128+Math.sin(a)*len*0.44;
-      for (let j = 0; j < 21; j++) {
-        const d = j*len*0.026, v = 120+R()*115;
-        leaf(cx+Math.cos(a)*d,cy+Math.sin(a)*d,a-Math.PI/2+(j%2 ? 0.68 : -0.68),12+R()*12,6+R()*7,v);
-      }
-    }
-  });
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  _atlas = t;
-  return t;
+  if (TEX.leafAtlas) return TEX.leafAtlas;
+  return TEX.leafAtlas = flat([150, 160, 110, 255]);
 }
 
 // leaf-card material: alpha-tested, both sides lit with the card's
 // outward (canopy-radial) normal so the crown shades like a soft volume
 let _leaf, _bark;
+// Alpha scale per mip level (measured on tex/trees/leaf_atlas.webp by tools/leaf_atlas.py).
+const MIP_ALPHA = [0.998, 0.65, 0.623, 0.632, 0.643, 0.709, 0.735, 0.893, 0.947];
 
 export function leafMaterial() {
   if (_leaf) return _leaf;
@@ -365,13 +291,24 @@ export function leafMaterial() {
   m.color.setScalar(2.2);
   m.onBeforeCompile = (sh) => {
     sway(sh, 0.003);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+    sh.uniforms.uMipAlpha = { value: MIP_ALPHA };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform float uMipAlpha[9];`)
+      .replace('#include <alphatest_fragment>', `
+      // Keep the alpha coverage of the atlas at distance: each mip level gets
+      // the scale that restores the share of pixels above the test threshold.
+      vec2 mipDx = dFdx(vMapUv * 1024.0), mipDy = dFdy(vMapUv * 1024.0);
+      float mipLod = 0.5 * log2(max(dot(mipDx, mipDx), dot(mipDy, mipDy)) + 1e-6);
+      diffuseColor.a *= uMipAlpha[int(clamp(mipLod, 0.0, 8.0) + 0.5)];
+      #include <alphatest_fragment>`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       normal = normalize(vNormal);
-      // Preserve the green transmitted light on the shaded side of a spray.
-      diffuseColor.rgb = max(diffuseColor.rgb, vColor.rgb*.5);`)
+      // Shadowed leaves are lit by the sky, not black: floor the colour at a
+      // dark green and let the sky bounce in.
+      diffuseColor.rgb = max(diffuseColor.rgb, vColor.rgb*.8);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-      // light through the leaves
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.29 * irradiance;`);
+      // light through the leaves: sky bounce plus a small transmitted term
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * (0.5 + 0.15 * max(0.0, dot(normal, vec3(0.0, 1.0, 0.0)))) * irradiance;`);
   };
   m.customProgramCacheKey = () => 'leaf-cards';
   return m;
@@ -380,11 +317,12 @@ export function leafMaterial() {
 // bark: cylindrical projection around the trunk's own axis
 export function barkMaterial() {
   if (_bark) return _bark;
-  const m = _bark = new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.bark, normalMap: TEX.bark_n, roughness: 0.95 });
-  m.color.setScalar(2);
+  const m = _bark = new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.treeBark || TEX.bark, normalMap: TEX.treeBark_n || TEX.bark_n, roughness: 0.9 });
+  m.color.setScalar(1.0);
+  m.normalScale.set(1.6, 1.6);
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-      vMapUv = vec2(atan(position.z, position.x) * 0.48, position.y / 1.4);
+      vMapUv = vec2(atan(position.z, position.x) * 0.48, position.y / 0.8);
       vNormalMapUv = vMapUv;`);
   };
   m.customProgramCacheKey = () => 'bark';
