@@ -27,8 +27,10 @@ export class PerformanceMeter {
     this.good = fps > 56 ? this.good+1 : 0;
     this.bad = fps < (this.level ? 50 : 28) ? this.bad+1 : 0;
     if (this.bad >= 2 || fps < 23) {
-      if (this.level > 0 && (fps < 28 || this.scale < 0.9)) this.level--;
-      else if (this.scale > 0.71) this.scale = Math.max(0.7,this.scale-0.15);
+      // Give up effects before sharpness: a soft image on a retina screen
+      // looks worse than a simpler scene at native detail.
+      if (this.level > 0) this.level--;
+      else if (this.scale > 0.86) this.scale = Math.max(0.85,this.scale-0.15);
       else return false;
       this.cooldown = 2;
     } else if (this.good >= 5) {

@@ -77,15 +77,25 @@ composer.addPass(new OutputPass());
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.3, 0.5, 0.82);
 composer.addPass(bloom);
 const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, warmth: { value: 0.5 }, vig: { value: 0.52 }, fringe: { value: 1 }, flash: { value: 0 }, blink: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, warmth: { value: 0.5 }, vig: { value: 0.52 }, fringe: { value: 1 }, flash: { value: 0 }, blink: { value: 0 }, sharp: { value: 0 }, px: { value: new THREE.Vector2() } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float time, warmth, vig, fringe, flash, blink; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float time, warmth, vig, fringe, flash, blink, sharp; uniform vec2 px; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time) * 43758.5453); }
     void main(){
       // lateral colour of a simple lens: red and blue land a little apart towards the edges
       vec2 dd = (vUv - 0.5) * dot(vUv - 0.5, vUv - 0.5) * 0.012 * fringe;
       vec3 c = vec3(texture2D(tDiffuse, vUv + dd).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - dd).b);
+      // Contrast-adaptive sharpening when the scene is drawn below the
+      // screen's density: restores edges, backing off where contrast is
+      // already high so it does not ring.
+      if (sharp > 0.0) {
+        vec3 n = texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb, s = texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb;
+        vec3 e = texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb, w = texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb;
+        vec3 mn = min(c, min(min(n, s), min(e, w))), mx = max(c, max(max(n, s), max(e, w)));
+        vec3 k = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, 1e-3), 0.0, 1.0)) * sharp * -0.2;
+        c = clamp((c + (n + s + e + w) * k) / (1.0 + 4.0 * k), 0.0, 1.0);
+      }
       // gentle film curve + split toning: warm highlights, teal-ish shadows
       float l = dot(c, vec3(0.299,0.587,0.114));
       c = mix(c, c * vec3(1.06, 1.0, 0.9), warmth * smoothstep(0.35, 1.0, l));
@@ -142,8 +152,8 @@ const motionScale = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.2
 const head = { x: 0, z: 0, roll: 0, pitch: 0 };
 
 const profiles = {
-  Low: { detail: .65, mb: 300, goal: 30, cube: 0, samples: 0, ratio: 1, shadow: 1024 },
-  Medium: { detail: .9, mb: 600, goal: 60, cube: 128, samples: 0, ratio: 1.25, shadow: 2048 },
+  Low: { detail: .65, mb: 300, goal: 30, cube: 0, samples: 0, ratio: 1.25, shadow: 1024 },
+  Medium: { detail: .9, mb: 600, goal: 60, cube: 128, samples: 0, ratio: 1.5, shadow: 2048 },
   High: { detail: 1.1, mb: 1024, goal: 60, cube: 256, samples: 4, ratio: 1.5, shadow: 2048 },
   Ultra: { detail: 1.5, mb: 2048, goal: 60, cube: 256, samples: 4, ratio: 2, shadow: 4096 },
 };
@@ -1077,7 +1087,7 @@ function resize() {
     const maxRatio = activeTier === 'Ultra' && cfg.quality !== 'Auto'
       ? Math.min(2,Math.max(devicePixelRatio,Math.min(1.5,Math.sqrt(6000000/(innerWidth*innerHeight)))))
       : Math.min(devicePixelRatio, profiles[activeTier].ratio);
-    const budget = [1100000,1900000,3500000,6000000][meter.level];
+    const budget = [1400000,2300000,3500000,6000000][meter.level];
     pixelRatio = cfg.quality === 'Auto'
       ? Math.min(maxRatio,Math.sqrt(budget/(innerWidth*innerHeight)))*meter.scale : maxRatio;
   }
@@ -1088,6 +1098,9 @@ function resize() {
   // Composer sizes are integer drawing-buffer dimensions.
   composer.setSize(renderer.domElement.width,renderer.domElement.height);
   optics.resize(upscale?meter.scale:1);
+  // below the screen's own density, sharpen the upscaled image a little
+  grade.uniforms.sharp.value = output < devicePixelRatio - 0.2 ? clamp((devicePixelRatio - output) * 0.45, 0, 0.6) : 0;
+  grade.uniforms.px.value.set(1 / renderer.domElement.width, 1 / renderer.domElement.height);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);

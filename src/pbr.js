@@ -139,7 +139,9 @@ export function textureStream(renderer,scene) {
     busy=false;
   }
   return (tier,desert)=>{
-    const hd=renderer.capabilities.maxTextureSize>=4096 && !matchMedia('(pointer: coarse)').matches;
+    // Tablets get the HD set when it arrives GPU-compressed (ASTC/ETC): a
+    // quarter of the memory of plain images, and far sharper than the base maps.
+    const hd=renderer.capabilities.maxTextureSize>=4096 && (!matchMedia('(pointer: coarse)').matches || compressed);
     skySize(tier===0 || !hd);
     wanted=maps.filter(([k],i)=>hd && tier>0 && (tier>1 || i<3 || (compressed && !k.endsWith('_n')))
       && !(desert && /^(grass|stone|plaster|roof)/.test(k)));
