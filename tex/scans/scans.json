@@ -1,0 +1,320 @@
+{
+ "version": 1,
+ "units": "meters, y up, origin at base centre",
+ "materials": {
+  "boulder_01": {
+   "kind": "rock",
+   "diffuse": "tex/scans/boulder_01_d.jpg",
+   "normal": "tex/scans/boulder_01_n.jpg",
+   "roughness": 0.86
+  },
+  "boulder_02": {
+   "kind": "rock",
+   "diffuse": "tex/scans/boulder_02_d.jpg",
+   "normal": "tex/scans/boulder_02_n.jpg",
+   "roughness": 0.86
+  },
+  "pebble_09": {
+   "kind": "rock",
+   "diffuse": "tex/scans/pebble_09_d.jpg",
+   "normal": "tex/scans/pebble_09_n.jpg",
+   "roughness": 0.86
+  },
+  "stones": {
+   "kind": "stone",
+   "diffuse": "tex/scans/stones_d.jpg",
+   "normal": "tex/scans/stones_n.jpg",
+   "roughness": 0.86
+  },
+  "shrub_02": {
+   "kind": "foliage",
+   "diffuse": "tex/scans/shrub_02_d.webp",
+   "alphaTest": 0.45,
+   "roughness": 0.8
+  },
+  "shrub_03": {
+   "kind": "foliage",
+   "diffuse": "tex/scans/shrub_03_d.webp",
+   "alphaTest": 0.45,
+   "roughness": 0.8
+  },
+  "shrub_04": {
+   "kind": "foliage",
+   "diffuse": "tex/scans/shrub_04_d.webp",
+   "alphaTest": 0.45,
+   "roughness": 0.8
+  },
+  "weed_02": {
+   "kind": "foliage",
+   "diffuse": "tex/scans/weed_02_d.webp",
+   "alphaTest": 0.45,
+   "roughness": 0.8
+  }
+ },
+ "groups": [
+  {
+   "v": 738,
+   "n": 3000,
+   "c": [
+    -0.00093,
+    0.49364,
+    0.00986
+   ],
+   "e": [
+    0.62795,
+    0.49082,
+    0.90062
+   ],
+   "radius": 1.2026,
+   "po": 0,
+   "no": 4428,
+   "to": 6644,
+   "io": 9596,
+   "name": "boulder_01",
+   "mat": "boulder_01",
+   "tris": 1000
+  },
+  {
+   "v": 963,
+   "n": 3597,
+   "c": [
+    0.00427,
+    0.43731,
+    0.00478
+   ],
+   "e": [
+    1.25264,
+    0.42812,
+    0.60816
+   ],
+   "radius": 1.4568,
+   "po": 15596,
+   "no": 21376,
+   "to": 24268,
+   "io": 28120,
+   "name": "boulder_02",
+   "mat": "boulder_02",
+   "tris": 1199
+  },
+  {
+   "v": 212,
+   "n": 900,
+   "c": [
+    -0.00037,
+    0.01633,
+    0.00039
+   ],
+   "e": [
+    0.0365,
+    0.01633,
+    0.07128
+   ],
+   "radius": 0.0817,
+   "po": 35316,
+   "no": 36588,
+   "to": 37224,
+   "io": 38072,
+   "name": "pebble_09",
+   "mat": "pebble_09",
+   "tris": 300
+  },
+  {
+   "v": 149,
+   "n": 660,
+   "c": [
+    0.00054,
+    0.01937,
+    0.00058
+   ],
+   "e": [
+    0.03713,
+    0.01804,
+    0.03063
+   ],
+   "radius": 0.0514,
+   "po": 39872,
+   "no": 40768,
+   "to": 41216,
+   "io": 41812,
+   "name": "stones_namaqualand_stones_01_a",
+   "mat": "stones",
+   "tris": 220
+  },
+  {
+   "v": 155,
+   "n": 660,
+   "c": [
+    0.00041,
+    0.04284,
+    0.00066
+   ],
+   "e": [
+    0.0725,
+    0.0391,
+    0.0383
+   ],
+   "radius": 0.0908,
+   "po": 43132,
+   "no": 44064,
+   "to": 44532,
+   "io": 45152,
+   "name": "stones_namaqualand_stones_01_b",
+   "mat": "stones",
+   "tris": 220
+  },
+  {
+   "v": 146,
+   "n": 660,
+   "c": [
+    -8e-05,
+    0.02821,
+    -5e-05
+   ],
+   "e": [
+    0.05059,
+    0.02629,
+    0.04775
+   ],
+   "radius": 0.0744,
+   "po": 46472,
+   "no": 47348,
+   "to": 47788,
+   "io": 48372,
+   "name": "stones_namaqualand_stones_01_c",
+   "mat": "stones",
+   "tris": 220
+  },
+  {
+   "v": 165,
+   "n": 660,
+   "c": [
+    0.00047,
+    0.01852,
+    -1e-05
+   ],
+   "e": [
+    0.05656,
+    0.01771,
+    0.04088
+   ],
+   "radius": 0.072,
+   "po": 49692,
+   "no": 50684,
+   "to": 51180,
+   "io": 51840,
+   "name": "stones_namaqualand_stones_01_d",
+   "mat": "stones",
+   "tris": 220
+  },
+  {
+   "v": 158,
+   "n": 660,
+   "c": [
+    -0.00012,
+    0.03779,
+    -0.00022
+   ],
+   "e": [
+    0.05536,
+    0.03704,
+    0.05577
+   ],
+   "radius": 0.0869,
+   "po": 53160,
+   "no": 54108,
+   "to": 54584,
+   "io": 55216,
+   "name": "stones_namaqualand_stones_01_e",
+   "mat": "stones",
+   "tris": 220
+  },
+  {
+   "v": 1481,
+   "n": 3462,
+   "c": [
+    -0.00019,
+    0.82828,
+    -0.03522
+   ],
+   "e": [
+    3.0149,
+    0.81412,
+    1.07549
+   ],
+   "radius": 3.3029,
+   "po": 56536,
+   "no": 65424,
+   "to": 69868,
+   "io": 75792,
+   "name": "shrub_02",
+   "mat": "shrub_02",
+   "tris": 1154
+  },
+  {
+   "v": 775,
+   "n": 1800,
+   "c": [
+    0.00119,
+    0.2015,
+    8e-05
+   ],
+   "e": [
+    0.68203,
+    0.20128,
+    0.07552
+   ],
+   "radius": 0.7151,
+   "po": 82716,
+   "no": 87368,
+   "to": 89696,
+   "io": 92796,
+   "name": "shrub_03",
+   "mat": "shrub_03",
+   "tris": 600
+  },
+  {
+   "v": 1505,
+   "n": 3519,
+   "c": [
+    0.0,
+    0.1096,
+    0.00245
+   ],
+   "e": [
+    0.29185,
+    0.1096,
+    0.06936
+   ],
+   "radius": 0.3194,
+   "po": 96396,
+   "no": 105428,
+   "to": 109944,
+   "io": 115964,
+   "name": "shrub_04",
+   "mat": "shrub_04",
+   "tris": 1173
+  },
+  {
+   "v": 556,
+   "n": 1800,
+   "c": [
+    0.0,
+    0.0372,
+    -0.0003
+   ],
+   "e": [
+    1.06263,
+    0.0372,
+    0.14516
+   ],
+   "radius": 1.0731,
+   "po": 123004,
+   "no": 126340,
+   "to": 128008,
+   "io": 130232,
+   "name": "weed_02",
+   "mat": "weed_02",
+   "tris": 600
+  }
+ ]
+}

@@ -7,6 +7,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { clamp, lerp, smooth, noise, rng, canvasTex } from './util.js';
 import { coastZ, ROAD_W, HALF, PLACES } from './world.js';
 import { TEX, boxUV, detailMaterial, leafMaterial, barkMaterial, tuftTexture } from './pbr.js';
+import { placeScans } from './scans.js';
 
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), tmpE = new THREE.Euler();
 
@@ -827,7 +828,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
   const rg = boxUV(colorize(clean(lumpy(new THREE.IcosahedronGeometry(1, 2), 0.35, 1.4, 3)), 0xcfc4ad), 1.6);
   rg.translate(0, 0.25, 0);
   const rm = detailMaterial('rock', { roughness: 0.92, normal: 1.4 });
-  chunked(rocks, rg, rm, (m, it, i) => {
+  chunked(placeScans(world, scene, detailMeshes, rocks), rg, rm, (m, it, i) => {
     tmpQ.setFromEuler(tmpE.set(r() * 3, r() * 6, r() * 3));
     const y = world.heightRaw(it.x, it.z) - it.s * 0.35;
     m.setMatrixAt(i, tmpM.compose(tmpP.set(it.x, y, it.z), tmpQ, tmpS.set(it.s * (1 + r() * 0.6), it.s * (0.55 + r() * 0.3), it.s * (1 + r() * 0.5))));
