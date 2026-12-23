@@ -53,14 +53,14 @@ export class LensPass extends Pass {
         glass: { value: [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()] },
         tSmudge: { value: smudgeTexture() },
         tGlow: { value: null }, glow: { value: 0.035 }, toneMappingExposure: { value: 1 },
-        time: { value: 0 }, warmth: { value: 0.5 }, vig: { value: 0.12 }, fringe: { value: 1 }, flash: { value: 0 }, blink: { value: 0 },
+        time: { value: 0 }, warmth: { value: 0.5 }, punch: { value: 1 }, vig: { value: 0.12 }, fringe: { value: 1 }, flash: { value: 0 }, blink: { value: 0 },
         sharp: { value: 0 }, px: { value: new THREE.Vector2() },
       }),
       vertexShader: VERT,
       fragmentShader: `
         #include <packing>
         uniform sampler2D tDiffuse, tOcc, tSmudge, tGlow;
-        uniform float glow, time, warmth, vig, fringe, flash, blink, sharp; uniform vec2 px;
+        uniform float glow, time, warmth, punch, vig, fringe, flash, blink, sharp; uniform vec2 px;
         ${THREE.ShaderChunk.tonemapping_pars_fragment}
         float grain(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + time) * 43758.5453); }
         vec3 squash(vec3 c){ return c / (1.0 + c); }
@@ -135,6 +135,12 @@ export class LensPass extends Pass {
           }
           // exposure and film
           vec3 c = clamp(sRGBTransferOETF(vec4(ACESFilmicToneMapping(col), 1.0)).rgb, 0.0, 1.0);
+          // a photograph's curve: deep shade, bright sun. Measured against street
+          // photographs, the bare film curve left both ends grey.
+          float y0 = dot(c, vec3(0.2126, 0.7152, 0.0722)), y1 = clamp((y0 - 0.034 * punch) / (1.0 - 0.07 * punch), 0.0, 1.0);
+          y1 = mix(y1, y1 * y1 * (3.0 - 2.0 * y1), 0.42 * punch);
+          // on brightness alone: per channel it would push the greens and blues too far
+          c = clamp(mix(vec3(y1), c * (y1 / max(y0, 0.001)), 1.0 - 0.14 * punch), 0.0, 1.0);
           // split toning: warm highlights, cooler shadows
           float l = dot(c, vec3(0.299, 0.587, 0.114));
           c = mix(c, c * vec3(1.05, 1.0, 0.92), warmth * smoothstep(0.35, 1.0, l));

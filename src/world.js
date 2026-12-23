@@ -84,9 +84,9 @@ function terrainDetail(mat, desert) {
           base = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.9);
           base *= 0.88 + 0.24 * fine;
           base *= mix(1.0, 0.86, smoothstep(40.0, 180.0, vGIW.y) * ${desert ? "0.0" : "1.0"});
-          float eye = distance(vGIW, cameraPosition), open = (1.0 - ws) * (1.0 - 0.7 * bare) * (1.0 - 0.6 * wr);
+          float eye = distance(vGIW, cameraPosition), open = (1.0 - 0.85 * smoothstep(0.16, 0.42, slope)) * (1.0 - ws) * (1.0 - 0.7 * bare) * (1.0 - 0.6 * wr);
           float thick = clamp(0.78 + 0.5 * maquis + 0.5 * (big - 0.5) - 0.4 * straw, 0.0, 1.0) * open;
-          vec4 low = scrub(q, 3.3, thick * ${desert ? '0.35' : '0.95'}, giSun) * smoothstep(38.0, 85.0, eye);
+          vec4 low = scrub(q, 3.3, thick * ${desert ? '0.35' : '0.95'}, giSun) * smoothstep(20.0, 52.0, eye);
           vec4 tall = scrub(q + 71.0, 9.5, (0.25 + 0.75 * maquis) * open * ${desert ? '0.0' : '0.8'}, giSun) * smoothstep(240.0, 420.0, eye);
           float tuft = 0.75 + 0.5 * bkNoise(q * 1.9);
           base *= 1.0 - 0.28 * thick * smoothstep(60.0, 160.0, eye);
@@ -124,7 +124,22 @@ function roadDetail(mat) {
           diffuseColor.rgb *= tone * (1.0 - 0.06 * tracks) * (1.0 - 0.1 * patchMask);
           // the outer strip is gravel and rolled earth
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.35, 1.25, 1.05), edge * 0.7);
-          diffuseColor.rgb = min(diffuseColor.rgb * mix(vec3(1.5, 1.45, 1.36), vec3(0.95, 0.96, 1.02), edge), vec3(0.72));
+          diffuseColor.rgb = min(diffuseColor.rgb * mix(vec3(1.62, 1.6, 1.52), vec3(0.9, 0.9, 0.93), edge), vec3(0.72));
+          // pale chippings in dark binder, then hairline cracks and tar seams,
+          // each fading out where it gets finer than a pixel
+          vec2 rq = vGIW.xz; float rpx = length(fwidth(rq));
+          float grit = bkNoise(rq * 72.0) * 0.6 + bkNoise(rq.yx * 131.0) * 0.4;
+          diffuseColor.rgb *= 1.0 + (grit - 0.5) * 1.35 * (1.0 - smoothstep(0.01, 0.05, rpx));
+          vec2 cq = rq + 0.5 * vec2(bkNoise(rq * 1.3), bkNoise(rq.yx * 1.3 + 9.0));
+          float cw = 0.010 + rpx * 0.55;
+          float cr = 1.0 - smoothstep(0.0, cw, abs(bkNoise(cq * 0.62) - 0.5));
+          float cr2 = 1.0 - smoothstep(0.0, cw * 1.6, abs(bkNoise(cq * 1.9 + 40.0) - 0.5));
+          float tired = smoothstep(0.46, 0.62, bkFbm(rq / 31.0 + 7.0));
+          float cracks = max(cr * (0.25 + 0.75 * tired), cr2 * tired * 0.8) * 0.010 / cw * (1.0 - edge);
+          diffuseColor.rgb *= 1.0 - 0.72 * clamp(cracks, 0.0, 1.0);
+          // the verge: no clean ribbon, but weeds and leaf litter creeping in
+          float ragged = smoothstep(0.42, 0.62, bkFbm(rq / 3.1) + 0.22 * smoothstep(3.6, 5.0, abs(vLat)) - 0.05) * edge;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.115, 0.055) * (0.6 + 0.8 * bkNoise(rq * 7.0)), ragged * 0.75);
           roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.8, tracks * (1.0 - edge));
         }
         #include <lights_physical_fragment>`);

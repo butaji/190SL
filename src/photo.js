@@ -41,14 +41,18 @@ const averageMat = () => new THREE.ShaderMaterial({
 });
 
 const outputMat = () => new THREE.ShaderMaterial({
-  uniforms: { tSrc: { value: null }, toneMappingExposure: { value: 1 }, warmth: { value: 0.45 } },
+  uniforms: { tSrc: { value: null }, toneMappingExposure: { value: 1 }, warmth: { value: 0.45 }, punch: { value: 1 } },
   vertexShader: VERT,
-  fragmentShader: `uniform sampler2D tSrc; uniform float warmth; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tSrc; uniform float warmth, punch; varying vec2 vUv;
     #include <tonemapping_pars_fragment>
     vec3 toSRGB(vec3 c){ c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
     void main(){
       // the live tone curve and exposure, then sRGB, then a gentle grade
       vec3 c = toSRGB(ACESFilmicToneMapping(texture2D(tSrc, vUv).rgb));
+      float y0 = dot(c, vec3(0.2126, 0.7152, 0.0722)), y1 = clamp((y0 - 0.034 * punch) / (1.0 - 0.07 * punch), 0.0, 1.0);
+      y1 = mix(y1, y1 * y1 * (3.0 - 2.0 * y1), 0.42 * punch);
+      // on brightness alone: per channel it would push the greens and blues too far
+      c = clamp(mix(vec3(y1), c * (y1 / max(y0, 0.001)), 1.0 - 0.14 * punch), 0.0, 1.0);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, 1.04);
       c = mix(c, c * vec3(1.03, 1.0, 0.94), warmth * smoothstep(0.4, 1.0, l));

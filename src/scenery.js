@@ -194,12 +194,12 @@ function treeGeoms() {
       bl.push({ c: [x, y, z], r: [rad * 1.05, rad, rad * 1.05] });
     }
     const trunk = trunkGeo(0.3, 0.45, 10, 12, 0.35, 0.25);
-    T.plane = { parts: [[colorize(clean(trunk), 0xc9b8a6)], [cards(bl, 90, 1.7, 1, 0x56653a, 13)]], mats: ['bark', 'leaf'], r: 0.55 };
+    T.plane = { parts: [[colorize(clean(trunk), 0xc9b8a6)], [cards(bl, 90, 1.7, 1, 0x5d6142, 13)]], mats: ['bark', 'leaf'], r: 0.55 };
   }
   // garrigue scrub
   {
     const s = lumpy(new THREE.IcosahedronGeometry(0.9, 1).scale(1, 0.6, 1).translate(0, 0.35, 0), 0.3, 1.8, 1);
-    T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x63703a), 0, 0.8), 0.5, 0.5)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x59623a, 17)]], mats: ['core', 'leaf'], r: 0 };
+    T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x63703a), 0, 0.8), 0.5, 0.5)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x595d3d, 17)]], mats: ['core', 'leaf'], r: 0 };
   }
   // Canary palm
   {
@@ -459,6 +459,25 @@ export function buildScenery(world, scene) {
       const y = world.heightRaw(x,z);
       if (y < 2 || !freeOfRoad(x,z,2.1) || slopeAt(x,z) > 1.2) continue;
       inst.bush.push([x, y-0.08, z, scale*(0.45+wild()), wild()*6.28, 0]);
+    }
+  }
+
+  // Maquis closes in on the road, as it does in every photograph of this
+  // coast: a wall of shrubs on the land side, broken by gaps, and kept low
+  // where the ground falls away so the sea stays in view.
+  const hedge = rng(4107);
+  for (let i = 0; i < R.length; i++) for (const side of [-1, 1]) {
+    const p = R[i];
+    if (noise(i / 17 + side * 50, 3.3) < -0.34 + 0.2 * hedge()) continue;
+    const seaward = world.heightRaw(p.x + p.nx*side*22, p.z + p.nz*side*22) < p.y - 1.5;
+    for (let k = 0; k < (seaward ? 1 : 3); k++) {
+      const d = side * (6.6 + (seaward ? 4 : 7.5) * hedge() ** 1.3), along = 2 * hedge() - 1;
+      const x = p.x + p.nx*d + p.tx*along, z = p.z + p.nz*d + p.tz*along, y = world.heightRaw(x, z);
+      if (y < 2.4 || !freeOfRoad(x, z, 2.3) || slopeAt(x, z) > 1.3 || world.collide(x, z, 0.8) ||
+          houses.some(h => Math.hypot(h.x-x, h.z-z) < Math.max(h.w, h.d) * 0.5 + 5) ||
+          fieldsAt.some(([a, b]) => Math.hypot(a-x, b-z) < 34)) continue;
+      const tall = Math.max(0, Math.abs(d) - 6.6) / 7.5;
+      inst.bush.push([x, y - 0.12, z, (seaward ? 0.45 + 0.35 * hedge() : 0.65 + 0.7 * hedge() + 1.0 * tall), hedge() * 6.28, 0]);
     }
   }
 

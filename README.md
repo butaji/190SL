@@ -325,6 +325,8 @@ maps from the original JPGs. Colour maps use ETC1S and data maps use linear UAST
 - **Light:** sky, asphalt, soil, scrub and pine colours were measured from open
   street-level photographs of the Esterel, Cap Ferrat, Menton and the Luberon.
 - `tools/leaf_clusters.py` builds the dense leaf clusters in `tex/trees/crown_atlas.webp`.
+- `tools/realism_audit.py` measures brightness, colour and detail in game screenshots
+  against a folder of photographs and lists the largest gaps first.
 
 The photographs were used for measuring only and are not part of this repository.
 

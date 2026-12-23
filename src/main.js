@@ -1134,6 +1134,8 @@ function frame() {
   car.contactShadow.material.opacity = 0.75 * (1 - sky.night * 0.6);
   grade.uniforms.time.value = (grade.uniforms.time.value + dt) % 100;
   grade.uniforms.warmth.value = lerp(0.45, 0.2, sky.night);
+  // full contrast in daylight, gentler as the light goes
+  grade.uniforms.punch.value = smooth(-2, 14, sky.env.elev) * (raining ? 0.6 : 1);
   grade.uniforms.glow.value = lerp(0.035, 0.075, sky.night);
   stats.mark('Reflections');
   if (warm) reflections.update(sky.time, mode === 'drive' && !guided && camMode === 'cockpit', activeTier, raining);

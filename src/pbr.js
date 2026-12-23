@@ -341,7 +341,7 @@ export function leafMaterial() {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       // sky light filtering in, and sunlight coming through the leaves: a crown
       // glows yellow-green when the sun stands behind it
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.45 * irradiance;
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.75 * irradiance;
       { vec3 L = normalize((viewMatrix * vec4(leafSun, 0.0)).xyz);
         float behind = max(0.0, -dot(normal, L)), through = pow(max(0.0, dot(-geometryViewDir, L)), 3.0);
         reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.15, 1.2, 0.45) * leafSunCol * (0.10 * behind + 0.22 * through) * 0.6; }`);
