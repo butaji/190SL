@@ -324,7 +324,11 @@ maps from the original JPGs. Colour maps use ETC1S and data maps use linear UAST
   bodywork beside them. Tyres are smooth crossplies with one thin white line.
 - **Light:** sky, asphalt, soil, scrub and pine colours were measured from open
   street-level photographs of the Esterel, Cap Ferrat, Menton and the Luberon.
-- `tools/leaf_clusters.py` builds the dense leaf clusters in `tex/trees/crown_atlas.webp`.
+- **Leaves:** `tools/twigs.js` models twigs of pine, plane, olive and holm oak leaf by
+  leaf; `tools/twigs.py` packs their colour and the direction of every leaf into
+  `tex/trees/crown_atlas.webp` and `crown_n.webp`.
+- **Walkers:** `tools/walkers.py` dresses and rigs the CC0 human meshes in 1950s summer
+  clothes; `buildWalker` in `src/people.js` gives them their stride.
 - `tools/realism_audit.py` measures brightness, colour and detail in game screenshots
   against a folder of photographs and lists the largest gaps first.
 

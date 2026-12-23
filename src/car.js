@@ -27,7 +27,7 @@ export const DIM = {
 };
 
 // Sweep a closed 2D profile along a 3D path.
-export function sweep(path, profile, closedPath = false) {
+export function sweep(path, profile, closedPath = false, facing = false) {
   const n = path.length, m = profile.length;
   const pos = [], idx = [];
   const up = new THREE.Vector3(), T = new THREE.Vector3(), S = new THREE.Vector3(), U = new THREE.Vector3();
@@ -35,8 +35,10 @@ export function sweep(path, profile, closedPath = false) {
     const p0 = path[closedPath ? (i - 1 + n) % n : Math.max(0, i - 1)];
     const p1 = path[closedPath ? (i + 1) % n : Math.min(n - 1, i + 1)];
     T.subVectors(p1, p0).normalize();
+    // a loop facing forwards or back keeps one frame all the way round: changing
+    // it half way pinches the section where the path turns upright
     up.set(0, 1, 0);
-    if (Math.abs(T.y) > 0.85) up.set(0, 0, 1);
+    if (Math.abs(T.y) > 0.85 || facing) up.set(0, 0, 1);
     S.crossVectors(T, up).normalize();
     U.crossVectors(S, T).normalize();
     for (const [px, py] of profile) {
@@ -430,15 +432,18 @@ export class Car {
     const G = LAMP.grille;
     const se = (a, k = 1) => { const c = Math.cos(a), s2 = Math.sin(a); return [Math.sign(c) * Math.sqrt(Math.abs(c)) * G.a * k, G.y + Math.sign(s2) * Math.sqrt(Math.abs(s2)) * G.b * k]; };
     const grim = [];
-    for (let i = 0; i < 96; i++) {
-      const a = (i / 96) * Math.PI * 2;
+    // steps of equal length: equal angles leave a visible kink at each end
+    const round = [0];
+    for (let i = 1; i <= 4000; i++) { const p = se(i / 4000 * Math.PI * 2), q = se((i - 1) / 4000 * Math.PI * 2); round.push(round[i - 1] + Math.hypot(p[0] - q[0], p[1] - q[1])); }
+    for (let i = 0, j = 0; i < 128; i++) {
+      while (round[j] < round[4000] * i / 128) j++;
+      const a = (j / 4000) * Math.PI * 2;
       const [x, y] = se(a, 1.0);
-      const [xo, yo] = se(a, 1.09);
       // on the face of the mouth, just outside its rounded lip
       const zs = [0.98, 1.03, 1.09].map((k) => { const [a2, b2] = se(a, k); return zF(a2, b2); });
-      grim.push(V(x * 1.015, G.y + (y - G.y) * 1.03, Math.max(...zs) - 0.006));
+      grim.push(V(x * 1.015, G.y + (y - G.y) * 1.03, Math.max(...zs) + 0.001));
     }
-    add(sweep(grim, rrect(0.017, 0.024, 10), true), m.chrome);
+    add(sweep(grim, rrect(0.017, 0.024, 10), true, true), m.chrome);
     const GZ = (x) => G.z - G.k * x * x;
     // the mesh behind follows the nose round in plan
     const pos = [], uv = [], idx = [], RINGS = 8, AROUND = 64;
@@ -607,7 +612,9 @@ export class Car {
     pr.position.set(0, 0.6, Math.min(zR(0, 0.55), zR(0, 0.65)) - 0.012); pr.rotation.set(pTilt, Math.PI, 0);
 
     // ---------- shut lines ----------
-    const line = (pts, closed = false) => add(sweep(pts, rrect(0.007, 0.011, 6), closed), m.black, b, false);
+    // a gap swallows light: no gloss on it, and no thickness to catch a highlight
+    const gapMat = new THREE.MeshStandardMaterial({ color: 0x030303, roughness: 1, envMapIntensity: 0 });
+    const line = (pts, closed = false) => add(sweep(pts, circle(0.0036, 7), closed), gapMat, b, false);
     // polygon with rounded corners (quadratic fillets), in any 2D frame
     const roundPoly = (P, r, closed, n = 8) => {
       const out = [], N = P.length;
@@ -633,13 +640,22 @@ export class Car {
       return out;
     };
     // bonnet and boot lid outlines from the drawing's top view (x, z)
-    const onTop = (P) => P.map(([x, z]) => V(x, yT(x, z) + 0.003, z));
+    const onTop = (P) => P.map(([x, z]) => V(x, yT(x, z) + 0.002, z));
     line(onTop(dense(roundPoly([[-0.57, 0.66], [0.57, 0.66], [0.49, 1.65], [0.43, 1.935], [0.2, 2.06], [-0.2, 2.06], [-0.43, 1.935], [-0.49, 1.65]], 0.075, true), true)), true);
     line(onTop(dense(roundPoly([[-0.575, -1.03], [0.575, -1.03], [0.575, -1.815], [-0.575, -1.815]], 0.13, true), true)), true);
     for (const s of [-1, 1]) {
       // door: front and rear edges with a rounded bottom (side view, z / y)
       const dp = dense(roundPoly([[0.6, 0.805], [0.7, 0.68], [0.765, 0.345], [-0.305, 0.345], [-0.392, 0.845]], 0.1, false), false, 0.025);
-      line(dp.filter(([z, y]) => { const x = xS(y, z); return x !== 0.86 && x > 0.6; }).map(([z, y]) => V(s * (xS(y, z) + 0.0035), y, z)));
+      line(dp.filter(([z, y]) => { const x = xS(y, z); return x !== 0.86 && x > 0.6; }).map(([z, y]) => V(s * (xS(y, z) + 0.002), y, z)));
+      // and on over the shoulder to the cockpit
+      for (const z of [0.6, -0.386]) {
+        const over = [];
+        for (let k = 0; k <= 16; k++) {
+          const t = 0.1 + k / 16 * 1.3, h = hitN(V(s * (0.64 + Math.cos(t) * 2), 0.75 + Math.sin(t) * 2, z), V(-s * Math.cos(t), -Math.sin(t), 0));
+          if (h && h.p.y > 0.79 && Math.abs(h.p.x) > 0.64) over.push(h.p.clone().addScaledVector(h.n, 0.002));
+        }
+        if (over.length > 3) line(over);
+      }
       // door handle
       // bow-type pull handle with its push button (recessed handles only came
       // in 1960): a grip standing off the door on two feet
@@ -810,11 +826,11 @@ export class Car {
     for (let j = NV; j >= 0; j--) frame.push(wsPt(1, j / NV));
     const fr2 = [];
     for (let j = 0; j <= NV; j++) fr2.push(wsPt(-1, j / NV));
-    // the frame is painted with the body; only a slim bead inside it is chrome
-    add(sweep(frame, rrect(0.024, 0.03, 10)), m.paintPlain);
-    add(sweep(fr2, rrect(0.024, 0.03, 10)), m.paintPlain);
-    const bead = [...fr2, ...frame].map((p) => V(p.x * 0.982, p.y - (p.y > 1.19 ? 0.013 : 0), p.z - 0.012));
-    add(sweep(bead, circle(0.0035, 5)), m.chrome, b, false);
+    // bright metal frame, with the black seal of the glass inside it
+    add(sweep(frame, rrect(0.022, 0.028, 10)), m.chrome);
+    add(sweep(fr2, rrect(0.022, 0.028, 10)), m.chrome);
+    const bead = [...fr2, ...frame].map((p) => V(p.x * 0.976, p.y - (p.y > 1.19 ? 0.015 : 0), p.z - 0.006));
+    add(sweep(bead, rrect(0.012, 0.018, 6)), m.rubber, b, false);
     const gasket = [];
     for (let i = 0; i <= NU; i++) {
       const p = wsPt(2 * i / NU - 1, 0);
@@ -872,8 +888,15 @@ export class Car {
     for (const s of [-1, 1]) {
       const dp = add(new RoundedBoxGeometry(0.04, 0.5, 0.78, 2, 0.015), m.leather, b, false);
       dp.position.set(s * 0.72, 0.66, -0.34);
-      const pocket = add(new RoundedBoxGeometry(0.02, 0.12, 0.55, 2, 0.008), m.leatherDark, b, false);
-      pocket.position.set(s * 0.71, 0.52, -0.33);
+      // padded top, a welt round the panel, and the chrome that is touched
+      const cap = add(sweep([V(s * 0.69, 0.885, 0.04), V(s * 0.692, 0.888, -0.3), V(s * 0.688, 0.89, -0.72)], rrect(0.05, 0.03, 12)), m.leather, b, false); cap.receiveShadow = true;
+      const welt = roundPoly([[0.0, 0.46], [0.0, 0.86], [-0.69, 0.865], [-0.69, 0.46]], 0.05, true);
+      add(sweep(welt.map(([z, y]) => V(s * 0.699, y, z)), circle(0.003, 6), true), m.leatherDark, b, false);
+      const plate = (y, z, r) => { const o = add(new THREE.CylinderGeometry(r, r * 1.15, 0.008, 24), m.chrome, b, false); o.rotation.z = Math.PI / 2; o.position.set(s * 0.695, y, z); };
+      plate(0.8, -0.06, 0.02); plate(0.655, -0.13, 0.021); plate(0.8, -0.2, 0.014);
+      add(sweep([V(s * 0.685, 0.8, -0.06), V(s * 0.672, 0.802, -0.075), V(s * 0.67, 0.803, -0.15)], rrect(0.008, 0.013, 8)), m.chrome, b, false);
+      add(sweep([V(s * 0.685, 0.655, -0.13), V(s * 0.665, 0.64, -0.138), V(s * 0.66, 0.565, -0.16)], rrect(0.008, 0.013, 8)), m.chrome, b, false);
+      const turn = add(new THREE.CylinderGeometry(0.008, 0.01, 0.03, 14), m.ivory, b, false); turn.rotation.z = Math.PI / 2; turn.position.set(s * 0.645, 0.562, -0.161);
       const arm = add(new RoundedBoxGeometry(0.06, 0.05, 0.3, 2, 0.02), m.leather, b, false);
       arm.position.set(s * 0.7, 0.75, -0.5);
     }
@@ -910,13 +933,18 @@ export class Car {
     const shelf = add(new RoundedBoxGeometry(0.82, 0.22, 0.3, 3, 0.05), m.leather, b, false);
     shelf.position.set(0, 0.5, -0.95);
     // dashboard (painted, like the real car) with padded top roll
-    const dash = add(new RoundedBoxGeometry(1.42, 0.24, 0.14, 3, 0.04), m.paintPlain, b, false);
-    dash.position.set(0, 0.8, 0.26);
-    // (upholstered in the seat leather)
-    const roll = add(new THREE.CapsuleGeometry(0.035, 1.18, 8, 16), m.leather, b, false);
-    roll.rotation.z = Math.PI / 2; roll.position.set(0, 0.925, 0.205); roll.scale.z = 1.25;
-    const strip = add(new THREE.BoxGeometry(1.3, 0.012, 0.01), m.chrome, b, false);
-    strip.position.set(0, 0.705, 0.188);
+    // it follows the scuttle, its ends curving back to the doors
+    const along = (y, z, half = 0.715, N = 28) => Array.from({ length: N + 1 }, (_, i) => { const x = lerp(half, -half, i / N); return V(x, y, z - 0.055 * smooth(0.6, 0.72, Math.abs(x))); });
+    add(sweep(along(0.8, 0.26), rrect(0.14, 0.235, 24)), m.paintPlain, b, false);
+    // the padded top and the roll along the lower edge, in the seat leather
+    const pad = [[0.085, -0.012], [0.09, 0.012], [0.05, 0.03], [-0.02, 0.034], [-0.062, 0.024], [-0.078, 0.004], [-0.072, -0.016], [-0.045, -0.022]].map(([a, c]) => [-a, c]);
+    add(sweep(along(0.918, 0.235, 0.635), pad), m.leather, b, false);
+    add(sweep(along(0.683, 0.202, 0.66), circle(0.013, 12)), m.leather, b, false);
+    // hood over the two large dials
+    const hood = new THREE.CatmullRomCurve3([[0.548, 0.775], [0.541, 0.845], [0.506, 0.905], [0.43, 0.937], [0.33, 0.946], [0.23, 0.937], [0.154, 0.905], [0.119, 0.845], [0.112, 0.775]].map(([x, y]) => V(x, y, 0.178))).getPoints(40);
+    add(sweep(hood, rrect(0.075, 0.02, 14)), m.leather, b, false);
+    // chrome air vents at both ends
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) add(new RoundedBoxGeometry(0.082, 0.0065, 0.018, 2, 0.003), m.chrome, b, false).position.set(s * 0.605, 0.79 + i * 0.0125, 0.181);
     // instruments as on the real car: rev counter left, speedometer right in
     // front of the driver, oil and water gauges below, clock in the glovebox lid
     this.needles = {};
@@ -947,17 +975,18 @@ export class Car {
     gauge(0.235, 0.83, 0.058, 'speed');
     gauge(0.365, 0.748, 0.022, 'oil');
     gauge(0.295, 0.748, 0.022, 'water');
-    gauge(-0.43, 0.79, 0.032, 'clock');
+    gauge(-0.235, 0.8, 0.032, 'clock');
     // red charge lamp between the big dials
     const chg = add(new THREE.SphereGeometry(0.008, 10, 8), new THREE.MeshStandardMaterial({ color: 0x8a1a10, emissive: 0xff2010, emissiveIntensity: 0 }), b, false);
     chg.position.set(0.33, 0.88, 0.183); this.chargeLamp = chg.material;
     // glovebox lid line and chrome handle
-    const gloveLid = roundPoly([[-0.642,0.731],[-0.269,0.731],[-0.269,0.887],[-0.642,0.887]],0.022,true);
+    const gloveLid = roundPoly([[-0.552,0.731],[-0.181,0.731],[-0.181,0.884],[-0.552,0.884]],0.022,true);
     add(sweep(gloveLid.map(([x,y]) => V(x,y,0.189)),circle(0.0016,6),true),m.black,b,false);
     const gh = add(new THREE.CapsuleGeometry(0.008, 0.07, 4, 8), m.chrome, b, false);
-    gh.rotation.z = Math.PI / 2; gh.position.set(-0.43, 0.875, 0.183);
+    gh.rotation.z = Math.PI / 2; gh.position.set(-0.39, 0.853, 0.18); gh.scale.set(1.25, 1, 1.25);
+    const ghp = add(new THREE.SphereGeometry(1, 20, 10), m.chrome, b, false); ghp.scale.set(0.03, 0.013, 0.004); ghp.position.set(-0.39, 0.853, 0.188);
     // black bakelite pull knobs along the lower edge
-    for (const kx of [0.55, 0.47, 0.19, 0.11, -0.16, -0.24]) {
+    for (const kx of [0.585, 0.53, 0.075, 0.025, -0.025, -0.075]) {
       const bezel = add(new THREE.TorusGeometry(0.014,0.0025,6,20),m.chrome,b,false);
       bezel.position.set(kx,0.725,0.187);
       const k = add(new THREE.CylinderGeometry(0.011, 0.013, 0.025, 14), m.black, b, false);
@@ -990,8 +1019,10 @@ export class Car {
     const sws = new THREE.Group(); sw.add(sws); this.wheelSteer = sws;
     const rim = add(new THREE.TorusGeometry(0.205, 0.012, 10, 56), m.ivory, sws); rim.rotation.x = 0;
     for (const a of [-0.25, Math.PI + 0.25]) {
-      const sp = add(new THREE.CylinderGeometry(0.008, 0.012, 0.2), m.ivory, sws, false);
-      sp.rotation.z = Math.PI / 2 + a; sp.position.set(Math.cos(a) * 0.1, Math.sin(a) * 0.1, 0);
+      const sp = add(new THREE.CylinderGeometry(0.0115, 0.023, 0.2, 18), m.ivory, sws, false);
+      sp.rotation.z = a - Math.PI / 2; sp.scale.z = 0.5; sp.position.set(Math.cos(a) * 0.1, Math.sin(a) * 0.1, 0);
+      const edge = add(new THREE.CylinderGeometry(0.002, 0.004, 0.15, 8), m.chrome, sws, false);
+      edge.rotation.z = a - Math.PI / 2; edge.position.set(Math.cos(a) * 0.118, Math.sin(a) * 0.118, -0.0095);
     }
     const horn = add(new THREE.TorusGeometry(0.15, 0.0045, 6, 48, Math.PI * 1.15), m.chrome, sws, false); horn.position.z = -0.025; horn.rotation.z = Math.PI * 0.925;
     const hub = add(new THREE.CylinderGeometry(0.04, 0.05, 0.05, 20), m.ivory, sws, false); hub.rotation.x = Math.PI / 2; hub.position.z = -0.01;
@@ -1176,7 +1207,8 @@ export class Car {
     this.mats.leather.color.set(l.hex);
     this.mats.leatherDark.color.set(l.hex).multiplyScalar(0.6);
     const c = new THREE.Color(l.hex);
-    this.mats.carpet.color.copy(c).multiplyScalar(0.35).lerp(new THREE.Color(0x2a2a28), 0.5);
+    // charcoal rubber mats and haircord, only a breath of the trim colour
+    this.mats.carpet.color.copy(c).multiplyScalar(0.4).lerp(new THREE.Color(0x3a3936), 0.86);
     this.mats.paint.userData.trim.value.copy(c); this.mats.paint.userData.mat.value.copy(this.mats.carpet.color);
   }
   setSoftTop(t) { this.mats.soft.color.set(t.hex); }

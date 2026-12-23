@@ -1,3 +1,4 @@
+import { lite } from './device.js';
 import { treeSprite, behindRidge } from './stream.js';
 import { sway } from './weather.js';
 // Trees, lavender, Provençal houses, the perched village, harbour café,
@@ -90,9 +91,12 @@ function cards(blobs, per, size, cell, color, seed, jitter = 1, upright = false)
       const A = a.clone().multiplyScalar(ca).addScaledVector(b, sa), B = a.clone().multiplyScalar(-sa).addScaledVector(b, ca);
       const sz = size * (0.75 + r() * 0.5) / 2;
       // light shading: darker underneath and inside
-      const k = (0.55 + 0.45 * (nn.y * 0.5 + 0.5)) * (0.93 + r() * 0.14);
+      const k = (0.66 + 0.34 * (nn.y * 0.5 + 0.5)) * (0.93 + r() * 0.14);
       const P = (sx, sy) => p.clone().addScaledVector(A, sx * sz).addScaledVector(B, sy * sz);
-      const up = nn.clone().add(UP_BIAS).normalize();
+      // flat crowns: without this a clump on top sits white against a black one
+      // just below it, though both catch the same open sky
+      const soft = nn.clone(); soft.y = soft.y * 0.45 + 0.12;
+      const up = soft.add(UP_BIAS).normalize();
       const N = (sx, sy) => up.clone().addScaledVector(A, sx * 0.12).addScaledVector(B, sy * 0.12).normalize();
       const v = [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, -1, 0, 0], [1, 1, 1, 1], [-1, 1, 0, 1]];
       for (const [sx, sy, uu, vv] of v) push(P(sx, sy), N(sx, sy), k, uu, vv);
@@ -167,9 +171,9 @@ function treeGeoms() {
       limb(elbow, end.clone().add(new THREE.Vector3(1.4, 0, -1)), 0.08, 0.032);
     }
     // sunlit outer cards on each tier's shell, fewer darker cards inside for depth
-    const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.70, 1.12]), n: 92 }));
-    const inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.3, 0.8]), n: 22 }));
-    T.pine = { parts: [wood, [cards(outer, 0, 1.1, 0, 0x59633f, 5, 1.5), cards(inner, 0, 1.1, 0, 0x465131, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
+    const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.66, 1.1]), n: lite ? 78 : 128 }));   // fewer and larger on small machines
+    const inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.3, 0.8]), n: lite ? 18 : 26 }));
+    T.pine = { parts: [wood, [cards(outer, 0, lite ? 1.12 : 0.92, 0, 0x59633f, 5, 1.5), cards(inner, 0, 1, 0, 0x4d5838, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
   }
   // olive
   {
@@ -237,7 +241,7 @@ function treeGeoms() {
   // garrigue scrub
   {
     const s = lumpy(new THREE.IcosahedronGeometry(0.9, 1).scale(1, 0.6, 1).translate(0, 0.35, 0), 0.3, 1.8, 1);
-    T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x434b29), 0, 0.8), 0.5, 0.5)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x595d3d, 17)]], mats: ['core', 'leaf'], r: 0 };
+    T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x434b29), 0, 0.8), 0.3, 0.34)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x595d3d, 17)]], mats: ['core', 'leaf'], r: 0 };
     T.shrub = T.bush;
   }
   // Canary palm
@@ -1436,14 +1440,14 @@ function buildRoadside(world, scene, r, lights) {
     const thread = new THREE.MeshBasicMaterial({ color: 0x1b1a19, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     thread.onBeforeCompile = sh => {
       sh.uniforms.uTall = { get value() { return innerHeight; } };
-      sh.vertexShader = 'uniform float uTall; attribute vec4 along; varying float vThin;\n' + sh.vertexShader.replace('#include <project_vertex>', `
+      sh.vertexShader = 'uniform float uTall; attribute vec4 along; varying float vThin, vSide;\n' + sh.vertexShader.replace('#include <project_vertex>', `
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        float px = -mvPosition.z * 2.0 / (projectionMatrix[1][1] * uTall), w = max(0.012, px * 1.5);
-        vThin = clamp(0.03 / w, 0.24, 0.9);
+        float px = -mvPosition.z * 2.0 / (projectionMatrix[1][1] * uTall), w = 0.012 + px * 2.0;
+        vThin = clamp(0.045 / w, 0.3, 1.0); vSide = along.w;
         vec3 across = cross(normalize(mvPosition.xyz), (modelViewMatrix * vec4(along.xyz, 0.0)).xyz);
         mvPosition.xyz += across / max(length(across), 0.05) * along.w * w * 0.5;
         gl_Position = projectionMatrix * mvPosition;`);
-      sh.fragmentShader = 'varying float vThin;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vThin;');
+      sh.fragmentShader = 'varying float vThin, vSide;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vThin * min(1.0, 1.5 * (1.0 - abs(vSide)));');
     };
     const ribbon = pts => {
       const pos = [], along = [], idx = [];

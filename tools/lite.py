@@ -6,7 +6,7 @@ from PIL import Image
 base = ['grass', 'dry', 'rock', 'sand', 'asphalt', 'plaster', 'roof', 'stone', 'bark']
 jobs = {f'{n}{s}.jpg': 512 for n in base for s in ('', '_n')}
 jobs |= {'hd/afternoon.jpg': 2048, 'hd/sunset.jpg': 2048, 'hd/coast_diff.jpg': 512, 'hd/coast_nor_gl.jpg': 512,
-         'trees/crown_atlas.webp': 1024, 'trees/bark.jpg': 512, 'trees/bark_n.jpg': 512}
+         'trees/crown_atlas.webp': 1024, 'trees/crown_n.webp': 1024, 'trees/bark.jpg': 512, 'trees/bark_n.jpg': 512}
 jobs |= {f'scans/{f}': 512 if 'boulder' in f else 256 for f in os.listdir('tex/scans') if f.endswith('.jpg')}
 jobs |= {f'scans/{f}': 512 for f in os.listdir('tex/scans') if f.endswith('.webp')}
 jobs['asphalt_4k.jpg'] = 2048

@@ -3,6 +3,7 @@
 // stored as tex/people/<sex>.bin (car space: +X left, +Y up, +Z forward).
 // Groups are returned at once; their meshes arrive when the file has loaded.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from './util.js';
 
 const BASE = 'tex/people/';
@@ -63,9 +64,11 @@ function cotton(m) {
         return mix(mix(mix(ch(i), ch(i + vec3(1,0,0)), f.x), mix(ch(i + vec3(0,1,0)), ch(i + vec3(1,1,0)), f.x), f.y),
           mix(mix(ch(i + vec3(0,0,1)), ch(i + vec3(1,0,1)), f.x), mix(ch(i + vec3(0,1,1)), ch(i + vec3(1,1,1)), f.x), f.y), f.z); }
       float crumple(vec3 p) {
-        p += 0.022 * sin(p.yzx * 23.0) + 0.009 * sin(p.zxy * 61.0);
-        float a = 1.0 - abs(2.0 * cn(p * vec3(9.0, 20.0, 11.0)) - 1.0), b = 1.0 - abs(2.0 * cn(p * vec3(27.0, 41.0, 25.0) + 5.0) - 1.0);
-        return a * a * 0.0062 + b * b * 0.0018; }`)
+// broad soft hollows, with a few pulled creases where they meet
+        p += 0.03 * (vec3(cn(p * 7.0), cn(p * 7.0 + 9.0), cn(p * 7.0 + 21.0)) - 0.5);
+        float a = cn(p * vec3(8.0, 13.0, 9.0)), b = cn(p * vec3(19.0, 27.0, 17.0) + 5.0);
+        float crease = 1.0 - smoothstep(0.0, 0.22, abs(cn(p * vec3(5.0, 11.0, 6.0) + 40.0) - 0.5));
+        return a * 0.0085 + b * 0.0016 + crease * crease * 0.0016; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 wq = vOP * 5200.0;
         diffuseColor.rgb *= 1.0 + 0.10 * clamp(1.0 - length(fwidth(wq)) * 0.7, 0.0, 1.0) * sin(wq.x + wq.z) * sin(wq.y);`)
@@ -74,7 +77,7 @@ function cotton(m) {
         vec3 fg = (vec3(crumple(vOP + vec3(fe, 0, 0)), crumple(vOP + vec3(0, fe, 0)), crumple(vOP + vec3(0, 0, fe))) - fold0) / fe;
         vec3 fv = vNM * fg;
         normal = normalize(normal - 0.5 * (fv - normal * dot(fv, normal)));
-        diffuseColor.rgb *= 0.90 + 18.0 * min(fold0, 0.006);`);
+        diffuseColor.rgb *= 0.90 + 11.0 * min(fold0, 0.0095);`);
   };
   return m;
 }
@@ -85,9 +88,9 @@ function materials(silk) {
   const skin = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.56, sheen: 0.12, sheenRoughness: 0.5, sheenColor: new THREE.Color(0.55, 0.2, 0.12) });
   return {
     body: skin,
-    fabric: cotton(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, side: THREE.DoubleSide })),
-    hair: new THREE.MeshStandardMaterial({ map: strands, vertexColors: true, roughness: 0.46, alphaTest: 0.42, side: THREE.DoubleSide }),
-    lens: new THREE.MeshPhysicalMaterial({ color: 0x0b0a09, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: 0.88, side: THREE.DoubleSide }),
+    fabric: cotton(new THREE.MeshStandardMaterial({ color: 0xcfccc6, vertexColors: true, roughness: 0.93, side: THREE.DoubleSide })),
+    hair: new THREE.MeshStandardMaterial({ map: strands, vertexColors: true, roughness: 0.6, bumpMap: strands, bumpScale: 1.6, envMapIntensity: 0.6, alphaTest: 0.42, side: THREE.DoubleSide }),
+    lens: new THREE.MeshPhysicalMaterial({ color: 0x0b0a09, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: 0.97, side: THREE.DoubleSide }),
     silk,
     frame: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.25, side: THREE.DoubleSide }),
   };
@@ -134,4 +137,69 @@ export function animateHair(fig, dt, speed, open) {
   const gust = Math.min(1, Math.abs(speed) / 28) * open;
   p.rotation.x = -gust * (0.42 + 0.10 * Math.sin(clock * 11) + 0.06 * Math.sin(clock * 17.3)) + 0.015 * Math.sin(clock * 1.3);
   p.rotation.z = 0.10 * gust * Math.sin(clock * 8.2);
+}
+
+// ---- walkers beside the road: tools/walkers.py, one skinned mesh per person --------
+// Joints in the rest pose (left side; the right mirrors it), as in the tool.
+const JOINTS = {
+  man: { hips: [0, 0.885, 0], chest: [0, 1.02, -0.005], head: [0, 1.395, -0.012], upper: [0.185, 1.345, -0.012], fore: [0.3, 1.085, -0.01], thigh: [0.092, 0.885, 0], shin: [0.128, 0.475, -0.005], foot: [0.172, 0.085, -0.05] },
+  woman: { hips: [0, 0.885, 0], chest: [0, 1.0, 0], head: [0, 1.355, 0], upper: [0.155, 1.32, -0.015], fore: [0.248, 1.065, -0.022], thigh: [0.09, 0.885, 0], shin: [0.103, 0.475, 0], foot: [0.124, 0.09, -0.035] },
+};
+const BONES = ['hips', 'chest', 'head', 'upperL', 'foreL', 'thighL', 'shinL', 'footL', 'upperR', 'foreR', 'thighR', 'shinR', 'footR'];
+const PARENT = { chest: 'hips', head: 'chest', upper: 'chest', fore: 'upper', thigh: 'hips', shin: 'thigh', foot: 'shin' };
+const loaded = {};
+const load = (sex) => loaded[sex] ||= fetch(`${BASE}walk_${sex}.bin`).then((r) => { if (!r.ok) throw new Error('walk_' + sex + ' ' + r.status); return r.arrayBuffer(); }).then(parse);
+let cloth;
+export function buildWalker({ sex, top, bottom, hat, tall = 1 }) {
+  const group = new THREE.Group(), bones = {}, J = JOINTS[sex];
+  const joint = (n) => { const p = J[n.replace(/[LR]$/, '')]; return new THREE.Vector3(n.endsWith('R') ? -p[0] : p[0], p[1], p[2]); };
+  const list = BONES.map((n) => { const b = bones[n] = new THREE.Bone(); b.name = n; return b; });
+  for (const n of BONES) {
+    const kind = n.replace(/[LR]$/, ''), up = PARENT[kind], parent = up && (bones[up] ? up : up + n.slice(-1));
+    bones[n].position.copy(joint(n)); if (parent) { bones[n].position.sub(joint(parent)); bones[parent].add(bones[n]); }
+  }
+  group.scale.setScalar(tall);
+  bones.hips.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton(list);   // measured before the first step
+  load(sex).then((parts) => {
+    const tint = { top: new THREE.Color(top), bottom: new THREE.Color(bottom) }, geos = [];
+    for (const { name, geo } of parts) {
+      if (name === 'hat' && !hat) continue;
+      const g = geo.clone(), uv = g.attributes.uv, n = uv.count, si = new Uint8Array(n * 4), sw = new Float32Array(n * 4), c = g.attributes.color;
+      for (let i = 0; i < n; i++) {
+        const a = Math.floor(uv.getX(i)), w = uv.getX(i) - a;
+        si[i * 4] = a; si[i * 4 + 1] = uv.getY(i); sw[i * 4] = w; sw[i * 4 + 1] = 1 - w;
+        if (tint[name]) c.setXYZ(i, c.getX(i) * tint[name].r, c.getY(i) * tint[name].g, c.getZ(i) * tint[name].b);
+      }
+      g.deleteAttribute('uv');
+      g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+      geos.push(g);
+    }
+    cloth ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide });
+    const mesh = new THREE.SkinnedMesh(mergeGeometries(geos), cloth);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.add(bones.hips);
+    mesh.bind(skeleton, new THREE.Matrix4());
+    // roomy enough for every phase of the stride, so culling never clips a leg
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.3);
+    group.add(mesh);
+  }).catch((e) => console.warn('walker', e));
+  // one stride per 2 pi of phase; the leg swings forward bent and lands straight
+  const walk = (phase, open = 1) => {
+    const rest = J.hips[1];
+    bones.hips.position.y = rest - 0.012 + 0.014 * Math.cos(phase * 2);
+    bones.hips.rotation.set(0, 0.07 * open * Math.sin(phase), 0.025 * Math.cos(phase));
+    bones.chest.rotation.set(0.03, -0.13 * open * Math.sin(phase), -0.02 * Math.cos(phase));
+    bones.head.rotation.set(-0.02, 0.06 * Math.sin(phase), 0);
+    for (const [s, k] of [['L', 1], ['R', -1]]) {
+      const a = phase + (k < 0 ? Math.PI : 0), sw = Math.sin(a), lift = Math.max(0, Math.cos(a));
+      bones['thigh' + s].rotation.x = -0.40 * open * sw - 0.10 * lift + 0.02;
+      bones['shin' + s].rotation.x = 0.06 + 0.85 * open * lift * lift + 0.10 * Math.max(0, -Math.cos(a));
+      bones['foot' + s].rotation.x = 0.16 * open * -sw + 0.12 * lift;
+      bones['upper' + s].rotation.set(0.36 * open * sw, 0, -k * 0.30);
+      bones['fore' + s].rotation.set(-0.22 - 0.16 * Math.max(0, -sw), 0, k * 0.10);
+    }
+  };
+  walk(0);
+  return { group, walk };
 }
