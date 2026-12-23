@@ -2,6 +2,7 @@ import { treeSprite, behindRidge } from './stream.js';
 import { sway } from './weather.js';
 // Trees, lavender, Provençal houses, the perched village, harbour café,
 // lighthouse, sailing boats and roadside furniture.
+import { buildLavender } from './lavender.js';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, smooth, noise, rng, canvasTex } from './util.js';
@@ -408,43 +409,7 @@ export function buildScenery(world, scene) {
   const rows = candidateRows.filter(([x,,z]) => Math.hypot(x-village.x,z-village.z)>106 &&
     !houses.some(h => Math.abs(h.x-x)<h.w/2+4 && Math.abs(h.z-z)<h.d/2+4));
   world.lavender = rows;
-  if (rows.length) {
-    // A segment follows the actual field gradient along its long axis.
-    const L = 6, NL = 12, NA = 5;
-    const pos = [], col = [], idx = [];
-    const cTop = new THREE.Color(0x8d79c4), cBot = new THREE.Color(0x424d35);
-    for (let i = 0; i <= NL; i++) {
-      const z = -L / 2 + (i / NL) * L;
-      const bump = 0.43 + 0.09 * noise(z * 5.2, 3.1);
-      for (let j = 0; j <= NA; j++) {
-        const a = (j / NA) * Math.PI;
-        const x = Math.cos(a) * bump * 0.95, y = Math.sin(a) * bump * 1.1;
-        pos.push(x, y, z);
-        const c = cBot.clone().lerp(cTop, Math.sin(a));
-        col.push(c.r, c.g, c.b);
-      }
-    }
-    for (let i = 0; i < NL; i++) for (let j = 0; j < NA; j++) { const a = i * (NA + 1) + j, b = a + NA + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setIndex(idx); g.computeVertexNormals();
-    const lmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
-    const byField = new Map();
-    for (const row of rows) { if (!byField.has(row[4])) byField.set(row[4], []); byField.get(row[4]).push(row); }
-    for (const list of byField.values()) {
-      const m = new THREE.InstancedMesh(g, lmat, list.length);
-      list.forEach(([x, y, z, a], i) => {
-        const dx = -3*Math.sin(a), dz = 3*Math.cos(a);
-        const slope = (world.heightRaw(x+dx,z+dz)-world.heightRaw(x-dx,z-dz))/6;
-        tmpQ.setFromEuler(tmpE.set(-Math.atan(slope), -a, 0,'YXZ'));
-        m.setMatrixAt(i, tmpM.compose(tmpP.set(x, y, z), tmpQ, tmpS.set(1, 0.9 + 0.2 * noise(x, z), Math.hypot(1,slope))));
-      });
-      m.receiveShadow = true;
-      m.computeBoundingSphere();
-      scene.add(m);
-    }
-  }
+  world.updateLavender = buildLavender(world, scene, rows);
 
   const lights = buildHouses(world, scene, houses, rng(866));
 
@@ -639,7 +604,9 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
     for (let j=0;j<q.d;j+=1.5)
       stamp(lerp(h.entryX,p.x,j/q.d),lerp(h.entryZ,p.z,j/q.d),4.6,0.94,paths);
   }
+  // tilled soil under the lavender
   const splat = geo.attributes.splat;
+  for (const [x,,z] of world.lavender || []) stamp(x, z, 6.5, 0.5, paths);
   const gravel = new THREE.Color(0xb6a589);
   for (let i=0; i<paths.length; i++) if (paths[i]) {
     const t = paths[i];
@@ -750,6 +717,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
     lead.copy(focus);
     lead.x+=Math.sin(vehicle.yaw||0)*advance;
     lead.z+=Math.cos(vehicle.yaw||0)*advance;
+    world.updateLavender?.(eye,q);
     for(const {far,parts,bounds,bush} of groves) {
       const d=Math.min(bounds.distanceToPoint(focus),bounds.distanceToPoint(lead));
       const show=d<(bush?490:960)*q && !behindRidge(world,eye,bounds);

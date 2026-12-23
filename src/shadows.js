@@ -1,9 +1,37 @@
+import * as THREE from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
+
+// One map for tablets and phones. It covers the car and the road the camera
+// looks at rather than the land behind it, and it moves in whole texels, so
+// edges stay put on the ground instead of crawling as the car drives.
+const REACH = 36;
+function singleShadow(camera, sky, focus) {
+  const { sun } = sky, cam = sun.shadow.camera;
+  cam.left = cam.bottom = -REACH; cam.right = cam.top = REACH;
+  cam.updateProjectionMatrix();
+  sun.shadow.normalBias = .02;
+  const dir = new THREE.Vector3(), ahead = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  return () => {
+    dir.copy(sun.position).sub(sun.target.position).normalize();
+    camera.getWorldDirection(ahead).setY(0).normalize();
+    const centre = sun.target.position.copy(focus()).addScaledVector(ahead, REACH * .6);
+    x.crossVectors(up, dir).normalize();
+    y.crossVectors(dir, x);
+    const texel = 2 * REACH / sun.shadow.mapSize.x;
+    for (const axis of [x, y]) {
+      const at = centre.dot(axis);
+      centre.addScaledVector(axis, Math.round(at / texel) * texel - at);
+    }
+    sun.position.copy(centre).addScaledVector(dir, 300);
+    sun.updateMatrixWorld();
+    sun.target.updateMatrixWorld();
+  };
+}
 
 // Keep one sun shadow on touch devices. On desktop concentrate the first
 // cascade on the car and the second on the next section of road.
-export function configureShadows(scene, camera, sky) {
-  if (matchMedia('(pointer: coarse)').matches) return () => {};
+export function configureShadows(scene, camera, sky, focus) {
+  if (matchMedia('(pointer: coarse)').matches) return singleShadow(camera, sky, focus);
   scene.remove(sky.sun, sky.sun.target);
   const csm = new CSM({
     parent: scene, camera, cascades: 2, maxFar: 135, lightFar: 600,

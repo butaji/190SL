@@ -423,7 +423,7 @@ async function init() {
   roundMap = new RoundMap($('#map'), world, places, HALF);
   syncRotary();
   buildGarageUI();
-  updateShadows = configureShadows(scene,camera,sky);
+  updateShadows = configureShadows(scene,camera,sky,()=>car.root.position);
   updateShadows.setSize?.(profiles[activeTier].shadow);
   photo = new PhotoMode({
     renderer, camera, scene, sky, composer: { render: () => composer.render() },
@@ -1058,11 +1058,11 @@ function updateFx(dt, lightsOn) {
   const fwd = tmpW.set(s, 0, c).clone();
   // tyres: rubber from slides and locked wheels, ruts off the road
   const slide = clamp((vehicle.slip - 0.12) * 4, 0, 1) * clamp(sp / 6, 0, 1);
-  const lock = smooth(0.82, 1, vehicle.brake) * clamp(sp / 5, 0, 1) * 0.8;
+  const lock = vehicle.lock * clamp(sp / 5, 0, 1) * 0.8;
   const onRoad = 1 - vehicle.offroad, dirt = vehicle.offroad * clamp(sp / 2, 0, 1) * 0.6;
   if (mode === 'drive') marks.update([[-DIM.trackF, DIM.axleF, 0], [DIM.trackF, DIM.axleF, 0], [-DIM.trackR, DIM.axleR, 1], [DIM.trackR, DIM.axleR, 1]].map(([lx, lz, rear]) => ({
     x: vehicle.x + lx * c + lz * s, z: vehicle.z - lx * s + lz * c, ax: c, az: -s, dirt,
-    rubber: onRoad * Math.max(slide * (rear ? 1 : 0.7), lock, rear && vehicle.hand && sp > 3 ? 0.8 : 0),
+    rubber: onRoad * Math.max(slide * (rear ? 1 : 0.7), lock, rear * vehicle.spin * 0.8, rear && vehicle.hand && sp > 3 ? 0.8 : 0),
   })));
   // lens: the sun, and at night the lighthouse, village squares and the car's own lamps
   const src = [];
@@ -1181,7 +1181,7 @@ function frame() {
   if (warm) reflections.update(sky.time, mode === 'drive' && !guided && camMode === 'cockpit', activeTier, raining);
   const cinematic = mode === 'garage' || camMode === 'cinema';
   updateShadows(activeTier);
-  optics.update(cinematic ? 0 : vehicle.vx, cinematic ? camera.position.distanceTo(car.root.position) : 0, sky);
+  optics.update(cinematic ? 0 : vehicle.vx, cinematic ? camera.position.distanceTo(car.root.position) : 0, sky, activeTier === 'Low' ? 0 : world.wetness.value);
   composer.render();
   stats.mark('HUD + audio');
   if (audio) audio.updateCar(vehicle, car.state.fold > 0.9 && car.state.hard > 0.9, camMode === 'cockpit', 1 - sky.night);

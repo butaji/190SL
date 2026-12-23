@@ -4,7 +4,7 @@ import { wind } from './weather.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, smooth, noise, fbm, rng, canvasTex } from './util.js';
-import { terrainMaterial, addWorldDetail } from './pbr.js';
+import { TEX, terrainMaterial, addWorldDetail } from './pbr.js';
 import { buildGI, patchGI, patchAerial, SUN } from './gi.js';
 
 const SIZE = 3800, N = 720, CELL = SIZE / N, HALF = SIZE / 2;
@@ -36,6 +36,16 @@ const BREAKUP_GLSL = /* glsl */`
   float bkHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float bkNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
     return mix(mix(bkHash(i), bkHash(i+vec2(1,0)), f.x), mix(bkHash(i+vec2(0,1)), bkHash(i+vec2(1,1)), f.x), f.y); }
+  // Round scrub seen from far off: one bush per cell, at a random place and
+  // size. Returns its cover; n points from its middle to this pixel.
+  float bkBush(vec2 p, float density, out vec2 n){
+    vec2 i = floor(p), f = fract(p);
+    float s = bkHash(i + 3.7), r = 0.17 + 0.29 * s * s;
+    vec2 c = vec2(bkHash(i + 11.1), bkHash(i + 23.3)) * (1.0 - 2.0 * r) + r;
+    n = (f - c) / r;
+    float edge = length(n) + 0.35 * (bkNoise(p * 9.0) - 0.5);
+    return (1.0 - smoothstep(0.7, 1.0, edge)) * step(bkHash(i + 31.9), density);
+  }
   float bkFbm(vec2 p){ return 0.55*bkNoise(p) + 0.3*bkNoise(p*2.03+vec2(5.2,1.3)) + 0.15*bkNoise(p*4.1+vec2(1.7,9.2)); }
 `;
 
@@ -64,6 +74,27 @@ function terrainDetail(mat, desert) {
           base = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.5);
           base *= 0.88 + 0.24 * fine;
           base *= mix(1.0, 0.86, smoothstep(40.0, 180.0, vGIW.y) * ${desert ? "0.0" : "1.0"});
+          ${desert ? '' : `
+          // Garrigue: past the planted verge the slopes carry scrub, lit on
+          // the side of the sun with a shadow on the other.
+          float away = distance(vGIW, cameraPosition), reach = smoothstep(40.0, 105.0, away);
+          if (reach > 0.0) {
+            float px = sqrt(length(dFdx(q)) * length(dFdy(q)));
+            float dens = (0.36 + 0.5 * maquis + 0.5 * (big - 0.5)) * (1.0 - bare) * (1.0 - vSplat.z) * (1.0 - 0.75 * smoothstep(0.55, 0.95, vSplat.x));
+            vec2 sunXZ = giSun.xz / max(length(giSun.xz), 0.05);
+            for (int k = 0; k < 2; k++) {
+              float cell = k == 0 ? 4.6 : 8.7;
+              vec2 p = (k == 0 ? q : mat2(0.8, 0.6, -0.6, 0.8) * q) / cell;
+              vec2 sd = k == 0 ? sunXZ : mat2(0.8, 0.6, -0.6, 0.8) * sunXZ;
+              vec2 n, n2;
+              float clear = 1.0 - smoothstep(0.22, 0.6, px / cell);
+              float bush = bkBush(p, dens, n), cover = bkBush(p + sd * 0.11, dens, n2);
+              float lit = 0.78 + 0.42 * clamp(dot(n, sd) + 0.25 * bkNoise(q * 2.3), -1.0, 1.0);
+              vec3 leaf = base * mix(vec3(0.30, 0.42, 0.28), vec3(0.62, 0.68, 0.46), bkHash(floor(p) + 5.0)) * lit;
+              base = mix(base, base * 0.42, cover * (1.0 - bush) * reach * clear);
+              base = mix(base, leaf, mix(dens * 0.28, bush, clear) * reach * 0.92);
+            }
+          }`}
           diffuseColor.rgb = base;
         }
         #include <lights_fragment_begin>`);
@@ -99,6 +130,29 @@ function roadDetail(mat) {
   };
   mat.customProgramCacheKey = function () { return (key ? key.call(this) : 'road') + '+road'; };
   return mat;
+}
+
+// Rings around the camera: five metres apart where the swell shows, then
+// stretching to the horizon.
+function seaGrid() {
+  const radii = [];
+  for (let r = 5; r < 300; r += 5) radii.push(r);
+  for (let r = 420; r < 30000; r *= 1.6) radii.push(r);
+  radii.push(30000);
+  const N = 112, pos = [0, 0, 0], idx = [];
+  for (const r of radii) for (let i = 0; i < N; i++) pos.push(Math.cos(i / N * Math.PI * 2) * r, 0, Math.sin(i / N * Math.PI * 2) * r);
+  for (let i = 0; i < N; i++) {
+    const j = (i + 1) % N;
+    idx.push(0, 1 + j, 1 + i);
+    for (let k = 0; k < radii.length - 1; k++) {
+      const a = 1 + k * N + i, b = 1 + k * N + j, c = a + N, d = b + N;
+      idx.push(a, b, c, b, d, c);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
 }
 
 export class World {
@@ -399,9 +453,10 @@ export class World {
           diffuseColor.rgb *= 0.92 + 0.19*wear - 0.17*repairMask;
           roughnessFactor = clamp(texture2D(dRough,duv).r - .08 - .12*repairMask,.1,.96);
           float basin = texture2D(dMap, vDW.xz*0.043).g;
-          float film = wetness * (0.35 + 0.65*smoothstep(0.49,0.78,basin));
+          float film = wetness * (0.66 + 0.34*smoothstep(0.45,0.7,basin));
           diffuseColor.rgb *= 1.0 - 0.50*film;
           roughnessFactor = mix(roughnessFactor,0.085,film);`)
+        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.a = 1.0 - 0.95*film; // read by optics.js')
         .replace('vec3 wn = normalize', 'tn.xy *= 1.0 - 0.94*film; vec3 wn = normalize');
     };
     roadDetail(patchAerial(patchGI(mesh.material, this.gi)));
@@ -425,7 +480,8 @@ export class World {
     depthTex.magFilter = depthTex.minFilter = THREE.LinearFilter;
     depthTex.needsUpdate = true;
     this.seaUniforms = {
-      wind,
+      wind, noonMap: { get value() { return TEX.afternoon; } }, duskMap: { get value() { return TEX.sunset; } },
+      sunUp: { value: 1 }, photoSky: { value: 0 },
       time: { value: 0 }, depthTex: { value: depthTex }, worldHalf: { value: HALF },
       lightDir: { value: new THREE.Vector3(0, 1, 0) }, lightCol: { value: new THREE.Color(1, 1, 1) },
       skyCol: { value: new THREE.Color(0.5, 0.7, 1) }, horizonCol: { value: new THREE.Color(0.8, 0.85, 0.9) },
@@ -435,10 +491,23 @@ export class World {
       uniforms: this.seaUniforms,
       vertexShader: /* glsl */`
         varying vec3 vW;
-        void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+        uniform vec2 wind; uniform float time, worldHalf; uniform sampler2D depthTex;
+        void main(){
+          // the grid travels with the camera; the swell stays in the world
+          vW = vec3(position.x + cameraPosition.x, 0.0, position.z + cameraPosition.z);
+          float near = 1.0 - smoothstep(140.0, 290.0, length(position.xz));
+          if (near > 0.0) {
+            vec2 uv = clamp((vW.xz + worldHalf) / (2.0 * worldHalf), 0.0, 1.0);
+            float depth = 30.0 - texture2D(depthTex, uv).r * 40.0;
+            float amp = near * (0.09 + 0.012 * length(wind)) * smoothstep(-0.2, 3.5, depth);
+            vW.y = amp * (sin(dot(vec2(0.8, 0.6), vW.xz) * 0.21 + time * 1.43) + 0.7 * sin(dot(vec2(-0.5, 0.86), vW.xz) * 0.3 + time * 1.71) + 0.5 * sin(dot(vec2(0.2, -0.98), vW.xz) * 0.13 + time * 1.13));
+          }
+          gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
+        }`,
       fragmentShader: /* glsl */`
         uniform vec2 wind;
-        uniform float time, worldHalf, fogDensity, ambient;
+        uniform float time, worldHalf, fogDensity, ambient, sunUp, photoSky;
+        uniform sampler2D noonMap, duskMap;
         uniform sampler2D depthTex;
         uniform vec3 lightDir, lightCol, skyCol, horizonCol, fogCol;
         varying vec3 vW;
@@ -472,6 +541,12 @@ export class World {
           float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
           vec3 R = reflect(-V, N);
           vec3 refl = mix(horizonCol, skyCol, smoothstep(0.0, 0.5, R.y));
+          if (photoSky > 0.0) {
+            // the same photographic sky that is overhead (see sky.js), softened
+            vec2 polar = vec2(.598 + (atan(R.z,R.x)-atan(lightDir.z,lightDir.x))*.15915494, asin(clamp(R.y,0.,1.))*.63661977);
+            vec3 above = mix(textureLod(duskMap,polar,3.).rgb*2.1, textureLod(noonMap,polar,3.).rgb*2.75, smoothstep(.035,.44,sunUp));
+            refl = mix(refl, above, photoSky);
+          }
           vec3 deep = vec3(0.01, 0.07, 0.16), mid = vec3(0.02, 0.24, 0.36), shallow = vec3(0.12, 0.62, 0.62);
           vec3 water = mix(shallow, mid, smoothstep(0.5, 6.0, depth));
           water = mix(water, deep, smoothstep(6.0, 30.0, depth));
@@ -484,7 +559,7 @@ export class World {
           float swell = vn(vW.xz*.054+g*.8);
           float glitter = smoothstep(.64,.96,vn(vW.xz*vec2(.31,.74)+time*.25));
           lit *= .77+.53*swell;
-          refl *= mix(vec3(.4,.76,.97),vec3(.88,1.,1.1),swell);
+          refl *= mix(mix(vec3(.4,.76,.97),vec3(.88,1.,1.1),swell),vec3(1.),photoSky*.7);
           vec3 col = mix(lit, refl, fres*.84);
           col += skyCol * glitter * .38 * (1.-smoothstep(130.,640.,dist));
           vec3 H = normalize(lightDir + V);
@@ -502,7 +577,8 @@ export class World {
           #include <colorspace_fragment>
         }`,
     });
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000, 1, 1).rotateX(-Math.PI / 2), mat);
+    const sea = new THREE.Mesh(seaGrid(), mat);
+    sea.frustumCulled = false; // placed by its shader
     sea.position.y = 0;
     this.group.add(sea);
     this.sea = sea;
@@ -587,6 +663,8 @@ export class World {
     u.fogCol.value.copy(env.fogCol);
     u.fogDensity.value = env.fogDensity;
     u.ambient.value = env.ambient;
+    u.sunUp.value = env.sunY;
+    u.photoSky.value = TEX.afternoon && TEX.sunset ? smooth(-0.11, 0.04, env.sunY) * (1 - env.overcast) * 0.92 : 0;
   }
 }
 

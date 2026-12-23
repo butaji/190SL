@@ -9,8 +9,8 @@ const LAT = THREE.MathUtils.degToRad(43.5), DEC = THREE.MathUtils.degToRad(20);
 
 // keyed by sun elevation in degrees
 const KEYS = [
-  { e: -18, fog: 0x0a0f1e, hemiSky: 0x2a3a66, hemiGround: 0x0c0d12, light: 0x9fb4e0, exp: 0.95, amb: 0.5 },
-  { e: -8, fog: 0x2a2a44, hemiSky: 0x40446a, hemiGround: 0x1a1414, light: 0xa4a8d8, exp: 0.85, amb: 0.45 },
+  { e: -18, fog: 0x10192c, hemiSky: 0x4a62a0, hemiGround: 0x2a303d, light: 0x9fb4e0, exp: 1.15, amb: 1.7 },
+  { e: -8, fog: 0x2a2a44, hemiSky: 0x40446a, hemiGround: 0x1a1618, light: 0xa4a8d8, exp: 1.05, amb: 1.6 },
   { e: -2, fog: 0x8a6a78, hemiSky: 0x8a7aa0, hemiGround: 0x3a2a24, light: 0xff9a6a, exp: 0.7, amb: 0.6 },
   { e: 3, fog: 0xe2a27a, hemiSky: 0xb3a4b8, hemiGround: 0x5a4030, light: 0xffa060, exp: 0.6, amb: 0.75 },
   { e: 10, fog: 0xe6c6a2, hemiSky: 0xbfc6d6, hemiGround: 0x6a5a40, light: 0xffd2a0, exp: 0.55, amb: 0.9 },
@@ -66,6 +66,9 @@ export class DaySky {
         float rise = smoothstep(-0.05,0.36,direction.y);
         vec3 clearSky = mix(vec3(1.23,1.76,2.35),vec3(0.14,0.53,1.34),rise);
         retColor = mix(retColor,clearSky,day*0.87*(1.0-smoothstep(0.74,1.0,cosTheta)));
+        // Moonlit night: deep blue overhead, a paler band of haze low down.
+        float dark = 1.0-smoothstep(-0.18,-0.05,vSunDirection.y);
+        retColor = mix(retColor,mix(vec3(0.034,0.050,0.088),vec3(0.006,0.011,0.030),smoothstep(-0.02,0.5,direction.y)),dark);
         vec2 p = direction.xz * 1.45 / max(0.06, direction.y + 0.085) + vec2(drift,0.0);
         float density = clouds(p);
         float relief = density - clouds(p + vSunDirection.xz*0.14);
@@ -192,7 +195,7 @@ export class DaySky {
     this.sun.target.position.copy(focus);
     const lc = sample(elev, 'light');
     if (sunUp > 0.02) { this.sun.color.copy(lc); this.sun.intensity = 3.9 * sunUp * lerp(0.55, 1, smooth(0, 20, elev)); }
-    else { this.sun.color.set(0x9fb4e0); this.sun.intensity = 0.55 * night; }
+    else { this.sun.color.set(0xa9bce6); this.sun.intensity = 1.15 * night; }
     if (rain) this.sun.intensity *= 0.33;
     this.hemi.color.copy(sample(elev, 'hemiSky'));
     this.hemi.groundColor.copy(sample(elev, 'hemiGround'));
@@ -208,7 +211,7 @@ export class DaySky {
     e.lightDir.copy(ld); e.lightCol.copy(this.sun.color).multiplyScalar(this.sun.intensity / 3);
     e.skyCol.copy(this.hemi.color).multiplyScalar(lerp(0.25, 1, 1 - night));
     e.fogCol.copy(fog); e.fogDensity = this.scene.fog.density; e.night = night; e.ambient = lerp(0.35, 1, 1 - night);
-    e.elev = elev;
+    e.elev = elev; e.sunY = d.y; e.overcast = Number(rain);
 
     // refresh the reflection environment every so often
     this.envTimer += dt;
