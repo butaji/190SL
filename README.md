@@ -57,6 +57,9 @@ knob to mute and its right knob to change the track.
 
 **Touring** is the default. Steering becomes gentler as speed increases. Tap for
 small corrections and hold for tighter corners. **Sport** gives a more direct response.
+The tyres share their grip between turning, braking and pulling, and weight moves
+forward under braking. Touring eases the brakes before a wheel locks. In Sport the
+wheels can lock, and too much throttle in a wet bend can spin the rear wheels.
 In automatic, press **↓** or **S** to reverse from rest. While moving forward,
 hold it to brake and then reverse. Press **↑** or **W** to drive forward again.
 The gearbox knob shows **R** in reverse. On a standard
@@ -154,6 +157,7 @@ Open the roof with **R** and use the chase camera to see the scarf trail in the 
 Both ends respond to the car’s forward and lateral speed, its heading and the wind.
 The fabric settles as the roof closes. The **Passenger** checkbox in the Atelier adds
 a second occupant. On the Riviera, **V** brings in a shower. The pavement dries gradually when it clears.
+After rain the road mirrors the trees, walls and lamps around it (Medium and above).
 Traffic follows both lanes, and pedestrians walk outside the carriageway near the port
 and village.
 
@@ -189,11 +193,13 @@ Limitation: the environment map supplies most of the ambient light and cannot be
 
 - **Lens:** flares are added to the HDR image before tone mapping, from the sun by day and from the lighthouse, village lamps and the car's own lamps at night. Each flare has a glow, a horizontal streak that reaches further in red, a six-blade aperture star and colour-fringed ghosts. The depth buffer hides a flare behind trees, walls or the windscreen frame.
 - **Windscreen:** seen from the cockpit into a low sun, the dusty windscreen and its wiper arcs light up.
+- **Hands:** from the cockpit you see the driver's arms, and the hands turn with the wheel.
 - **Optics:** lateral chromatic fringe towards the frame edges, and film grain that changes at 24 fps. The flare pass switches itself off when there is nothing to draw.
 - **Head motion:** in the cockpit the head leans into bends, nods under braking and picks up road roughness, more of it off the road. Respects reduced-motion settings.
 - **Hard knocks:** the head is thrown towards the obstacle and recoils, the edges of vision flush red, and on the worst crashes the eyes close for a moment. The chase camera shakes.
 - **Tyre marks:** rubber on the tarmac from slides and locked wheels, dark ruts off the road.
 - **Headlamps:** at night the beams show in the air.
+- **Around the car:** surf near the coast, passing cars with Doppler shift, exhaust echo from walls and houses, gear changes and tyre noise.
 - **Crash sounds:** a metal crunch, ringing panels and falling glass, scaled by how hard you hit, and a rasping scrape along walls.
 
 ## Damage
@@ -255,7 +261,9 @@ the left radio knob to change volume, press **M** to mute or resume, and **N** t
 - `src/weather.js` shares wind and rain drift with the road, ocean and vegetation.
 - `src/reflections.js` and `src/shadows.js` handle the reflection scene and shadow cascades.
 - `src/optics.js` adds depth effects, temporal reprojection and FXAA.
-- `src/traffic.js` animates saloons and pedestrians.
+- `src/traffic.js` moves saloons and pedestrians; `src/walkers.js` builds and animates the people.
+- `src/lavender.js` plants the fields in three levels of detail.
+- `src/lighten.js` merges fixed car parts and thins the shadow casters on touch devices.
 - `src/vehicle.js`: driving physics (bicycle model, M121 torque curve, 4-speed gearbox)
 - `src/souvenirs.js` and `src/badges.js` manage collectible trails and their artwork
 - `src/ride.js` and `src/sierra.js` provide the guided camera and desert scenery
@@ -267,7 +275,7 @@ the left radio knob to change volume, press **M** to mute or resume, and **N** t
 - `src/sky.js` controls the sun, moon, clouds, lighting and stars
 - `src/rain.js` renders the rain around the moving vehicle
 - `src/reflections.js` captures the local environment and cockpit mirrors
-- `src/audio.js`: engine sound and soundtrack
+- `src/audio.js`: engine sound and soundtrack; `src/ambience.js`: sea, traffic, echo and road noise
 - `src/main.js`: renderer, post-processing, cameras, input and Atelier UI
 - `src/hud.js`: replica instruments (rev counter, speedometer, oil and water gauges, glovebox
   clock), map gauge, and the dial faces used as 3D dashboard textures
