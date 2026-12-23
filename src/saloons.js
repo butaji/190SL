@@ -4,26 +4,46 @@
 // faces are split into glass and paint. Car space: +Z forward, wheels at y = 0.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { table, smooth, lerp, canvasTex } from './util.js';
 
 const standard = (o) => new THREE.MeshStandardMaterial(o);
-export const lamp = standard({ color: 0xb9bcb6, roughness: 0.12, metalness: 0.75, emissive: 0xffdd97 });
+// fluted glass over a silvered bowl, with the dark cup of the bulb in the middle
+const lensTexture = () => { const t = new THREE.CanvasTexture(canvasTex(128, 128, (x) => {
+  const g = x.createRadialGradient(64, 58, 4, 64, 64, 64);
+  g.addColorStop(0, '#fbf8ee'); g.addColorStop(0.16, '#8f9392'); g.addColorStop(0.34, '#d5d8d4'); g.addColorStop(0.75, '#a9adab'); g.addColorStop(1, '#4d5050');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 128; i += 6) { x.fillStyle = 'rgba(30,34,36,.30)'; x.fillRect(i, 0, 1.6, 128); x.fillStyle = 'rgba(255,255,255,.30)'; x.fillRect(i + 2.6, 0, 1.6, 128); }
+  x.fillStyle = 'rgba(40,44,46,.35)'; for (const y of [38, 66, 92]) x.fillRect(0, y, 128, 1.6);
+})); t.colorSpace = THREE.SRGBColorSpace; return t; };
+export const lamp = standard({ map: lensTexture(), roughness: 0.08, metalness: 0.35, emissive: 0xffdd97 });
 export const tail = standard({ color: 0xaf1914, roughness: 0.3, emissive: 0xee2108 });
 const chrome = standard({ color: 0xd0d2d4, metalness: 0.95, roughness: 0.16 });
 const rubber = standard({ color: 0x191817, roughness: 0.92 });
 const dark = standard({ color: 0x0b0b0b, roughness: 0.95 });
-const wheel = standard({ color: 0xd8d0bd, roughness: 0.4, side: THREE.DoubleSide });
-const glass = standard({ color: 0x141c1e, roughness: 0.05, metalness: 0.2, side: THREE.DoubleSide, transparent: true, opacity: 0.6 });
-const seat = standard({ color: 0x5b3a29, roughness: 0.8 });
+const wheel = standard({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide });
+// window glass, set in a black rubber seal that follows the edge of every pane
+const glass = standard({ color: 0x141c1e, roughness: 0.05, metalness: 0.2, side: THREE.DoubleSide, transparent: true, opacity: 0.7 });
+glass.onBeforeCompile = (sh) => {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float edge; varying float vEdge;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = edge;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vEdge;')
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      float seal = smoothstep(0.66, 0.70, vEdge);
+      diffuseColor = mix(diffuseColor, vec4(0.012, 0.012, 0.012, 1.0), seal);`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.75, seal);');
+};
+const seat = standard({ color: 0x4a3426, roughness: 0.7 });
 const figure = standard({ color: 0x3a3a40, roughness: 0.9 });
 const skinTone = standard({ color: 0xa8795a, roughness: 0.7 });
 // black plates with raised white figures, as French cars wore them
 const plateTexture = (draw) => { const t = new THREE.CanvasTexture(canvasTex(256, 56, draw)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
-const plateMat = () => standard({ roughness: 0.45, map: plateTexture( (x, w, h) => {
+const plateMat = (number) => standard({ roughness: 0.45, map: plateTexture( (x, w, h) => {
   x.fillStyle = '#101010'; x.fillRect(0, 0, w, h); x.strokeStyle = '#b9b9b4'; x.lineWidth = 3; x.strokeRect(4, 4, w - 8, h - 8);
-  x.fillStyle = '#e4e2d8'; x.font = 'bold 40px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('417 BR 06', w / 2, h / 2 + 2);
+  x.fillStyle = '#e4e2d8'; x.font = 'bold 40px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(number, w / 2, h / 2 + 2);
 }) });
-let plateMaterial;
+// Alpes-Maritimes, its neighbours, and a visitor from Paris
+const NUMBERS = ['417 BR 06', '88 CF 06', '729 AZ 83', '203 DK 06', '561 BD 13', '34 EH 06', '906 AN 83', '1187 GM 75'], plates = [];
+let made = 0;
 
 // half length, half width, axles, sill and top line [z, y], cabin
 const KINDS = {
@@ -104,31 +124,50 @@ function build(k) {
     if (c.blind !== undefined && z < 0 && Math.abs(x) > 0.55) return 'paint';
     return 'glass';
   });
+  {
+    const key = (p, i) => `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`, on = new Set(), a = cab.paint.attributes.position, g = cab.glass.attributes.position;
+    for (let i = 0; i < a.count; i++) on.add(key(a, i));
+    cab.glass.setAttribute('edge', new THREE.Float32BufferAttribute(Array.from({ length: g.count }, (_, i) => on.has(key(g, i)) ? 1 : 0), 1));
+  }
   out.paint.push(cab.paint); out.glass.push(cab.glass);
   // wheels, arches, brightwork
   const R = k.wheel, track = (z) => k.W - (k.skirt && z < 0 ? 0.30 : 0.145);
   out.dark.push(plain(new THREE.BoxGeometry(k.W * 1.42, 0.28, k.L * 1.42), 0, 0.42, 0));
+  // tyre, pressed steel disc and its slots turn together, one piece per axle
+  const tinted = (g, hex) => { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
   for (const z of [k.f, k.r]) for (const s of [-1, 1]) {
-    const tx = track(z), p = [[0.60, -0.08], [0.93, -0.085], [1, -0.055], [1, 0.055], [0.93, 0.085], [0.60, 0.08]].map(([a, b]) => new THREE.Vector2(a * R, b));
-    out.rubber.push(plain(new THREE.LatheGeometry(p, 28).rotateZ(Math.PI / 2), s * tx, R, z));
+    const axle = out[z > 0 ? 'axleF' : 'axleR'] ||= [];
+    const tx = track(z), p = [[0.60, -0.076], [0.66, -0.083], [0.80, -0.088], [0.90, -0.084], [0.965, -0.066], [0.992, -0.045], [0.992, -0.021], [0.972, -0.019], [0.972, -0.013], [0.994, -0.011], [0.994, 0.011], [0.972, 0.013], [0.972, 0.019], [0.992, 0.021], [0.992, 0.045], [0.965, 0.066], [0.90, 0.084], [0.80, 0.088], [0.785, 0.0835], [0.77, 0.0875], [0.66, 0.083], [0.60, 0.076]].map(([a, b]) => new THREE.Vector2(a * R, b));
+    axle.push(tinted(plain(new THREE.LatheGeometry(p, 32).rotateZ(-Math.PI / 2 * s), s * tx, 0, 0), 0x1d1b19));
     const d = [[0.0, 0.080], [0.20, 0.076], [0.24, 0.055], [0.50, 0.040], [0.57, 0.074], [0.62, 0.074]].map(([a, b]) => new THREE.Vector2(a * R, b));
     const disc = new THREE.LatheGeometry(d, 28).rotateZ(-Math.PI / 2 * s); 
-    out.wheel ||= []; out.wheel.push(plain(disc, s * tx, R, z));
+    axle.push(tinted(plain(disc, s * tx, 0, 0), 0xb9b09a));
+    for (let i = 0; i < 12; i++) { // the slots that cool the drums, each in its own shadow
+      const a = i / 12 * Math.PI * 2, slot = new THREE.CircleGeometry(0.028, 10); slot.scale(0.62, 1.25, 1).rotateY(s * Math.PI / 2);
+      axle.push(tinted(plain(slot.translate(s * (tx + 0.0475), 0.40 * R, 0).rotateX(a)), 0x0c0b0a));
+    }
+    const lip = new THREE.TorusGeometry(R * 0.605, 0.007, 6, 32).rotateY(Math.PI / 2); out.chrome.push(plain(lip, s * (tx + 0.076), R, z));
     const cap = new THREE.SphereGeometry(R * 0.27, 16, 8); cap.scale(0.35, 1, 1); out.chrome.push(plain(cap, s * (tx + 0.075), R, z));
   }
   for (const s of [-1, 1]) {
-    const y = s > 0 ? 0.40 : 0.42, pts = [];
-    for (let i = 0; i <= 12; i++) { const a = i / 12 * 2 - 1; pts.push(new THREE.Vector3(a * k.W * 1.0, y, s * (k.L + 0.05 - 0.30 * Math.abs(a) ** 3.5))); }
-    const bar = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, 0.036, 8); bar.translate(0, -y, 0).scale(1, 1.5, 1).translate(0, y, 0);
+    // bumpers follow the outline of the body and close round its corners
+    const y = s > 0 ? 0.40 : 0.42, row = rows[3], reach = k.L - 0.34;
+    const pts = row.filter((q) => q[2] * s > reach).sort((a, b) => a[0] - b[0]).map(([x, , z]) => { const l = Math.hypot(x / k.W, 1.6); return new THREE.Vector3(x * 1.02 + 0.045 * (x / k.W) / l, y, z + s * 0.058); });
+    const bar = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.034, 10); bar.translate(0, -y, 0).scale(1, 1.5, 1).translate(0, y, 0);
     out.chrome.push(plain(bar));
+    for (const q of [pts[0], pts.at(-1)]) { const end = new THREE.SphereGeometry(0.034, 10, 8); end.scale(1, 1.5, 1); out.chrome.push(plain(end, q.x, q.y, q.z)); }
   }
   const ray = (x, y, s) => { // where the shell's nose or tail is at this height
     let Z = 0; for (const r of rows.slice(0, 12)) for (const q of r) if (q[2] * s > 0 && Math.abs(q[0] - x) < 0.08 && Math.abs(q[1] - y) < 0.07) Z = Math.max(Z, q[2] * s); return s * (Z || k.L * 0.93);
   };
   for (const s of [-1, 1]) {
     const x = s * k.W * 0.70, y = Math.min(top(k.L * 0.93), 0.74) - 0.03, z = ray(x, y, 1) - 0.015;
-    const eye = new THREE.SphereGeometry(0.088, 20, 10); eye.scale(1, 1, 0.42); out.lamp.push(plain(eye, x, y, z));
-    out.chrome.push(plain(new THREE.TorusGeometry(0.091, 0.011, 6, 24), x, y, z));
+    const eye = new THREE.SphereGeometry(0.084, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), q = eye.attributes.position; eye.scale(1, 1, 0.26);
+    eye.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: q.count }, (_, i) => [q.getX(i) / 0.168 + 0.5, q.getY(i) / 0.168 + 0.5]).flat(), 2));
+    out.lamp.push(eye.toNonIndexed().translate(x, y, z + 0.028));
+    // a painted shell behind the lens, and a chrome rim with some depth
+    const pot = new THREE.SphereGeometry(0.095, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2); pot.scale(1, 1, 1.7); out.paint.push(plain(pot, x, y, z + 0.026));
+    out.chrome.push(plain(new THREE.TorusGeometry(0.089, 0.0105, 8, 28).scale(1, 1, 1.7), x, y, z + 0.028));
     out.chrome.push(plain(new THREE.TorusGeometry(0.056, 0.010, 6, 20).scale(0.78, 1.5, 1), x, 0.66, ray(x, 0.66, -1) - 0.004));
     const red = new THREE.SphereGeometry(0.05, 12, 8); red.scale(0.75, 1.5, 0.5); out.tail.push(plain(red, x, 0.66, ray(x, 0.66, -1)));
     for (const dz of [0.30, -0.62]) { const h = new THREE.CapsuleGeometry(0.009, 0.09, 3, 6).rotateX(Math.PI / 2); out.chrome.push(plain(h, s * (k.W * 0.985), 0.80, dz)); }
@@ -149,19 +188,23 @@ function build(k) {
     out.chrome.push(plain(new THREE.CylinderGeometry(0.006, 0.006, 0.12, 5), s * (k.W - 0.06), 0.98, c.z1 + 0.10));
     const eye = new THREE.SphereGeometry(0.052, 12, 8); eye.scale(1.2, 0.8, 0.5); out.chrome.push(plain(eye, s * (k.W - 0.06), 1.05, c.z1 + 0.10));
     // someone is driving, and the seats show through the glass
-    out.seat.push(plain(new THREE.BoxGeometry(0.46, 0.55, 0.13).rotateX(-0.16), s * 0.31, 0.83, -0.22));
+    out.seat.push(plain(new RoundedBoxGeometry(0.47, 0.55, 0.14, 3, 0.06).rotateX(-0.16), s * 0.31, 0.80, -0.22));
   }
-  if (c.blind === undefined) out.seat.push(plain(new THREE.BoxGeometry(1.08, 0.5, 0.15).rotateX(-0.2), 0, 0.82, c.z0 + 0.34));
+  if (c.blind === undefined) {
+    const back = c.z0 + c.rr * 0.62 + 0.10; // the bench stands ahead of the parcel shelf, not under the window
+    out.seat.push(plain(new RoundedBoxGeometry(1.10, 0.5, 0.17, 3, 0.07).rotateX(-0.2), 0, 0.78, back));
+    out.dark.push(plain(new THREE.BoxGeometry(0.86, 0.02, (back - c.z0) * 0.62), 0, 0.895, back - (back - c.z0) * 0.31));
+  }
   const chest = new THREE.CapsuleGeometry(0.17, 0.30, 4, 12); chest.scale(1.15, 1, 0.7); out.figure.push(plain(chest, 0.31, 0.92, -0.05));
   const hat = new THREE.CylinderGeometry(0.085, 0.10, 0.09, 14); out.figure.push(plain(hat, 0.31, 1.33, 0.0));
   const head = new THREE.SphereGeometry(0.092, 14, 10); head.scale(0.9, 1.2, 1); out.skinTone.push(plain(head, 0.31, 1.24, 0.0));
   const pipe = new THREE.CylinderGeometry(0.022, 0.022, 0.2, 10, 1, true).rotateX(Math.PI / 2); out.chrome.push(plain(pipe, -k.W * 0.55, 0.25, -k.L + 0.16));
-  return Object.fromEntries(Object.entries(out).map(([m, g]) => [m, mergeGeometries(g)]));
+  return Object.fromEntries(Object.entries(out).filter(([, g]) => g.length).map(([m, g]) => [m, mergeGeometries(g)]));
 }
 
 // Paint with the wheel openings cut out of it.
 function paint(color, k) {
-  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.42, clearcoat: 0.9, clearcoatRoughness: 0.10 });
+  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.07 });
   const R = k.wheel + 0.055, arch = (z, on) => `(${on ? '' : '9.0 + '}length(vec2(vSP.z - (${z.toFixed(3)}), max(0.0, vSP.y - ${k.wheel.toFixed(3)}))) - ${R.toFixed(3)})`;
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSP = position;');
@@ -169,13 +212,14 @@ function paint(color, k) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         float hole = min(${arch(k.f, true)}, ${arch(k.r, !k.skirt)});
         if (hole < 0.0 && vSP.y < 0.86) discard;
+        // lines keep their weight at any distance instead of breaking into dots
         float shut = min(abs(vSP.z - 0.62), min(abs(vSP.z + 0.24), abs(vSP.z + 0.98)));
-        float seam = (1.0 - smoothstep(0.003, 0.009, shut)) * step(vSP.y, 0.90) * step(0.30, vSP.y) * step(${(k.W * 0.8).toFixed(3)}, abs(vSP.x));
+        float fz = fwidth(vSP.z); float seam = (1.0 - smoothstep(0.003, 0.006 + fz * 0.9, shut)) * min(1.0, 0.012 / max(fz, 1e-4)) * step(vSP.y, 0.90) * step(0.30, vSP.y) * step(${(k.W * 0.8).toFixed(3)}, abs(vSP.x));
         // the bonnet and boot lids
         float bz = vSP.z > 0.0 ? vSP.z - ${(k.cab.z1 + 0.16).toFixed(3)} : ${(k.cab.z0 - 0.07).toFixed(3)} - vSP.z, bx = abs(vSP.x) - ${(k.W * 0.60).toFixed(3)};
         float lid = max(max(-bz, bx), 0.60 - vSP.y);
-        seam = max(seam, (1.0 - smoothstep(0.003, 0.008, abs(lid))) * step(0.5, vSP.y));
-        diffuseColor.rgb *= mix(1.0, 0.25, seam) * mix(0.45, 1.0, smoothstep(0.0, 0.012, hole));
+        seam = max(seam, (1.0 - smoothstep(0.003, 0.005 + fwidth(lid) * 0.9, abs(lid))) * min(1.0, 0.012 / max(fwidth(lid), 1e-4)) * step(0.5, vSP.y));
+        diffuseColor.rgb *= mix(1.0, 0.32, seam) * mix(0.45, 1.0, smoothstep(0.0, 0.012, hole));
         diffuseColor.rgb = mix(vec3(0.19, 0.16, 0.12), diffuseColor.rgb, 0.72 + 0.28 * smoothstep(0.25, 0.55, vSP.y));`);
   };
   m.customProgramCacheKey = () => 'saloon' + k.L;
@@ -185,9 +229,10 @@ function paint(color, k) {
 const shapes = {};
 export function saloon(kind, color) {
   const k = KINDS[kind], geo = shapes[kind] ||= build(k), group = new THREE.Group();
-  const body = paint(color, k), mats = { paint: body, wheel: wheel, glass, chrome, rubber, dark, lamp, tail, seat, figure, skinTone, plate: plateMaterial ||= plateMat() };
+  const body = paint(color, k), mats = { paint: body, axleF: wheel, axleR: wheel, glass, chrome, rubber, dark, lamp, tail, seat, figure, skinTone, plate: plates[made % 8] ||= plateMat(NUMBERS[made % 8]) }; made++;
   for (const [name, g] of Object.entries(geo)) {
     const mesh = new THREE.Mesh(g, mats[name]);
+    if (name.startsWith('axle')) { mesh.position.set(0, k.wheel, name === 'axleF' ? k.f : k.r); (group.userData.axles ||= []).push(mesh); group.userData.roll = k.wheel; }
     mesh.castShadow = !['seat', 'figure', 'skinTone', 'plate', 'dark'].includes(name) && name !== 'lamp' && name !== 'tail' && name !== 'chrome'; mesh.receiveShadow = name === 'paint';
     group.add(mesh);
   }

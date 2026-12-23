@@ -80,15 +80,16 @@ export function badges(scene) {
     pool.add(mesh);
     return mesh;
   };
-  const models = {};
+  const models = {}, glow = { value: 1 };   // the inner glow that lifts them by day would burn out at night
   for (const kind of ['croissant','lemon','lavender','champagne']) {
     const mat = new THREE.MeshStandardMaterial({
       vertexColors:true, roughness:kind==='champagne' ? .23 : .57,
       emissive:0x2c1806, emissiveIntensity:.32
     });
     mat.onBeforeCompile = shader => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * .48;');
+      shader.uniforms.glow = glow;
+      shader.fragmentShader = 'uniform float glow;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n totalEmissiveRadiance = (totalEmissiveRadiance + diffuseColor.rgb * .48) * glow; diffuseColor.rgb *= mix(.3, 1., glow);');
     };
     models[kind] = batch(miniature(kind),mat);
     models[kind+'Far'] = batch(miniature(kind,true),mat);
@@ -106,7 +107,8 @@ export function badges(scene) {
   const white=new THREE.Color(0xffffff),purple=new THREE.Color(0xb986ff),red=new THREE.Color(0xff6150);
   let time = 0;
   const bursts=[];
-  return (dt,run,v,hit) => {
+  return (dt,run,v,hit,night = 0) => {
+    glow.value = 1 - .93 * Math.min(1, night);
     pool.visible = !!run;
     if (!run) { bursts.length = 0; return; }
     time += dt;

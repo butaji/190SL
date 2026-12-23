@@ -4,8 +4,8 @@ import { sway } from './weather.js';
 // scene's own colours stay in charge of the overall palette and the scans
 // add the grain, cracks, tiles and stones on top.
 import * as THREE from 'three';
+import { canvasTex, noise, rng } from './util.js';
 import { lite, texURL } from './device.js';
-import { rng } from './util.js';
 import { SUN } from './gi.js';
 
 export const TEX = {};
@@ -421,10 +421,42 @@ export function leafMaterial() {
 
 // bark: cylindrical projection around the trunk's own axis
 const _bark = {};
+// Bark of an old pine: long plates that flake in layers, grey on their faces and
+// fox red where they broke, with deep dark fissures between them.
+function plateBark() {
+  const N = lite ? 256 : 512, M = N * 1.5, CX = 6, CY = 5, q = rng(4111), cell = [];
+  for (let i = 0; i < CX * CY; i++) cell.push({ x: 0.15 + 0.7 * q(), y: 0.1 + 0.8 * q(), tone: q(), high: 0.6 + 0.4 * q(), tip: q() - 0.5 });
+  const H = new Float32Array(N * M), who = new Uint8Array(N * M);
+  // wraps in both directions, so the tile never shows a seam
+  const ring = (x, y, f, s) => { const a = x / N * 6.28318, b = y / M * 6.28318, c = f / 6.28318; return noise(Math.cos(a) * c + s, Math.sin(a) * c + 2 * Math.cos(b) * c) * 0.5 + noise(Math.sin(b) * 2 * c + s * 1.7, Math.cos(a) * c + 9) * 0.5; };
+  for (let y = 0; y < M; y++) for (let x = 0; x < N; x++) {
+    const u = x / N * CX + 0.22 * ring(x, y, 9, 3) + 0.07 * ring(x, y, 40, 5), v = y / M * CY + 0.20 * ring(x, y, 9, 13) + 0.06 * ring(x, y, 40, 8), cx = Math.floor(u), cy = Math.floor(v);
+    let a = 9, b = 9, w = 0;
+    for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) {
+      const k = ((cy + j + CY) % CY) * CX + (cx + i + CX) % CX, d = Math.hypot(cx + i + cell[k].x - u, (cy + j + cell[k].y - v) * 0.9);
+      if (d < a) { b = a; a = d; w = k; } else if (d < b) b = d;
+    }
+    const e = b - a, c = cell[w], flake = Math.floor((e * 1.6 + 0.35 * ring(x, y, 26, 21)) * 5) / 5;   // the plate comes off in thin leaves
+    H[y * N + x] = smoothstep(0.02, 0.17, e) * c.high * (0.72 + 0.28 * Math.min(1, Math.max(0, flake))) + 0.05 * ring(x, y, 90, 31); who[y * N + x] = w;
+  }
+  const at = (x, y) => H[((y + M) % M) * N + (x + N) % N];
+  const tex = (fill, srgb) => { const t = new THREE.CanvasTexture(canvasTex(N, M, (g) => { const im = g.createImageData(N, M); for (let y = 0; y < M; y++) for (let x = 0; x < N; x++) fill(im.data, (y * N + x) * 4, x, y); g.putImageData(im, 0, 0); }));
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = lite ? 4 : 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const map = tex((d, o, x, y) => {
+    const h = at(x, y), c = cell[who[y * N + x]], face = smoothstep(0.35, 0.85, h), lit = 0.40 + 0.60 * smoothstep(0.0, 0.5, h), g = (0.86 + 0.28 * q()) * (0.86 + 0.28 * c.tone) * lit;
+    d[o] = Math.min(255, (150 + 22 * face) * g); d[o + 1] = Math.min(255, (104 + 50 * face) * g); d[o + 2] = Math.min(255, (78 + 62 * face) * g); d[o + 3] = 255;
+  }, true);
+  const bump = tex((d, o, x, y) => {
+    const gx = (at(x - 1, y) - at(x + 1, y)) * N / 110, gy = (at(x, y - 1) - at(x, y + 1)) * N / 110, l = Math.hypot(gx, gy, 1);
+    d[o] = 127.5 + 127.5 * gx / l; d[o + 1] = 127.5 - 127.5 * gy / l; d[o + 2] = 127.5 + 127.5 / l; d[o + 3] = 255;
+  });
+  return { map, normalMap: bump };
+}
+const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function barkMaterial(plane = false) {
   if (_bark[plane]) return _bark[plane];
-  const m = _bark[plane] = new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.treeBark || TEX.bark, normalMap: TEX.treeBark_n || TEX.bark_n, roughness: 0.9 });
-  m.color.setScalar(1.0);
+  const m = _bark[plane] = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, ...(plane ? { map: TEX.treeBark || TEX.bark, normalMap: TEX.treeBark_n || TEX.bark_n } : plateBark()) });
+  m.color.setScalar(plane ? 1.0 : 1.55);
   m.normalScale.set(1.6, 1.6);
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
@@ -437,8 +469,11 @@ export function barkMaterial(plane = false) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBarkQ;' + NOISE)
       .replace('#include <map_fragment>', `#include <map_fragment>
       { vec3 other = texture2D(map, vMapUv * vec2(1.0, 0.37) + vec2(0.31, 0.17)).rgb;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * other, 0.45);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * other, ${plane ? '0.45' : '0.12'});
         float g = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+        ${lite ? '' : `// within a few metres: the flakes and splits of each plate
+        float nearBark = 1.0 - smoothstep(4.0, 15.0, length(vViewPosition));
+        if (nearBark > 0.0) { float flake = dot(texture2D(map, vMapUv * vec2(3.0, 2.3) + 0.4).rgb, vec3(0.45, 0.65, 0.12)); diffuseColor.rgb *= mix(1.0, 0.45 + 1.15 * flake, 0.6 * nearBark); }`}
         float plates = pbN(vBarkQ * vec2(9.0, 2.2)), old = pbN(vBarkQ * vec2(1.6, 0.7) + 5.0);
         #ifdef PLANE_BARK
           // plane trees shed: cream, olive and grey patches with crisp edges
@@ -447,8 +482,8 @@ export function barkMaterial(plane = false) {
           skin = mix(skin, vec3(0.27, 0.25, 0.21), smoothstep(0.58, 0.63, shed));
           diffuseColor.rgb = skin * (0.6 + 2.2 * g);
         #else
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.08, 1.0, 0.92) * g * 1.25, 0.35 + 0.4 * old);
-          diffuseColor.rgb *= mix(0.42, 1.3, smoothstep(0.22, 0.6, plates)) * (0.8 + 0.4 * old);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.04, 1.0, 0.95) * g, 0.10 + 0.45 * old);
+          diffuseColor.rgb *= mix(0.80, 1.14, smoothstep(0.22, 0.6, plates)) * (0.85 + 0.3 * old);
         #endif
       }`);
   };

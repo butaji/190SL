@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, smooth, noise, rng, canvasTex } from './util.js';
 import { coastZ, ROAD_W, HALF, PLACES } from './world.js';
-import { TEX, boxUV, detailMaterial, leafMaterial, barkMaterial, tuftTexture } from './pbr.js';
+import { TEX, boxUV, detailMaterial, leafMaterial, barkMaterial, tuftTexture, noiseTexture, NOISE } from './pbr.js';
 import { placeScans } from './scans.js';
 
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), tmpE = new THREE.Euler();
@@ -160,8 +160,16 @@ function treeGeoms() {
       wood.push(colorize(clean(geo), 0xa39383));
     }
     const trunk = y => new THREE.Vector3(0.05*y, y, -0.024*y);
-    limb(trunk(-0.7), trunk(0.55), 0.61, 0.35);
-    limb(trunk(0.5), trunk(7.7), 0.35, 0.19);
+    {
+      // one swelling column from the roots to the crown, never quite round
+      const rows = lite ? 9 : 14, n = lite ? 10 : 16, g = new THREE.CylinderGeometry(1, 1, 1, n, rows), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const y = -0.7 + 8.4 * (p.getY(i) + 0.5) ** 1.35, a = Math.atan2(p.getZ(i), p.getX(i)), foot = Math.exp(-Math.max(0, y + 0.1) * 2.1);
+        const r = lerp(0.36, 0.18, clamp(y / 7.7, 0, 1)) * (1 + 0.055 * Math.sin(a * 2 + y * 0.9) + 0.035 * Math.sin(a * 5 - y * 1.7)) + foot * (0.17 + 0.10 * Math.cos(a * 5 + 0.6)), c = trunk(y);
+        const cap = Math.hypot(p.getX(i), p.getZ(i)); p.setXYZ(i, c.x + Math.cos(a) * r * cap, y, c.z + Math.sin(a) * r * cap);
+      }
+      g.computeVertexNormals(); wood.push(colorize(clean(g), 0xa39383));
+    }
     for (const { c } of bl.slice(0, 7)) {
       const end = new THREE.Vector3(...c), start = trunk(4.5 + crownR()*2.9);
       const elbow = start.clone().lerp(end, 0.53);
@@ -1306,36 +1314,69 @@ function signTexture(name) {
 
 // Undressed limestone laid without mortar: rounded blocks of uneven size with
 // dark gaps between them. One tile is 2.2 m square and repeats.
+// Provencal dry-stone walling, 2.4 m by 1.6 m, laid stone by stone in uneven
+// courses: every block has its own size, tone, tilt and broken face.
 function dryStone() {
-  const N = 384, NX = 7, NY = 10, q = rng(2203), px = [], tone = [];
-  for (let i = 0; i < NX * NY; i++) { px.push([0.16 + 0.68 * q(), 0.2 + 0.6 * q()]); tone.push([0.62 + 0.38 * q(), q()]); }
-  const H = new Float32Array(N * N), id = new Uint8Array(N * N);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const wob = 0.16 * Math.sin(y / N * 6.283 * 5 + 2 * Math.sin(x / N * 6.283 * 3)), u = x / N * NX + wob, v = y / N * NY + 0.14 * Math.sin(x / N * 6.283 * 4);
-    const cx = Math.floor(u), cy = Math.floor(v);
-    let a = 9, b = 9, w = 0;
-    for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) {
-      const k = ((cy + j + NY) % NY) * NX + (cx + i + NX) % NX, dx = Math.abs(cx + i + px[k][0] - u), dy = Math.abs(cy + j + px[k][1] - v);
-      const d = (dx ** 2.6 + dy ** 2.6) ** (1 / 2.6);
-      if (d < a) { b = a; a = d; w = k; } else if (d < b) b = d;
+  const NX = lite ? 512 : 1024, NY = lite ? 340 : 680, TW = 2.4, TH = 1.6, q = rng(2203);
+  const courses = []; let y0 = 0;
+  while (y0 < TH - 0.09) {
+    let h = 0.10 + 0.13 * q() ** 1.4; if (TH - y0 - h < 0.10) h = TH - y0;
+    const row = []; let x0 = 0; const shift = q() * TW;
+    while (x0 < TW - 0.1) {
+      let w = h * (0.9 + 1.9 * q()); if (TW - x0 - w < 0.12) w = TW - x0;
+      // now and then two thin stones share the height of one
+      const split = h > 0.16 && q() < 0.28 ? 0.35 + 0.3 * q() : 0;
+      const one = (a, b) => ({ x: x0 + w / 2, y: y0 + h * (a + b) / 2, w: w / 2, h: h * (b - a) / 2, tone: 0.66 + 0.34 * q(), warm: q(), tx: (q() - 0.5) * 0.5, ty: (q() - 0.5) * 0.5, deep: q() * 0.12, turn: (q() - 0.5) * 0.22, seed: q() * 50 });
+      row.push(...(split ? [one(0, split), one(split, 1)] : [one(0, 1)])); x0 += w;
     }
-    H[y * N + x] = Math.min(1, (b - a) / 0.3); id[y * N + x] = w;
+    courses.push({ y0, h, shift, row }); y0 += h;
   }
-  const at = (x, y) => { const h = H[((y + N) % N) * N + (x + N) % N]; return Math.sqrt(h); };
+  const H = new Float32Array(NX * NY), who = new Array(NX * NY);
+  for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) {
+    const X = x / NX * TW, Y = y / NY * TH, wave = 0.016 * Math.sin(X / TW * 12.566 + 1) + 0.010 * Math.sin(X / TW * 31.416), Yw = (Y + wave + TH) % TH;
+    const c = courses.find((c) => Yw < c.y0 + c.h) || courses.at(-1), Xw = (X + c.shift) % TW;
+    let best = -1, stone = c.row[0];
+    for (const s of c.row) {
+      const ragged = 0.013 * (noise(Xw * 17 + s.seed, Yw * 17) - 0.2) + 0.006 * (noise(Xw * 60, Yw * 60 + s.seed) - 0.5);
+      const dx = Xw - s.x + (Yw - s.y) * s.turn, dy = Yw - s.y - (Xw - s.x) * s.turn, r = Math.min(s.w, s.h) * 0.42;
+      // distance inside a block with rounded corners, less half a joint
+      const ax = Math.abs(dx) - s.w + r, ay = Math.abs(dy) - s.h + r;
+      const d = r - Math.hypot(Math.max(ax, 0), Math.max(ay, 0)) - Math.min(Math.max(ax, ay), 0) - 0.003 + ragged;
+      if (d > best) { best = d; stone = s; }
+    }
+    const i = y * NX + x; who[i] = stone;
+    const face = clamp(best / 0.022, 0, 1), round = 1 - (1 - face) ** 2;
+    const chip = noise(Xw * 26 + stone.seed, Yw * 38) * 0.5 + noise(Xw * 80, Yw * 80 + stone.seed) * 0.25;
+    H[i] = round * (0.030 - 0.10 * stone.deep + (Xw - stone.x) * stone.tx * 0.12 + (Yw - stone.y) * stone.ty * 0.12 + 0.010 * chip);
+  }
+  const at = (x, y) => H[((y + NY) % NY) * NX + (x + NX) % NX], step = TW / NX;
   const tex = (fill, srgb) => {
-    const t = new THREE.CanvasTexture(canvasTex(N, N, (c) => { const im = c.createImageData(N, N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) fill(im.data, (y * N + x) * 4, x, y); c.putImageData(im, 0, 0); }));
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
+    const t = new THREE.CanvasTexture(canvasTex(NX, NY, (g) => { const im = g.createImageData(NX, NY); for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) fill(im.data, (y * NX + x) * 4, x, y); g.putImageData(im, 0, 0); }));
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = lite ? 4 : 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
   };
   const map = tex((d, o, x, y) => {
-    const [t, hue] = tone[id[y * N + x]], h = at(x, y), grit = 0.9 + 0.2 * q(), stain = 0.92 + 0.16 * noise(x / 23, y / 23);
-    const k = Math.min(1, 0.1 + h * 1.15) * t * grit * stain;
-    d[o] = 214 * k; d[o + 1] = (206 - 6 * hue) * k; d[o + 2] = (192 - 20 * hue) * k; d[o + 3] = 255;
+    const s = who[y * NX + x], h = at(x, y), open = smooth(0.0, 0.013, h), X = x / NX, Y = y / NY;
+    const vein = 0.86 + 0.28 * noise(X * 30 + s.seed, Y * 46), grit = 0.93 + 0.14 * q();
+    // pale crusts of lichen and darker weathering, over limestone from grey to honey
+    const crust = smooth(0.62, 0.74, noise(X * 19 + 7, Y * 13 + 3)) * open * 0.35, k = (0.40 + 0.60 * open) * s.tone * vein * grit;
+    const w = s.warm * s.warm;
+    d[o] = Math.min(255, lerp(196 + 14 * w, 214, crust) * k); d[o + 1] = Math.min(255, lerp(188 - 2 * w, 212, crust) * k); d[o + 2] = Math.min(255, lerp(174 - 34 * w, 190, crust) * k); d[o + 3] = 255;
   }, true);
   const bump = tex((d, o, x, y) => {
-    const gx = (at(x - 1, y) - at(x + 1, y)) * 2.4 + (q() - 0.5) * 0.24, gy = (at(x, y + 1) - at(x, y - 1)) * -2.4 + (q() - 0.5) * 0.24, l = Math.hypot(gx, gy, 1);
+    const gx = (at(x - 1, y) - at(x + 1, y)) / (2 * step) * 0.9 + (q() - 0.5) * 0.22, gy = (at(x, y - 1) - at(x, y + 1)) / (2 * step) * 0.9 + (q() - 0.5) * 0.22, l = Math.hypot(gx, gy, 1);
     d[o] = 127.5 + 127.5 * gx / l; d[o + 1] = 127.5 - 127.5 * gy / l; d[o + 2] = 127.5 + 127.5 / l; d[o + 3] = 255;
   });
   return new THREE.MeshStandardMaterial({ map, normalMap: bump, vertexColors: true, roughness: 0.96 });
+}
+// loose rubble: a few broken blocks, reused for copings and fallen stones
+function rubble(seed) {
+  const q = rng(seed), g = new THREE.BoxGeometry(1, 1, 1, 2, 2, 2).toNonIndexed(), p = g.attributes.position, move = new Map(), v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    const k = [p.getX(i), p.getY(i), p.getZ(i)].map((n) => Math.round(n * 2)).join();
+    if (!move.has(k)) { v.fromBufferAttribute(p, i); const out = v.length() / 0.5; v.multiplyScalar(1 - 0.17 * (out - 1)); v.x += (q() - 0.5) * 0.17; v.y += (q() - 0.5) * 0.17; v.z += (q() - 0.5) * 0.17; move.set(k, v.clone()); }
+    const m = move.get(k); p.setXYZ(i, m.x, m.y, m.z);
+  }
+  g.computeVertexNormals(); g.deleteAttribute('uv'); return g;
 }
 
 function buildRoadside(world, scene, r, lights) {
@@ -1365,7 +1406,18 @@ function buildRoadside(world, scene, r, lights) {
   }
   // Dry-stone walls hold the bank where the road is cut into the hill.
   {
-    const pos = [], uv = [], col = [], idx = [];
+    const pos = [], uv = [], col = [], idx = [], shapes = [11, 12, 13, 14, 15].map(rubble), w = rng(6607), tint = new THREE.Color();
+    let loose = [];
+    const pile = () => {
+      if (!loose.length) return;
+      const m = new THREE.Mesh(mergeGeometries(loose), detailMaterial('rock', { roughness: 0.96 }));
+      m.castShadow = m.receiveShadow = true; m.userData.limit = lite ? 90 : 170; world.trim.push(m); scene.add(m); loose = [];
+    };
+    const stone = (p, o, y, s, a, b, c, yaw) => {
+      const g = shapes[Math.floor(w() * 5)].clone(), d = (ROAD_W + o) * s, k = 0.62 + 0.38 * w();
+      g.scale(a, b, c).rotateX((w() - 0.5) * 0.35).rotateZ((w() - 0.5) * 0.35).rotateY(yaw + (w() - 0.5) * 0.5);
+      colorize(g, tint.setRGB(0.40 * k, 0.375 * k, (0.335 - 0.06 * w()) * k)).translate(p.x + p.nx * d, p.y + y, p.z + p.nz * d); loose.push(boxUV(g, 0.9));
+    };
     for (const s of [-1, 1]) {
       let run = [];
       const flush = () => {
@@ -1373,13 +1425,13 @@ function buildRoadside(world, scene, r, lights) {
           const base = pos.length / 3, n = run.length;
           run.forEach(({ p, i, up }, k) => {
             const h = (k === 0 || k === n - 1 ? 0.62 : 1) * (0.8 + Math.min(1.1, up * 0.24)) + 0.12 * noise(i * 0.9, 2);
-            const t = 1 + 0.12 * noise(i / 3, s * 9), at = i * 2 / 2.2;
+            const t = 1 + 0.12 * noise(i / 3, s * 9), at = i * 2 / 2.4;
             // three separate faces, so the top edge stays an edge
             const prof = [[2.32, -0.6], [2.6, h], [2.6, h], [3.1, h + 0.03], [3.1, h + 0.03], [3.25, -0.6]];
             prof.forEach(([o, y], j) => {
               const d = (ROAD_W + o + 0.05 * noise(i * 0.7, o * 9)) * s;
               pos.push(p.x + p.nx * d, p.y + y, p.z + p.nz * d);
-              uv.push(at, (j < 2 ? y : j < 4 ? h + o - 2.6 : h + 0.5 + h - y) / 2.2);
+              uv.push(at, (j < 2 ? y : j < 4 ? h + o - 2.6 : h + 0.5 + h - y) / 1.6);
               const c = t * [0.55, 1, 1.08, 1.08, 0.9, 0.6][j]; col.push(c, c * 0.97, c * 0.9);
             });
             if (k) for (const j of [0, 2, 4]) {
@@ -1393,6 +1445,19 @@ function buildRoadside(world, scene, r, lights) {
             for (const v of [a, a + 1, a + 3, a + 5]) { pos.push(...pos.slice(v * 3, v * 3 + 3)); uv.push(uv[v * 2] + (v - a) * 0.05, uv[v * 2 + 1]); col.push(...col.slice(v * 3, v * 3 + 3)); }
             if (w > 0) idx.push(e, e + 3, e + 1, e + 1, e + 3, e + 2); else idx.push(e, e + 1, e + 3, e + 1, e + 2, e + 3);
           }
+          // copings laid by hand along the top; at the ends the wall steps down into a heap
+          run.forEach(({ p, i, up }, k) => {
+            const h = (k === 0 || k === n - 1 ? 0.62 : 1) * (0.8 + Math.min(1.1, up * 0.24)) + 0.12 * noise(i * 0.9, 2), nx = run[Math.min(n - 1, k + 1)];
+            const h2 = (k + 1 >= n - 1 ? 0.62 : 1) * (0.8 + Math.min(1.1, nx.up * 0.24)) + 0.12 * noise(nx.i * 0.9, 2), yaw = Math.atan2(p.tx, p.tz);
+            if (k < n - 1) for (let t = 0; t < 1;) {
+              const len = 0.24 + 0.30 * w(), f = Math.min(1, t + len / 4), hh = 0.09 + 0.09 * w();
+              const at = { x: lerp(p.x, nx.p.x, f), y: lerp(p.y, nx.p.y, f), z: lerp(p.z, nx.p.z, f), nx: p.nx, nz: p.nz };
+              stone(at, 2.84 + (w() - 0.5) * 0.06, lerp(h, h2, f) + hh * 0.28, s, 0.54 + 0.10 * w(), hh, len * 1.04, yaw); t += len / 2;
+            }
+            if (k === 0 || k === n - 1) for (let j = 0; j < 9; j++) { const b = 0.16 + 0.2 * w(); const e = { ...p, x: p.x + p.tx * (w() - 0.5) * 0.9, z: p.z + p.tz * (w() - 0.5) * 0.9 }; stone(e, 2.6 + 0.55 * w(), 0.02 + 0.55 * w() ** 2, s, b * 1.4, b * 0.8, b * 1.2, yaw); }
+            else if (w() < 0.10) stone(p, 2.36, 0.03, s, 0.26, 0.16, 0.22, yaw + w() * 3);
+            if (loose.length > 260) pile();
+          });
           run.forEach(({ p }) => {
             const d = (ROAD_W + 2.85) * s;
             world.addObstacle({ x: p.x + p.nx * d, z: p.z + p.nz * d, r: 0.75 });
@@ -1409,6 +1474,7 @@ function buildRoadside(world, scene, r, lights) {
       }
       flush();
     }
+    pile();
     if (pos.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -1434,7 +1500,23 @@ function buildRoadside(world, scene, r, lights) {
   // The telephone line that follows every road of the period: creosoted poles
   // with porcelain insulators, and wires sagging between them.
   {
-    const wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+    // weathered larch: silvery grain, long drying cracks, tar towards the foot
+    const wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+    wood.onBeforeCompile = sh => {
+      sh.uniforms.tNoise = { value: noiseTexture() };
+      sh.vertexShader = 'attribute vec2 grain; varying vec2 vGrain;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrain = grain;');
+      sh.fragmentShader = 'varying vec2 vGrain;\n' + sh.fragmentShader.replace('#include <common>', '#include <common>' + NOISE)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          if (vGrain.x < 90.0) {
+            float fibre = pbN(vGrain * vec2(330.0, 5.0)) * 0.45 + pbN(vGrain * vec2(120.0, 1.3) + 9.0) * 0.35 + pbN(vGrain * vec2(35.0, 2.0) + 4.0) * 0.2;
+            float crack = smoothstep(0.035, 0.0, abs(pbN(vGrain * vec2(46.0, 0.55) + 21.0) - 0.5)) * smoothstep(0.35, 0.6, pbN(vGrain * vec2(9.0, 0.8)));
+            float old = pbN(vGrain * vec2(6.0, 0.5) + 3.0);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.33, 0.285, 0.225), 0.25 + 0.55 * old) * (0.55 + 0.9 * fibre) * (1.0 - 0.75 * crack);
+            diffuseColor.rgb *= mix(0.38, 1.0, smoothstep(0.5, 1.5, vGrain.y + 0.5 * old));
+          }`);
+    };
+    // across the grain and along it, in metres; ironwork and china carry none
+    const grained = (g, axis) => { const p = g.attributes.position, a = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { a[i * 2] = !axis ? 99 : axis === 'y' ? Math.atan2(p.getZ(i), p.getX(i)) * 0.11 : p.getY(i) + p.getZ(i); a[i * 2 + 1] = !axis ? 0 : axis === 'y' ? p.getY(i) : 3 + p.getX(i); } g.setAttribute('grain', new THREE.BufferAttribute(a, 2)); return g; };
     // Wires are ribbons facing the camera, never thinner than a pixel: farther
     // away they fade instead of breaking up into dots.
     const thread = new THREE.MeshBasicMaterial({ color: 0x1b1a19, transparent: true, depthWrite: false, side: THREE.DoubleSide });
@@ -1484,11 +1566,17 @@ function buildRoadside(world, scene, r, lights) {
       if (!at || Math.abs(at.y - p.y) > 5) { prev = null; continue; }
       at.streak = prev && prev.side === side ? prev.streak + 1 : 0;
       const lean = 0.035 * Math.sin(i * 7.1), H = 7.2;
-      const place = g => clean(g).rotateX(lean).rotateY(at.yaw).translate(at.x, at.y - 0.3, at.z);
-      poles.push(place(colorize(new THREE.CylinderGeometry(0.085, 0.13, H, 9).translate(0, H / 2, 0), 0x4a3c30)));
-      poles.push(place(colorize(new THREE.BoxGeometry(1.5, 0.09, 0.08).translate(0, H - 0.45, 0.1), 0x54463a)));
+      const place = (g, axis) => grained(clean(g), axis).rotateX(lean).rotateY(at.yaw).translate(at.x, at.y - 0.3, at.z);
+      poles.push(place(colorize(new THREE.CylinderGeometry(0.085, 0.13, H, 14, 6).translate(0, H / 2, 0), 0x6a5745), 'y'));
+      poles.push(place(colorize(new THREE.ConeGeometry(0.088, 0.07, 14).translate(0, H + 0.035, 0), 0x6a5745), 'y'));
+      poles.push(place(colorize(new THREE.BoxGeometry(1.5, 0.09, 0.08).translate(0, H - 0.45, 0.1), 0x6e5c4a), 'x'));
+      // iron braces, the bolt through the pole, and the number plate
+      for (const e of [-1, 1]) poles.push(place(colorize(new THREE.BoxGeometry(0.62, 0.03, 0.008).rotateZ(e * 0.72).translate(e * 0.25, H - 0.70, 0.105), 0x3b3633)));
+      poles.push(place(colorize(new THREE.CylinderGeometry(0.018, 0.018, 0.3, 6).rotateX(Math.PI / 2).translate(0, H - 0.45, 0.02), 0x3b3633)));
+      poles.push(place(colorize(new THREE.BoxGeometry(0.11, 0.075, 0.006).translate(0, 2.1, -0.122), 0xd8d5c8)));
       at.tops = [-0.65, -0.3, 0.3, 0.65].map(o => {
-        poles.push(place(colorize(new THREE.CylinderGeometry(0.028, 0.04, 0.12, 7).translate(o, H - 0.33, 0.1), 0xe8e6de)));
+        poles.push(place(colorize(new THREE.LatheGeometry([[0.001, 0.07], [0.022, 0.065], [0.026, 0.045], [0.018, 0.03], [0.030, 0.01], [0.040, -0.03], [0.034, -0.035]].map(([a, b]) => new THREE.Vector2(a, b)), 10).translate(o, H - 0.31, 0.1), 0xe8e6de)));
+        poles.push(place(colorize(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 5).translate(o, H - 0.37, 0.1), 0x3b3633)));
         return new THREE.Vector3(o, H - 0.27, 0.1).applyEuler(new THREE.Euler(lean, 0, 0)).applyAxisAngle(new THREE.Vector3(0, 1, 0), at.yaw).add(new THREE.Vector3(at.x, at.y - 0.3, at.z));
       });
       world.addObstacle({ x: at.x, z: at.z, r: 0.16 });

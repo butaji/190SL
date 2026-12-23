@@ -73,6 +73,7 @@ export class Traffic {
         car.wait=.25;
       }
       car.index=(index+dir*dt*car.speed*.5+road.length)%road.length;
+      for (const axle of group.userData.axles) axle.rotation.x=(axle.rotation.x+dt*car.speed/group.userData.roll)%(Math.PI*2);
       group.visible=dx*dx+dz*dz<350*350;
       if (!group.visible) continue;
       const rot=Math.atan2(lerp(a.tx,b.tx,t)*dir,lerp(a.tz,b.tz,t)*dir);

@@ -327,6 +327,8 @@ maps from the original JPGs. Colour maps use ETC1S and data maps use linear UAST
 - **Leaves:** `tools/twigs.js` models twigs of pine, plane, olive and holm oak leaf by
   leaf; `tools/twigs.py` packs their colour and the direction of every leaf into
   `tex/trees/crown_atlas.webp` and `crown_n.webp`.
+- **Walls, bark and poles:** `dryStone` and `rubble` in `src/scenery.js` lay the dry-stone
+  walls block by block; `plateBark` in `src/pbr.js` draws the plated bark of old pines.
 - **Walkers:** `tools/walkers.py` dresses and rigs the CC0 human meshes in 1950s summer
   clothes; `buildWalker` in `src/people.js` gives them their stride.
 - `tools/realism_audit.py` measures brightness, colour and detail in game screenshots

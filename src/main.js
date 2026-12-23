@@ -1107,7 +1107,7 @@ function frame() {
     else if (hit.perfect) toast('Perfect six !  ·  Stars: '+run.stars.size+(run.magnetStart >= 0 ? '  ·  Magnet ×3' : ''));
     else if (run.total === 1) $('#toast').classList.remove('on');
   }
-  drawBadges(dt,mode === 'garage' ? trails[route] : run,vehicle,hit);
+  drawBadges(dt,mode === 'garage' ? trails[route] : run,vehicle,hit,sky.night);
   takeImpacts(dt);
   debris.update(dt);
   const prevT = sky.time;
