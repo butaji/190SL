@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TEX, LEAF_GAIN } from './pbr.js';
+import { TEX, LEAF_GAIN, FOLIAGE, noiseTexture } from './pbr.js';
 
 // Every tile keeps the same perimeter vertices, even next to a finer tile.
 // Share the original attributes (including the baked terrain shading).
@@ -136,19 +136,25 @@ export function treeSprite(def) {
   const map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=2;
-  const mat=new THREE.MeshLambertMaterial({map,alphaTest:.35});
-  mat.color.setScalar(cards.length?LEAF_GAIN:1);
+  const mat=new THREE.MeshStandardMaterial({map,alphaTest:.35,roughness:1});
+  if(cards.length) mat.color.setRGB(LEAF_GAIN*.97,LEAF_GAIN*.98,LEAF_GAIN*1.12);
   mat.onBeforeCompile=sh=>{
-    sh.vertexShader=sh.vertexShader.replace('#include <project_vertex>',`
+    sh.uniforms.tNoise={value:noiseTexture()};
+    sh.vertexShader='varying vec2 vLeafQ;\n'+sh.vertexShader.replace('#include <project_vertex>',`
       vec4 mvPosition=modelViewMatrix*instanceMatrix[3];
       mvPosition.xy+=position.xy*vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));
+      vLeafQ=position.xy+fract(instanceMatrix[3].xz*.137)*40.;
       gl_Position=projectionMatrix*mvPosition;`)
       // a rounded crown: lit on the sun's side, darker on the other
       .replace('#include <defaultnormal_vertex>', `vec3 transformedNormal=normalize(normalMatrix*vec3(0.,1.,0.)*.75+vec3(position.x*${(1.5/width).toFixed(4)},0.,.35));`);
     // small mips lose thin leaves: give the cover back
-    sh.fragmentShader=sh.fragmentShader.replace('#include <alphatest_fragment>',`
+    sh.fragmentShader=('varying vec2 vLeafQ;\n'+sh.fragmentShader).replace('#include <common>','#include <common>\n'+FOLIAGE).replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.indirectDiffuse+=diffuseColor.rgb*.9*irradiance;').replace('#include <alphatest_fragment>',`
       diffuseColor.a*=1.+.3*clamp(log2(length(fwidth(vMapUv))*180.),0.,3.);
+      float leaves=foliage(vLeafQ,.1);
+      diffuseColor.a*=mix(1.15,1.2*smoothstep(.02,.42,leaves),.8);
+      diffuseColor.rgb*=.72+.56*leaves;
       #include <alphatest_fragment>`);
   };
+  mat.customProgramCacheKey=()=>'sprite'+width.toFixed(3);
   return {geo:new THREE.PlaneGeometry(width,height).translate(0,box.min.y+height/2,0),mat};
 }

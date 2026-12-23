@@ -50,7 +50,7 @@ function canopyAO(g, y0, y1, dark = 0.55) {
 // Leaf cards scattered over canopy volumes. Each card carries the volume's
 // outward normal so the crown lights like a soft mass, while its cut-out
 // silhouette (from the leaf atlas) breaks up the outline.
-const UP_BIAS = new THREE.Vector3(0, 0.9, 0);
+const UP_BIAS = new THREE.Vector3(0, 0.42, 0);
 // Shell sampler: cards on the surface of an ellipsoid (hollow crowns with sky gaps).
 function shell(c, r, depth = [0.9, 1.0]) {
   return (rnd) => {
@@ -90,10 +90,10 @@ function cards(blobs, per, size, cell, color, seed, jitter = 1, upright = false)
       const A = a.clone().multiplyScalar(ca).addScaledVector(b, sa), B = a.clone().multiplyScalar(-sa).addScaledVector(b, ca);
       const sz = size * (0.75 + r() * 0.5) / 2;
       // light shading: darker underneath and inside
-      const k = (0.55 + 0.45 * (nn.y * 0.5 + 0.5)) * (0.85 + r() * 0.3);
+      const k = (0.55 + 0.45 * (nn.y * 0.5 + 0.5)) * (0.93 + r() * 0.14);
       const P = (sx, sy) => p.clone().addScaledVector(A, sx * sz).addScaledVector(B, sy * sz);
       const up = nn.clone().add(UP_BIAS).normalize();
-      const N = (sx, sy) => up.clone().addScaledVector(A, sx * 0.25).addScaledVector(B, sy * 0.25).normalize();
+      const N = (sx, sy) => up.clone().addScaledVector(A, sx * 0.12).addScaledVector(B, sy * 0.12).normalize();
       const v = [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, -1, 0, 0], [1, 1, 1, 1], [-1, 1, 0, 1]];
       for (const [sx, sy, uu, vv] of v) push(P(sx, sy), N(sx, sy), k, uu, vv);
     }
@@ -167,9 +167,9 @@ function treeGeoms() {
       limb(elbow, end.clone().add(new THREE.Vector3(1.4, 0, -1)), 0.08, 0.032);
     }
     // sunlit outer cards on each tier's shell, fewer darker cards inside for depth
-    const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.72, 1.06]), n: 74 }));
-    const inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.3, 0.8]), n: 20 }));
-    T.pine = { parts: [wood, [cards(outer, 0, 1.45, 0, 0x545f3a, 5, 1.5), cards(inner, 0, 1.4, 0, 0x3c472a, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
+    const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.70, 1.12]), n: 92 }));
+    const inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.3, 0.8]), n: 22 }));
+    T.pine = { parts: [wood, [cards(outer, 0, 1.1, 0, 0x59633f, 5, 1.5), cards(inner, 0, 1.1, 0, 0x465131, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
   }
   // olive
   {
@@ -182,24 +182,39 @@ function treeGeoms() {
     const p = trunk.attributes.position;
     for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + Math.sin(p.getY(i) * 2.2) * 0.18);
     trunk.computeVertexNormals();
-    const shells = bl.map((b) => ({ at: shell(b.c, b.r, [0.75, 1.0]), n: 60 }));
-    T.olive = { parts: [[colorize(clean(trunk), 0x9a948a)], [cards(shells, 0, 1.15, 2, 0x767d74, 7)]], mats: ['bark', 'leaf'], r: 0.4 };
+    const shells = bl.map((b) => ({ at: shell(b.c, b.r, [0.75, 1.0]), n: 105 }));
+    T.olive = { parts: [[colorize(clean(trunk), 0x9a948a)], [cards(shells, 0, 0.84, 2, 0x767d74, 7)]], mats: ['bark', 'leaf'], r: 0.4 };
   }
-  // plane tree (platane): the village square and avenue tree
+  // plane tree (platane): a tall trunk forking into three or four great
+  // limbs, each carrying its own masses of leaves with sky between them
   {
-    const bl = [];
-    const r = rng(11);
-    for (let i = 0; i < 6; i++) {
-      const rad = 3 + r(), x = (r() - 0.5) * 4, y = 10 + r() * 3, z = (r() - 0.5) * 4;
-      bl.push({ c: [x, y, z], r: [rad * 1.05, rad, rad * 1.05] });
+    const bl = [], wood = [], r = rng(11), up = new THREE.Vector3(0, 1, 0);
+    const limb = (a, b, base, tip) => {
+      const dir = b.clone().sub(a), geo = new THREE.CylinderGeometry(tip, base, dir.length() + tip, 9, 3);
+      geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, dir.normalize()));
+      geo.translate(...a.clone().lerp(b, 0.5).toArray());
+      wood.push(colorize(clean(geo), 0xc9b8a6));
+    };
+    wood.push(colorize(clean(trunkGeo(0.29, 0.44, 5.2, 14, 0.4, 0.1)), 0xc9b8a6));
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * Math.PI * 2 + r() * 0.6, reach = i ? 2.3 + r() * 1.1 : 0.4, y = i ? 8.4 + r() * 1.8 : 11.6;
+      const start = new THREE.Vector3(0.1, 4.6 + r() * 0.5, 0), end = new THREE.Vector3(Math.cos(a) * reach, y, Math.sin(a) * reach);
+      const elbow = start.clone().lerp(end, 0.5); elbow.y += 0.5;
+      limb(start, elbow, 0.19, 0.12); limb(elbow, end, 0.12, 0.05);
+      for (let k = 0; k < 3; k++) {
+        const b = a + (r() - 0.5) * 1.8, rad = 1.15 + r() * 0.75, out = reach * (0.75 + r() * 0.65);
+        const c = [Math.cos(b) * out, y + (k - 1) * 1.45 + r() * 0.6, Math.sin(b) * out];
+        limb(elbow, new THREE.Vector3(...c), 0.07, 0.025);
+        bl.push({ c, r: [rad * 1.15, rad * 0.88, rad * 1.15] });
+      }
     }
-    const trunk = trunkGeo(0.3, 0.45, 10, 12, 0.35, 0.25);
-    T.plane = { parts: [[colorize(clean(trunk), 0xc9b8a6)], [cards(bl, 90, 1.7, 1, 0x5d6142, 13)]], mats: ['bark', 'leaf'], r: 0.55 };
+    T.plane = { parts: [wood, [cards(bl, 92, 0.94, 1, 0x666a48, 13)]], mats: ['bark', 'leaf'], r: 0.55 };
   }
   // garrigue scrub
   {
     const s = lumpy(new THREE.IcosahedronGeometry(0.9, 1).scale(1, 0.6, 1).translate(0, 0.35, 0), 0.3, 1.8, 1);
     T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x63703a), 0, 0.8), 0.5, 0.5)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x595d3d, 17)]], mats: ['core', 'leaf'], r: 0 };
+    T.shrub = T.bush;
   }
   // Canary palm
   {
@@ -513,6 +528,24 @@ export function buildScenery(world, scene) {
     }
   }
 
+  // Maquis over the open hillsides: tens of thousands in life, a few thousand
+  // here, all of them cheap pictures except the handful beside the car.
+  {
+    const coarse = matchMedia('(pointer: coarse)').matches, wild2 = rng(9021), seen = new Set();
+    inst.shrub = [];
+    for (let i = 0; i < R.length; i += 2) for (let k = 0; k < (coarse ? 26 : 44); k++) {
+      const p = R[i], d = (wild2() < 0.5 ? -1 : 1) * (13 + 200 * wild2() ** 1.7);
+      const x = p.x + p.nx * d + (wild2() - 0.5) * 9, z = p.z + p.nz * d + (wild2() - 0.5) * 9;
+      if (noise(x / 38, z / 38) + 0.5 * noise(x / 13, z / 13 + 7) < -0.42 + 0.5 * wild2()) continue;
+      const cell = Math.round(x / 2.2) + ',' + Math.round(z / 2.2), y = world.heightRaw(x, z);
+      if (seen.has(cell) || y < 4 || !freeOfRoad(x, z, 9) || slopeAt(x, z) > 1.1 ||
+          houses.some(h => Math.hypot(h.x-x, h.z-z) < Math.max(h.w, h.d) * 0.5 + 6) ||
+          fieldsAt.some(([a, b]) => Math.hypot(a-x, b-z) < 40)) continue;
+      seen.add(cell);
+      inst.shrub.push([x, y - 0.15, z, 0.7 + 1.3 * wild2() ** 1.5, wild2() * 6.28, 0]);
+    }
+  }
+
   // ---------- trees: instanced ----------
   // Gardens around the villas and pockets of shade on the corniche.
   for (const h of houses) {
@@ -534,34 +567,35 @@ export function buildScenery(world, scene) {
     put('pine',x,z,.83+gardens()*.5,(gardens()-.5)*.21);
   }
   const detailMeshes = [];
-  const chunk = 165;
   const groves = [];
   for (const [type, list] of Object.entries(inst)) {
     const def = T[type];
-    const byChunk = new Map();
+    const byChunk = new Map(), chunk = type === 'shrub' || type === 'bush' ? 95 : 165;
     for (const it of list) {
       const k = Math.floor(it[0] / chunk) + ',' + Math.floor(it[2] / chunk);
       if (!byChunk.has(k)) byChunk.set(k, []);
       byChunk.get(k).push(it);
     }
-    const sprite=treeSprite(def);
+    const sprite=def.sprite||=treeSprite(def);
     const batches=new Map();
     def.parts.forEach((geos, pi) => {
       const g = geos.length > 1 ? mergeGeometries(geos) : geos[0];
       const kind = def.mats[pi];
-      const mat = kind === 'core' ? foliageMaterial() : kind === 'leaf' ? leafMaterial() : kind === 'bark' ? barkMaterial() : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: def.double ? THREE.DoubleSide : THREE.FrontSide });
+      const mat = kind === 'core' ? foliageMaterial() : kind === 'leaf' ? leafMaterial() : kind === 'bark' ? barkMaterial(type === 'plane') : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: def.double ? THREE.DoubleSide : THREE.FrontSide });
       for (const items of byChunk.values()) {
         const m = new THREE.InstancedMesh(g, mat, items.length);
         const c = new THREE.Color();
         items.forEach(([x, y, z, s, rot, tilt], i) => {
           tmpQ.setFromEuler(tmpE.set(tilt, rot, tilt * 0.5));
-          m.setMatrixAt(i, tmpM.compose(tmpP.set(x, y, z), tmpQ, tmpS.set(s, s * (0.96 + 0.16 * Math.sin(x * 7 + z)), s * (1 + .18*Math.cos(x-z)))));
+          m.setMatrixAt(i, tmpM.compose(tmpP.set(x, y, z), tmpQ, tmpS.set(type === 'shrub' ? s * 1.35 : s, s * (0.96 + 0.16 * Math.sin(x * 7 + z)), s * (1 + .18*Math.cos(x-z)))));
           const v = 0.83 + 0.38 * Math.abs(Math.sin(x * 12.9 + z * 78.2));
           if (kind === 'bark') m.setColorAt(i, c.setRGB(v, v, v * 0.98));
-          else m.setColorAt(i, c.setRGB(v * (1 + 0.25 * Math.sin(x)), v, v * (0.91 + 0.21 * Math.cos(z))));
+          else m.setColorAt(i, c.setRGB(v * (1 + 0.13 * Math.sin(x)), v, v * (0.96 + 0.13 * Math.cos(z))));
         });
-        m.castShadow = type !== 'bush';
-        m.receiveShadow = true;
+        m.castShadow = type !== 'bush' && type !== 'shrub';
+        // hard shadow edges cut a crown into plates: leaves take their shade
+        // from the shape of the whole crown instead (see leafMaterial)
+        m.receiveShadow = kind !== 'leaf';
         m.computeBoundingSphere();
         if (!pi) {
           const far=new THREE.InstancedMesh(sprite.geo,sprite.mat,items.length);
@@ -569,7 +603,7 @@ export function buildScenery(world, scene) {
           far.instanceColor=m.instanceColor;
           far.computeBoundingSphere();
           scene.add(far);
-          const batch={far,parts:[],bounds:far.boundingSphere.clone(),bush:type==='bush'};
+          const batch={far,parts:[],bounds:far.boundingSphere.clone(),bush:type==='bush'||type==='shrub',reach:type==='shrub'?[330,8]:type==='bush'?[420,36]:[960,0]};
           batches.set(items,batch);
           groves.push(batch);
         }
@@ -746,10 +780,10 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
     lead.copy(focus);
     lead.x+=Math.sin(vehicle.yaw||0)*advance;
     lead.z+=Math.cos(vehicle.yaw||0)*advance;
-    for(const {far,parts,bounds,bush} of groves) {
+    for(const {far,parts,bounds,bush,reach} of groves) {
       const d=Math.min(bounds.distanceToPoint(focus),bounds.distanceToPoint(lead));
-      const show=d<(bush?490:960)*q && !behindRidge(world,eye,bounds);
-      const near=d<(bush?95:Math.max(112,135*q));
+      const show=d<reach[0]*q && !behindRidge(world,eye,bounds);
+      const near=d<(bush?reach[1]:Math.max(112,135*q));
       far.visible=show && !near;
       for(const {mesh} of parts) {
         mesh.visible=show && near;

@@ -328,6 +328,10 @@ maps from the original JPGs. Colour maps use ETC1S and data maps use linear UAST
 - `tools/realism_audit.py` measures brightness, colour and detail in game screenshots
   against a folder of photographs and lists the largest gaps first.
 
+- Foliage keeps leaf-scale contrast at any distance (`FOLIAGE` in `src/pbr.js`), crowns are
+  shaded as a whole, plane trees fork and shed their bark, and tens of thousands of shrubs
+  cover the hills as cut-outs that turn into full bushes beside the car.
+
 The photographs were used for measuring only and are not part of this repository.
 
 ## Reference photos

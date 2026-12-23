@@ -49,8 +49,8 @@ const outputMat = () => new THREE.ShaderMaterial({
     void main(){
       // the live tone curve and exposure, then sRGB, then a gentle grade
       vec3 c = toSRGB(ACESFilmicToneMapping(texture2D(tSrc, vUv).rgb));
-      float y0 = dot(c, vec3(0.2126, 0.7152, 0.0722)), y1 = clamp((y0 - 0.034 * punch) / (1.0 - 0.07 * punch), 0.0, 1.0);
-      y1 = mix(y1, y1 * y1 * (3.0 - 2.0 * y1), 0.42 * punch);
+      float y0 = dot(c, vec3(0.2126, 0.7152, 0.0722)), y1 = clamp(y0 * y0 / (y0 + 0.06 * punch + 1e-4) / (1.0 - 0.15 * punch), 0.0, 1.0);
+      y1 = mix(y1, y1 * y1 * (3.0 - 2.0 * y1), 0.56 * punch);
       // on brightness alone: per channel it would push the greens and blues too far
       c = clamp(mix(vec3(y1), c * (y1 / max(y0, 0.001)), 1.0 - 0.14 * punch), 0.0, 1.0);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));

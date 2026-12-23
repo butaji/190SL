@@ -226,6 +226,20 @@ export const NOISE = `
   float pbFbm(vec2 p){ return texture2D(tNoise, p / 32.0).g; }
   #endif`;
 
+// Leaf-scale contrast at any distance. Averaged mip levels turn far foliage
+// into smooth paint; a photograph keeps light and dark clumps down to the last
+// pixel. Two octaves around three pixels wide are blended as the scale changes,
+// never finer than `leaf` metres.
+export const FOLIAGE = NOISE + `
+  #ifndef FOLIAGE_FN
+  #define FOLIAGE_FN
+  float foliage(vec2 q, float leaf){
+    float l = max(log2(length(fwidth(q)) * 1.3 + 1e-5), log2(leaf)), f = floor(l), s = exp2(-f), t = l - f;
+    float fine = mix(pbN(q * s), pbN(q * s * 0.5 + 13.0), t), broad = pbN(q * s * 0.19 + 26.0);
+    return smoothstep(0.24, 0.76, fine * 0.74 + broad * 0.26);
+  }
+  #endif`;
+
 // Multiplies an existing material by a world-space (top-down) photo map;
 // used for the asphalt grain on the road.
 export function addWorldDetail(mat, name, scale, strength = 1, normal = 1) {
@@ -313,7 +327,7 @@ export function leafAtlas() {
 
 // leaf-card material: alpha-tested, both sides lit with the card's
 // outward (canopy-radial) normal so the crown shades like a soft volume
-let _leaf, _bark;
+let _leaf;
 export const LEAF_GAIN = 3.1;
 // Alpha scale per mip level (printed by tools/leaf_clusters.py).
 const MIP_ALPHA = [0.988, 0.798, 0.69, 0.649, 0.64, 0.654, 0.718, 0.726, 0.641];
@@ -321,12 +335,16 @@ const MIP_ALPHA = [0.988, 0.798, 0.69, 0.649, 0.64, 0.654, 0.718, 0.726, 0.641];
 export function leafMaterial() {
   if (_leaf) return _leaf;
   const m = _leaf = new THREE.MeshStandardMaterial({ vertexColors: true, map: leafAtlas(), alphaTest: 0.31, side: THREE.DoubleSide, roughness: 0.8 });
-  m.color.setScalar(LEAF_GAIN);
+  m.color.setRGB(LEAF_GAIN * 0.97, LEAF_GAIN * 0.98, LEAF_GAIN * 1.12);
   m.onBeforeCompile = (sh) => {
     sway(sh, 0.003);
+    sh.uniforms.tNoise = { value: noiseTexture() };
+    sh.vertexShader = 'varying vec2 vLeafQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vLeafQ = vec2(dot(position, vec3(0.8, 0.3, 0.52)), dot(position, vec3(-0.35, 0.9, 0.25))) + fract(instanceMatrix[3].xz * 0.137) * 40.0;`);
     sh.uniforms.uMipAlpha = { value: MIP_ALPHA };
     sh.uniforms.leafSun = { value: SUN.dir }; sh.uniforms.leafSunCol = { value: SUN.col };
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec2 vLeafQ; ${FOLIAGE}
       uniform float uMipAlpha[9]; uniform vec3 leafSun, leafSunCol;`)
       .replace('#include <alphatest_fragment>', `
       // Keep the alpha coverage of the atlas at distance: each mip level gets
@@ -334,6 +352,13 @@ export function leafMaterial() {
       vec2 mipDx = dFdx(vMapUv * 1024.0), mipDy = dFdy(vMapUv * 1024.0);
       float mipLod = 0.5 * log2(max(dot(mipDx, mipDx), dot(mipDy, mipDy)) + 1e-6);
       diffuseColor.a *= uMipAlpha[int(clamp(mipLod, 0.0, 8.0) + 0.5)];
+      float leaves = foliage(vLeafQ, 0.05);
+      // gaps between the sprays, showing the darker leaves or the sky behind
+      diffuseColor.a *= mix(1.0, 1.2 * smoothstep(0.08, 0.5, leaves), smoothstep(0.0, 2.0, mipLod));
+      // a card seen edge-on is a smear, not a leaf: let it go
+      vec3 cardN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+      diffuseColor.a *= smoothstep(0.08, 0.34, abs(dot(cardN, normalize(vViewPosition))));
+      diffuseColor.rgb *= mix(1.0, 0.75 + 0.50 * leaves, 0.35 + 0.65 * smoothstep(0.0, 2.5, mipLod));
       #include <alphatest_fragment>`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       normal = normalize(vNormal);
@@ -341,7 +366,12 @@ export function leafMaterial() {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       // sky light filtering in, and sunlight coming through the leaves: a crown
       // glows yellow-green when the sun stands behind it
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.75 * irradiance;
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * 1.35 * irradiance;
+      reflectedLight.directDiffuse *= 0.30 + 0.27 * smoothstep(0.3, 1.0, leaves);
+      // a low sun, or the moon, reaches only the outermost leaves
+      reflectedLight.directDiffuse *= mix(0.4, 1.0, smoothstep(0.05, 0.4, leafSun.y) * smoothstep(0.4, 2.0, leafSunCol.g));
+      // light wandering between the leaves reaches the ones in shade
+      reflectedLight.directDiffuse += diffuseColor.rgb * leafSunCol * 0.045 * max(leafSun.y, 0.0);
       { vec3 L = normalize((viewMatrix * vec4(leafSun, 0.0)).xyz);
         float behind = max(0.0, -dot(normal, L)), through = pow(max(0.0, dot(-geometryViewDir, L)), 3.0);
         reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.15, 1.2, 0.45) * leafSunCol * (0.10 * behind + 0.22 * through) * 0.6; }`);
@@ -351,17 +381,40 @@ export function leafMaterial() {
 }
 
 // bark: cylindrical projection around the trunk's own axis
-export function barkMaterial() {
-  if (_bark) return _bark;
-  const m = _bark = new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.treeBark || TEX.bark, normalMap: TEX.treeBark_n || TEX.bark_n, roughness: 0.9 });
+const _bark = {};
+export function barkMaterial(plane = false) {
+  if (_bark[plane]) return _bark[plane];
+  const m = _bark[plane] = new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.treeBark || TEX.bark, normalMap: TEX.treeBark_n || TEX.bark_n, roughness: 0.9 });
   m.color.setScalar(1.0);
   m.normalScale.set(1.6, 1.6);
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-      vMapUv = vec2(atan(position.z, position.x) * 0.48, position.y / 0.8);
-      vNormalMapUv = vMapUv;`);
+      vMapUv = vec2(atan(position.z, position.x) * 0.3183, position.y / 1.9);
+      vNormalMapUv = vMapUv; vBarkQ = vec2(position.x + position.z, position.y) + fract(instanceMatrix[3].xz * 0.137) * 30.0;`)
+      .replace('#include <common>', '#include <common>\nvarying vec2 vBarkQ;');
+    sh.uniforms.tNoise = { value: noiseTexture() };
+    // long plates and dark fissures, weathered grey over the brown; a second
+    // reading of the scan at another scale hides its repeat
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBarkQ;' + NOISE)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      { vec3 other = texture2D(map, vMapUv * vec2(1.0, 0.37) + vec2(0.31, 0.17)).rgb;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * other, 0.45);
+        float g = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+        float plates = pbN(vBarkQ * vec2(9.0, 2.2)), old = pbN(vBarkQ * vec2(1.6, 0.7) + 5.0);
+        #ifdef PLANE_BARK
+          // plane trees shed: cream, olive and grey patches with crisp edges
+          float shed = pbN(vBarkQ * vec2(3.4, 2.1)) * 0.7 + pbN(vBarkQ * 7.0) * 0.3;
+          vec3 skin = mix(vec3(0.60, 0.55, 0.40), vec3(0.34, 0.35, 0.24), smoothstep(0.46, 0.52, shed));
+          skin = mix(skin, vec3(0.27, 0.25, 0.21), smoothstep(0.58, 0.63, shed));
+          diffuseColor.rgb = skin * (0.6 + 2.2 * g);
+        #else
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.08, 1.0, 0.92) * g * 1.25, 0.35 + 0.4 * old);
+          diffuseColor.rgb *= mix(0.42, 1.3, smoothstep(0.22, 0.6, plates)) * (0.8 + 0.4 * old);
+        #endif
+      }`);
   };
-  m.customProgramCacheKey = () => 'bark';
+  m.customProgramCacheKey = () => 'bark' + (plane ? '-plane' : '');
+  if (plane) m.defines = { ...m.defines, PLANE_BARK: 1 };
   return m;
 }
 

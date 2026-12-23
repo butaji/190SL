@@ -4,16 +4,26 @@
 // faces are split into glass and paint. Car space: +Z forward, wheels at y = 0.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { table, smooth, lerp } from './util.js';
+import { table, smooth, lerp, canvasTex } from './util.js';
 
 const standard = (o) => new THREE.MeshStandardMaterial(o);
-export const lamp = standard({ color: 0xfff3dc, roughness: 0.2, emissive: 0xffdd97 });
+export const lamp = standard({ color: 0xb9bcb6, roughness: 0.12, metalness: 0.75, emissive: 0xffdd97 });
 export const tail = standard({ color: 0xaf1914, roughness: 0.3, emissive: 0xee2108 });
 const chrome = standard({ color: 0xd0d2d4, metalness: 0.95, roughness: 0.16 });
 const rubber = standard({ color: 0x191817, roughness: 0.92 });
 const dark = standard({ color: 0x0b0b0b, roughness: 0.95 });
 const wheel = standard({ color: 0xd8d0bd, roughness: 0.4, side: THREE.DoubleSide });
-const glass = standard({ color: 0x141c1e, roughness: 0.06, metalness: 0.2, side: THREE.DoubleSide });
+const glass = standard({ color: 0x141c1e, roughness: 0.05, metalness: 0.2, side: THREE.DoubleSide, transparent: true, opacity: 0.6 });
+const seat = standard({ color: 0x5b3a29, roughness: 0.8 });
+const figure = standard({ color: 0x3a3a40, roughness: 0.9 });
+const skinTone = standard({ color: 0xa8795a, roughness: 0.7 });
+// black plates with raised white figures, as French cars wore them
+const plateTexture = (draw) => { const t = new THREE.CanvasTexture(canvasTex(256, 56, draw)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+const plateMat = () => standard({ roughness: 0.45, map: plateTexture( (x, w, h) => {
+  x.fillStyle = '#101010'; x.fillRect(0, 0, w, h); x.strokeStyle = '#b9b9b4'; x.lineWidth = 3; x.strokeRect(4, 4, w - 8, h - 8);
+  x.fillStyle = '#e4e2d8'; x.font = 'bold 40px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('417 BR 06', w / 2, h / 2 + 2);
+}) });
+let plateMaterial;
 
 // half length, half width, axles, sill and top line [z, y], cabin
 const KINDS = {
@@ -53,7 +63,7 @@ function skin(rows, pick) {
 const plain = (g, x = 0, y = 0, z = 0) => { const h = g.index ? g.toNonIndexed() : g; h.deleteAttribute('uv'); return h.translate(x, y, z); };
 
 function build(k) {
-  const top = table(k.top), out = { paint: [], glass: [], chrome: [], rubber: [], dark: [], lamp: [], tail: [] };
+  const top = table(k.top), out = { paint: [], glass: [], chrome: [], rubber: [], dark: [], lamp: [], tail: [], seat: [], figure: [], skinTone: [], plate: [] };
   const loop = outline(64, k.sq), rows = [], sill = 0.235;
   // the front wings stand proud of the bonnet and carry the lamps
   const wing = (u, z) => 0.055 * Math.exp(-(((Math.abs(u) - 0.80) / 0.17) ** 2)) * smooth(0.5, 1.2, z) * (1 - smooth(k.L - 0.25, k.L, z) * 0.6);
@@ -119,12 +129,33 @@ function build(k) {
     const x = s * k.W * 0.70, y = Math.min(top(k.L * 0.93), 0.74) - 0.03, z = ray(x, y, 1) - 0.015;
     const eye = new THREE.SphereGeometry(0.088, 20, 10); eye.scale(1, 1, 0.42); out.lamp.push(plain(eye, x, y, z));
     out.chrome.push(plain(new THREE.TorusGeometry(0.091, 0.011, 6, 24), x, y, z));
+    out.chrome.push(plain(new THREE.TorusGeometry(0.056, 0.010, 6, 20).scale(0.78, 1.5, 1), x, 0.66, ray(x, 0.66, -1) - 0.004));
     const red = new THREE.SphereGeometry(0.05, 12, 8); red.scale(0.75, 1.5, 0.5); out.tail.push(plain(red, x, 0.66, ray(x, 0.66, -1)));
     for (const dz of [0.30, -0.62]) { const h = new THREE.CapsuleGeometry(0.009, 0.09, 3, 6).rotateX(Math.PI / 2); out.chrome.push(plain(h, s * (k.W * 0.985), 0.80, dz)); }
   }
   if (!k.skirt) for (let i = 0; i < 4; i++) out.chrome.push(plain(new THREE.BoxGeometry(k.W * 0.62, 0.010, 0.02), 0, 0.49 + i * 0.036, k.L - 0.012));
-  out.dark.push(plain(new THREE.PlaneGeometry(0.46, 0.10), 0, 0.42, k.L + 0.092));
-  const plate = new THREE.PlaneGeometry(0.46, 0.10).rotateY(Math.PI); out.dark.push(plain(plate, 0, 0.42, -k.L - 0.092));
+  out.plate.push(new THREE.PlaneGeometry(0.46, 0.10).translate(0, 0.42, k.L + 0.094).toNonIndexed());
+  out.plate.push(new THREE.PlaneGeometry(0.46, 0.10).rotateY(Math.PI).translate(0, 0.52, -k.L - 0.012).toNonIndexed());
+  // brightwork: overriders, a moulding round the cabin at the belt and at the
+  // gutter, handles for the bonnet and boot, wipers, a mirror, the exhaust
+  for (const e of [-1, 1]) for (const s of [-1, 1]) {
+    const o = new THREE.CapsuleGeometry(0.028, 0.13, 4, 10); o.scale(1, 1, 1.3); out.chrome.push(plain(o, s * k.W * 0.42, 0.43, e * (k.L + 0.065)));
+  }
+  const ring = (row, r, grow) => out.chrome.push(plain(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cr[row].filter((_, i) => i % 2 === 0).map(([x, y, z]) => new THREE.Vector3(x * grow, y, mid + (z - mid) * grow)), true), 90, r, 5)));
+  ring(1, 0.009, 1.004); ring(9, 0.010, 1.006);
+  out.chrome.push(plain(new THREE.CapsuleGeometry(0.014, 0.16, 3, 8).rotateZ(Math.PI / 2), 0, 0.70, ray(0, 0.70, -1) - 0.02));
+  for (const s of [-1, 1]) {
+    out.dark.push(plain(new THREE.CylinderGeometry(0.006, 0.006, 0.42, 5).rotateZ(1.25 * s).rotateX(-0.5), s * 0.24, 1.0, c.z1 - 0.02));
+    out.chrome.push(plain(new THREE.CylinderGeometry(0.006, 0.006, 0.12, 5), s * (k.W - 0.06), 0.98, c.z1 + 0.10));
+    const eye = new THREE.SphereGeometry(0.052, 12, 8); eye.scale(1.2, 0.8, 0.5); out.chrome.push(plain(eye, s * (k.W - 0.06), 1.05, c.z1 + 0.10));
+    // someone is driving, and the seats show through the glass
+    out.seat.push(plain(new THREE.BoxGeometry(0.46, 0.55, 0.13).rotateX(-0.16), s * 0.31, 0.83, -0.22));
+  }
+  if (c.blind === undefined) out.seat.push(plain(new THREE.BoxGeometry(1.08, 0.5, 0.15).rotateX(-0.2), 0, 0.82, c.z0 + 0.34));
+  const chest = new THREE.CapsuleGeometry(0.17, 0.30, 4, 12); chest.scale(1.15, 1, 0.7); out.figure.push(plain(chest, 0.31, 0.92, -0.05));
+  const hat = new THREE.CylinderGeometry(0.085, 0.10, 0.09, 14); out.figure.push(plain(hat, 0.31, 1.33, 0.0));
+  const head = new THREE.SphereGeometry(0.092, 14, 10); head.scale(0.9, 1.2, 1); out.skinTone.push(plain(head, 0.31, 1.24, 0.0));
+  const pipe = new THREE.CylinderGeometry(0.022, 0.022, 0.2, 10, 1, true).rotateX(Math.PI / 2); out.chrome.push(plain(pipe, -k.W * 0.55, 0.25, -k.L + 0.16));
   return Object.fromEntries(Object.entries(out).map(([m, g]) => [m, mergeGeometries(g)]));
 }
 
@@ -140,6 +171,10 @@ function paint(color, k) {
         if (hole < 0.0 && vSP.y < 0.86) discard;
         float shut = min(abs(vSP.z - 0.62), min(abs(vSP.z + 0.24), abs(vSP.z + 0.98)));
         float seam = (1.0 - smoothstep(0.003, 0.009, shut)) * step(vSP.y, 0.90) * step(0.30, vSP.y) * step(${(k.W * 0.8).toFixed(3)}, abs(vSP.x));
+        // the bonnet and boot lids
+        float bz = vSP.z > 0.0 ? vSP.z - ${(k.cab.z1 + 0.16).toFixed(3)} : ${(k.cab.z0 - 0.07).toFixed(3)} - vSP.z, bx = abs(vSP.x) - ${(k.W * 0.60).toFixed(3)};
+        float lid = max(max(-bz, bx), 0.60 - vSP.y);
+        seam = max(seam, (1.0 - smoothstep(0.003, 0.008, abs(lid))) * step(0.5, vSP.y));
         diffuseColor.rgb *= mix(1.0, 0.25, seam) * mix(0.45, 1.0, smoothstep(0.0, 0.012, hole));
         diffuseColor.rgb = mix(vec3(0.19, 0.16, 0.12), diffuseColor.rgb, 0.72 + 0.28 * smoothstep(0.25, 0.55, vSP.y));`);
   };
@@ -150,10 +185,10 @@ function paint(color, k) {
 const shapes = {};
 export function saloon(kind, color) {
   const k = KINDS[kind], geo = shapes[kind] ||= build(k), group = new THREE.Group();
-  const body = paint(color, k), mats = { paint: body, wheel: wheel, glass, chrome, rubber, dark, lamp, tail, wheel };
+  const body = paint(color, k), mats = { paint: body, wheel: wheel, glass, chrome, rubber, dark, lamp, tail, seat, figure, skinTone, plate: plateMaterial ||= plateMat() };
   for (const [name, g] of Object.entries(geo)) {
     const mesh = new THREE.Mesh(g, mats[name]);
-    mesh.castShadow = name !== 'lamp' && name !== 'tail' && name !== 'chrome'; mesh.receiveShadow = name === 'paint';
+    mesh.castShadow = !['seat', 'figure', 'skinTone', 'plate', 'dark'].includes(name) && name !== 'lamp' && name !== 'tail' && name !== 'chrome'; mesh.receiveShadow = name === 'paint';
     group.add(mesh);
   }
   group.userData.half = { hw: k.W, hd: k.L };

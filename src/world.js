@@ -4,7 +4,7 @@ import { wind } from './weather.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, smooth, noise, fbm, rng, canvasTex } from './util.js';
-import { terrainMaterial, addWorldDetail, NOISE } from './pbr.js';
+import { terrainMaterial, addWorldDetail, NOISE, FOLIAGE } from './pbr.js';
 import { buildGI, patchGI, patchAerial, SUN } from './gi.js';
 
 const SIZE = 3800, N = 720, CELL = SIZE / N, HALF = SIZE / 2;
@@ -39,8 +39,8 @@ const BREAKUP_GLSL = NOISE + /* glsl */`
 // shaded side and a cast shadow, at no geometry cost. Real bushes stand near
 // the camera; from there to the horizon this takes over, and it settles to
 // its average tone where a shrub becomes smaller than a pixel.
-const SCRUB_GLSL = /* glsl */`
-  vec4 scrub(vec2 q, float cell, float cover, vec3 sun) {
+const SCRUB_GLSL = FOLIAGE + /* glsl */`
+  vec4 scrub(vec2 q, float cell, float cover, vec3 sun, float leaves) {
     // bend the grid and gather the shrubs in thickets, so no rows show
     float w1 = pbN(q / cell * 0.55), w2 = pbN(q.yx / cell * 0.55 + 31.0);
     vec2 g = q / cell + (vec2(w1, w2) - 0.5) * 1.7, id = floor(g), f = fract(g);
@@ -48,9 +48,9 @@ const SCRUB_GLSL = /* glsl */`
     vec2 h = textureLod(tNoise, (id + 0.5) / 256.0, 0.0).ba, k = textureLod(tNoise, (id + 101.5) / 256.0, 0.0).ba;
     float r = 0.34 + 0.20 * k.y, there = step(k.x, cover);
     vec2 c = 0.5 + (h - 0.5) * (1.0 - 1.9 * r), d = (f - c) / r;
-    float wob = 0.65 + 0.85 * pbN(q / cell * 5.5);
+    float wob = 0.5 + 0.6 * pbN(q / cell * 4.0) + 0.65 * leaves;
     vec2 gx = dFdx(g), gy = dFdy(g);
-    float px = sqrt(abs(gx.x * gy.y - gx.y * gy.x)), soft = 0.14 + px / r;
+    float px = sqrt(abs(gx.x * gy.y - gx.y * gy.x)), soft = 0.05 + px / r;
     float body = there * (1.0 - smoothstep(1.0 - soft, 1.0 + soft, length(d) / wob));
     vec2 off = sun.xz / max(sun.y, 0.3) * 0.75;
     float shade = there * (1.0 - smoothstep(0.8, 1.25, length(d + off) / wob)) * (1.0 - body);
@@ -84,17 +84,28 @@ function terrainDetail(mat, desert) {
           base = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.9);
           base *= 0.88 + 0.24 * fine;
           base *= mix(1.0, 0.86, smoothstep(40.0, 180.0, vGIW.y) * ${desert ? "0.0" : "1.0"});
-          float eye = distance(vGIW, cameraPosition), open = (1.0 - 0.85 * smoothstep(0.16, 0.42, slope)) * (1.0 - ws) * (1.0 - 0.7 * bare) * (1.0 - 0.6 * wr);
+          float eye = distance(vGIW, cameraPosition), open = (1.0 - 0.6 * smoothstep(0.2, 0.5, slope)) * (1.0 - ws) * (1.0 - 0.7 * bare) * (1.0 - 0.6 * wr);
           float thick = clamp(0.78 + 0.5 * maquis + 0.5 * (big - 0.5) - 0.4 * straw, 0.0, 1.0) * open;
-          vec4 low = scrub(q, 3.3, thick * ${desert ? '0.35' : '0.95'}, giSun) * smoothstep(20.0, 52.0, eye);
-          vec4 tall = scrub(q + 71.0, 9.5, (0.25 + 0.75 * maquis) * open * ${desert ? '0.0' : '0.8'}, giSun) * smoothstep(240.0, 420.0, eye);
-          float tuft = 0.75 + 0.5 * bkNoise(q * 1.9);
+          vec2 sq = q + vec2(0.37, 0.61) * vGIW.y * 0.6;
+          float leaves = foliage(sq, 0.07);
+          base *= mix(1.0, 0.62 + 0.76 * leaves, 0.75 * (1.0 - ws) * smoothstep(6.0, 30.0, eye));
+          // painted shrubs only where they can be seen: far beyond the real ones
+          vec4 low = vec4(0.0), tall = vec4(0.0);
+          if (eye > 108.0) {
+            low = scrub(sq, 2.6, thick * ${desert ? '0.35' : '0.8'}, giSun, leaves) * smoothstep(110.0, 260.0, eye) * (1.0 - 0.8 * smoothstep(0.12, 0.35, slope));
+            tall = scrub(sq + 71.0, 7.5, (0.25 + 0.75 * maquis) * open * ${desert ? '0.0' : '0.8'}, giSun, leaves) * smoothstep(240.0, 420.0, eye);
+          }
+          float tuft = 0.3 + 1.4 * leaves;
+          // each shrub has a lit and a shaded flank
+          vec2 toSun = normalize(giSun.xz + 1e-4);
+          vec2 flank = 0.35 + 1.15 * smoothstep(-0.55, 0.65, vec2(dot(low.xy, toSun), dot(tall.xy, toSun)));
           base *= 1.0 - 0.28 * thick * smoothstep(60.0, 160.0, eye);
-          base *= 1.0 - 0.5 * max(low.w, tall.w);
-          base = mix(base, vec3(${desert ? '0.13, 0.125, 0.075' : '0.050, 0.062, 0.026'}) * tuft, low.z * 0.92);
-          base = mix(base, vec3(0.032, 0.044, 0.02) * tuft, tall.z * 0.92);
+          base *= 1.0 - 0.62 * max(low.w, tall.w);
+          base = mix(base, vec3(${desert ? '0.13, 0.125, 0.075' : '0.046, 0.053, 0.028'}) * tuft * flank.x, low.z * 0.92);
+          base = mix(base, vec3(0.036, 0.044, 0.023) * tuft * flank.y, tall.z * 0.92);
+          base *= 0.86;
           vec2 dome = low.xy + tall.xy;
-          normal = normalize(normal + (viewMatrix * vec4(dome.x, 0.0, dome.y, 0.0)).xyz * 0.42);
+          normal = normalize(normal + (viewMatrix * vec4(dome.x, 0.0, dome.y, 0.0)).xyz * 0.3 * smoothstep(0.1, 0.6, leaves));
           diffuseColor.rgb = base;
         }
         #include <lights_physical_fragment>`);
@@ -123,13 +134,13 @@ function roadDetail(mat) {
           float patchMask = smoothstep(0.62, 0.74, bkFbm(vGIW.xz / 22.0 + 4.0));
           diffuseColor.rgb *= tone * (1.0 - 0.06 * tracks) * (1.0 - 0.1 * patchMask);
           // the outer strip is gravel and rolled earth
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.35, 1.25, 1.05), edge * 0.7);
-          diffuseColor.rgb = min(diffuseColor.rgb * mix(vec3(1.62, 1.6, 1.52), vec3(0.9, 0.9, 0.93), edge), vec3(0.72));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 1.03, 0.88), edge * 0.7);
+          diffuseColor.rgb = min(diffuseColor.rgb * mix(vec3(1.36, 1.345, 1.29), vec3(0.9, 0.9, 0.93), edge), vec3(0.72));
           // pale chippings in dark binder, then hairline cracks and tar seams,
           // each fading out where it gets finer than a pixel
           vec2 rq = vGIW.xz; float rpx = length(fwidth(rq));
           float grit = bkNoise(rq * 72.0) * 0.6 + bkNoise(rq.yx * 131.0) * 0.4;
-          diffuseColor.rgb *= 1.0 + (grit - 0.5) * 1.35 * (1.0 - smoothstep(0.01, 0.05, rpx));
+          diffuseColor.rgb *= 1.0 + (grit - 0.5) * 1.7 * (1.0 - smoothstep(0.01, 0.05, rpx));
           vec2 cq = rq + 0.5 * vec2(bkNoise(rq * 1.3), bkNoise(rq.yx * 1.3 + 9.0));
           float cw = 0.010 + rpx * 0.55;
           float cr = 1.0 - smoothstep(0.0, cw, abs(bkNoise(cq * 0.62) - 0.5));
@@ -138,8 +149,10 @@ function roadDetail(mat) {
           float cracks = max(cr * (0.25 + 0.75 * tired), cr2 * tired * 0.8) * 0.010 / cw * (1.0 - edge);
           diffuseColor.rgb *= 1.0 - 0.72 * clamp(cracks, 0.0, 1.0);
           // the verge: no clean ribbon, but weeds and leaf litter creeping in
-          float ragged = smoothstep(0.42, 0.62, bkFbm(rq / 3.1) + 0.22 * smoothstep(3.6, 5.0, abs(vLat)) - 0.05) * edge;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.115, 0.055) * (0.6 + 0.8 * bkNoise(rq * 7.0)), ragged * 0.75);
+          float ragged = smoothstep(0.40, 0.56, bkFbm(rq / 2.3) + 0.34 * smoothstep(3.7, 4.5, abs(vLat)) - 0.08) * edge;
+          float stones = bkNoise(rq * 17.0) * 0.6 + bkNoise(rq * 41.0) * 0.4;
+          diffuseColor.rgb *= mix(1.0, 0.5 + 0.8 * stones, edge * (1.0 - smoothstep(0.02, 0.12, rpx)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.115, 0.055) * (0.45 + 1.2 * bkNoise(rq * 9.0)), ragged * 0.85);
           roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.8, tracks * (1.0 - edge));
         }
         #include <lights_physical_fragment>`);

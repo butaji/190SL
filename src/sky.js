@@ -91,14 +91,14 @@ export class DaySky {
           vec2 polar = vec2(.598 + azimuth*.15915494, elevation);
           float daylight = smoothstep(.035,.44,vSunDirection.y);
           vec3 photo = mix(texture2D(duskMap,polar).rgb*1.65,
-            texture2D(noonMap,polar).rgb*1.95,daylight);
+            (texture2D(noonMap,polar+vec2(.0013,.0011)).rgb+texture2D(noonMap,polar-vec2(.0013,.0011)).rgb)*.975,daylight);
           // The Riviera's own sky, measured on photographs of the Esterel
           // corniche: a clean azure that deepens overhead. The photographed
           // sky only lends its clouds.
           float whiteness = smoothstep(.62,.98,photo.r/max(photo.b,1e-3));
           float up1 = clamp(direction.y,0.,1.);
-          vec3 azure = mix(vec3(.60,1.12,2.0),vec3(.125,.43,1.36),pow(up1,.42));
-          azure = mix(vec3(.98,1.36,1.9),azure,smoothstep(0.,.12,up1));
+          vec3 azure = mix(vec3(.33,.77,1.72),vec3(.045,.21,.96),pow(up1,.42));
+          azure = mix(vec3(.90,1.28,1.85),azure,smoothstep(0.,.10,up1));
           azure += vec3(.55,.52,.45)*pow(max(cosTheta,0.),9.);
           photo = mix(photo,mix(azure,photo*1.35,whiteness*.55*smoothstep(.02,.3,up1)),daylight);
           float halo = pow(max(cosTheta,0.),90.);
