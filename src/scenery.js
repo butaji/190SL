@@ -210,6 +210,30 @@ function treeGeoms() {
     }
     T.plane = { parts: [wood, [cards(bl, 92, 0.94, 1, 0x666a48, 13)]], mats: ['bark', 'leaf'], r: 0.55 };
   }
+  // holm oak: several dark stems from one root, and a dense evergreen crown
+  // that hangs almost to the scrub below it
+  {
+    const wood = [], bl = [], r = rng(29), up = new THREE.Vector3(0, 1, 0);
+    const limb = (a, b, base, tip) => {
+      const dir = b.clone().sub(a), geo = new THREE.CylinderGeometry(tip, base, dir.length() + tip, 7);
+      geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, dir.normalize()));
+      geo.translate(...a.clone().lerp(b, 0.5).toArray());
+      wood.push(colorize(clean(geo), 0x6f675d));
+    };
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.65 + r() * 0.7, out = 0.5 + r() * 0.7;
+      const foot = new THREE.Vector3(Math.cos(a) * 0.12, -0.4, Math.sin(a) * 0.12);
+      const knee = new THREE.Vector3(Math.cos(a) * out * 0.55, 1.5 + r() * 0.5, Math.sin(a) * out * 0.55);
+      const top = new THREE.Vector3(Math.cos(a) * out * 1.5, 3.7 + r() * 0.9, Math.sin(a) * out * 1.5);
+      limb(foot, knee, 0.17, 0.115); limb(knee, top, 0.115, 0.05);
+      const side = knee.clone().lerp(top, 0.35), tip = new THREE.Vector3(Math.cos(a + 0.8) * (out + 1), 3, Math.sin(a + 0.8) * (out + 1));
+      limb(side, tip, 0.06, 0.025);
+      bl.push({ c: top.toArray(), r: [1.35, 1.05, 1.35] }, { c: tip.toArray(), r: [1.15, 0.9, 1.15] });
+    }
+    bl.push({ c: [0, 4.9, 0], r: [1.25, 0.95, 1.25] });
+    const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.72, 1.1]), n: 62 })), inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.25, 0.7]), n: 10 }));
+    T.oak = { parts: [wood, [cards(outer, 0, 0.78, 3, 0x5a6044, 31, 1.3), cards(inner, 0, 0.95, 3, 0x33382a, 37, 1.3)]], mats: ['bark', 'leaf'], r: 0.35 };
+  }
   // garrigue scrub
   {
     const s = lumpy(new THREE.IcosahedronGeometry(0.9, 1).scale(1, 0.6, 1).translate(0, 0.35, 0), 0.3, 1.8, 1);
@@ -496,6 +520,24 @@ export function buildScenery(world, scene) {
     }
   }
 
+  // Behind the shrubs stand holm oaks, with a pine here and there: in the
+  // photographs the woods come down to the verge on the land side.
+  const wood = rng(5519);
+  for (let i = 0; i < R.length; i += 2) for (const side of [-1, 1]) {
+    const p = R[i];
+    if (noise(i / 26 + side * 31, 8.7) < -0.12 + 0.25 * wood()) continue;
+    if (world.heightRaw(p.x + p.nx*side*22, p.z + p.nz*side*22) < p.y - 1.5) continue;
+    const d = side * (9.2 + 11 * wood() ** 1.5), along = 3 * wood() - 1.5;
+    const x = p.x + p.nx*d + p.tx*along, z = p.z + p.nz*d + p.tz*along;
+    if (world.heightRaw(x, z) < 3 || !freeOfRoad(x, z, 5) || slopeAt(x, z) > 1.1 || world.collide(x, z, 1.6) ||
+        houses.some(h => Math.hypot(h.x-x, h.z-z) < Math.max(h.w, h.d) * 0.5 + 6) ||
+        fieldsAt.some(([a, b]) => Math.hypot(a-x, b-z) < 36)) continue;
+    // not put(): that draws from the shared sequence and would move the rocks
+    const type = wood() < 0.13 ? 'pine' : 'oak', size = 0.72 + (type === 'oak' ? 0.6 : 0.35) * wood();
+    (inst[type] ||= []).push([x, world.heightRaw(x, z) - 0.15, z, size, wood() * 6.28, (wood() - 0.5) * 0.14]);
+    world.addObstacle({ x, z, r: T[type].r * size });
+  }
+
   // Small stands on the inland slopes, with open stretches between them.
   const ridge = rng(396);
   for (let i=0; i<R.length; i+=14) {
@@ -677,7 +719,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
     splat.setXYZ(i,lerp(splat.getX(i),1,t),splat.getY(i)*(1-t),splat.getZ(i)*(1-t));
   }
   for (const [type, list] of Object.entries(inst)) {
-    const broad = type === 'pine' || type === 'plane';
+    const broad = type === 'pine' || type === 'plane' || type === 'oak';
     for (const [x,,z,s] of list) stamp(x,z, (broad ? 6 : 2)*s + 3, broad ? 0.48 : 0.29);
   }
   for (let i = 0; i < shade.length; i++) if (shade[i]) {
@@ -888,7 +930,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
   const rg = boxUV(colorize(clean(lumpy(new THREE.IcosahedronGeometry(1, 2), 0.35, 1.4, 3)), 0xcfc4ad), 1.6);
   rg.translate(0, 0.25, 0);
   const rm = detailMaterial('rock', { roughness: 0.92, normal: 1.4 });
-  chunked(placeScans(world, scene, detailMeshes, rocks), rg, rm, (m, it, i) => {
+  chunked(placeScans(world, scene, detailMeshes, rocks.filter((k) => world.roadQuery(k.x, k.z).d > ROAD_W + 1.3 + k.s * 1.3)), rg, rm, (m, it, i) => {
     tmpQ.setFromEuler(tmpE.set(r() * 3, r() * 6, r() * 3));
     const y = world.heightRaw(it.x, it.z) - it.s * 0.35;
     m.setMatrixAt(i, tmpM.compose(tmpP.set(it.x, y, it.z), tmpQ, tmpS.set(it.s * (1 + r() * 0.6), it.s * (0.55 + r() * 0.3), it.s * (1 + r() * 0.5))));
@@ -1258,6 +1300,40 @@ function signTexture(name) {
   return t;
 }
 
+// Undressed limestone laid without mortar: rounded blocks of uneven size with
+// dark gaps between them. One tile is 2.2 m square and repeats.
+function dryStone() {
+  const N = 384, NX = 7, NY = 10, q = rng(2203), px = [], tone = [];
+  for (let i = 0; i < NX * NY; i++) { px.push([0.16 + 0.68 * q(), 0.2 + 0.6 * q()]); tone.push([0.62 + 0.38 * q(), q()]); }
+  const H = new Float32Array(N * N), id = new Uint8Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const wob = 0.16 * Math.sin(y / N * 6.283 * 5 + 2 * Math.sin(x / N * 6.283 * 3)), u = x / N * NX + wob, v = y / N * NY + 0.14 * Math.sin(x / N * 6.283 * 4);
+    const cx = Math.floor(u), cy = Math.floor(v);
+    let a = 9, b = 9, w = 0;
+    for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) {
+      const k = ((cy + j + NY) % NY) * NX + (cx + i + NX) % NX, dx = Math.abs(cx + i + px[k][0] - u), dy = Math.abs(cy + j + px[k][1] - v);
+      const d = (dx ** 2.6 + dy ** 2.6) ** (1 / 2.6);
+      if (d < a) { b = a; a = d; w = k; } else if (d < b) b = d;
+    }
+    H[y * N + x] = Math.min(1, (b - a) / 0.3); id[y * N + x] = w;
+  }
+  const at = (x, y) => { const h = H[((y + N) % N) * N + (x + N) % N]; return Math.sqrt(h); };
+  const tex = (fill, srgb) => {
+    const t = new THREE.CanvasTexture(canvasTex(N, N, (c) => { const im = c.createImageData(N, N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) fill(im.data, (y * N + x) * 4, x, y); c.putImageData(im, 0, 0); }));
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
+  };
+  const map = tex((d, o, x, y) => {
+    const [t, hue] = tone[id[y * N + x]], h = at(x, y), grit = 0.9 + 0.2 * q(), stain = 0.92 + 0.16 * noise(x / 23, y / 23);
+    const k = Math.min(1, 0.1 + h * 1.15) * t * grit * stain;
+    d[o] = 214 * k; d[o + 1] = (206 - 6 * hue) * k; d[o + 2] = (192 - 20 * hue) * k; d[o + 3] = 255;
+  }, true);
+  const bump = tex((d, o, x, y) => {
+    const gx = (at(x - 1, y) - at(x + 1, y)) * 2.4 + (q() - 0.5) * 0.24, gy = (at(x, y + 1) - at(x, y - 1)) * -2.4 + (q() - 0.5) * 0.24, l = Math.hypot(gx, gy, 1);
+    d[o] = 127.5 + 127.5 * gx / l; d[o + 1] = 127.5 - 127.5 * gy / l; d[o + 2] = 127.5 + 127.5 / l; d[o + 3] = 255;
+  });
+  return new THREE.MeshStandardMaterial({ map, normalMap: bump, vertexColors: true, roughness: 0.96 });
+}
+
 function buildRoadside(world, scene, r, lights) {
   const R = world.road;
   // stone parapet on the drop side of the corniche
@@ -1282,6 +1358,63 @@ function buildRoadside(world, scene, r, lights) {
     const m = new THREE.Mesh(mergeGeometries(walls), detailMaterial('stone', { roughness: 0.95, normal: 1.2 }));
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
+  }
+  // Dry-stone walls hold the bank where the road is cut into the hill.
+  {
+    const pos = [], uv = [], col = [], idx = [];
+    for (const s of [-1, 1]) {
+      let run = [];
+      const flush = () => {
+        if (run.length > 5) {
+          const base = pos.length / 3, n = run.length;
+          run.forEach(({ p, i, up }, k) => {
+            const h = (k === 0 || k === n - 1 ? 0.62 : 1) * (0.8 + Math.min(1.1, up * 0.24)) + 0.12 * noise(i * 0.9, 2);
+            const t = 1 + 0.12 * noise(i / 3, s * 9), at = i * 2 / 2.2;
+            // three separate faces, so the top edge stays an edge
+            const prof = [[2.32, -0.6], [2.6, h], [2.6, h], [3.1, h + 0.03], [3.1, h + 0.03], [3.25, -0.6]];
+            prof.forEach(([o, y], j) => {
+              const d = (ROAD_W + o + 0.05 * noise(i * 0.7, o * 9)) * s;
+              pos.push(p.x + p.nx * d, p.y + y, p.z + p.nz * d);
+              uv.push(at, (j < 2 ? y : j < 4 ? h + o - 2.6 : h + 0.5 + h - y) / 2.2);
+              const c = t * [0.55, 1, 1.08, 1.08, 0.9, 0.6][j]; col.push(c, c * 0.97, c * 0.9);
+            });
+            if (k) for (const j of [0, 2, 4]) {
+              const a = base + (k - 1) * 6 + j, b = a + 6;
+              if (s > 0) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, a + 1, b, a + 1, b + 1, b);
+            }
+          });
+          // flat ends
+          for (const k of [0, n - 1]) {
+            const a = base + k * 6, e = pos.length / 3, w = (k ? 1 : -1) * s;
+            for (const v of [a, a + 1, a + 3, a + 5]) { pos.push(...pos.slice(v * 3, v * 3 + 3)); uv.push(uv[v * 2] + (v - a) * 0.05, uv[v * 2 + 1]); col.push(...col.slice(v * 3, v * 3 + 3)); }
+            if (w > 0) idx.push(e, e + 3, e + 1, e + 1, e + 3, e + 2); else idx.push(e, e + 1, e + 3, e + 1, e + 2, e + 3);
+          }
+          run.forEach(({ p }) => {
+            const d = (ROAD_W + 2.85) * s;
+            world.addObstacle({ x: p.x + p.nx * d, z: p.z + p.nz * d, r: 0.75 });
+          });
+        }
+        run = [];
+      };
+      for (let i = 0; i < R.length; i++) {
+        const p = R[i], d = (ROAD_W + 12) * s, x = p.x + p.nx * d, z = p.z + p.nz * d, up = world.heightRaw(x, z) - p.y;
+        const near = (ROAD_W + 2.85) * s, wx = p.x + p.nx * near, wz = p.z + p.nz * near;
+        const next = R[(i + 1) % R.length];
+        if (up > 0.9 && noise(i / 38, s * 4.4) > 0.02 && Math.hypot(next.x - p.x, next.z - p.z) < 4 &&
+            world.roadQuery(wx, wz).d > ROAD_W + 2.4 && !world.collide(wx, wz, 0.7)) run.push({ p, i, up }); else flush();
+      }
+      flush();
+    }
+    if (pos.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.setIndex(idx); g.computeVertexNormals();
+      const m = new THREE.Mesh(g, dryStone());
+      m.castShadow = m.receiveShadow = true;
+      scene.add(m);
+    }
   }
   // bornes kilométriques (white with red tops) every 500 m
   const bornes = [], tops = [];

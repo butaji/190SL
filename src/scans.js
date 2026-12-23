@@ -168,7 +168,9 @@ function place(world, scene, detailMeshes, rocks) {
     const s = 0.8 + rnd() * 1.1;
     const key = rnd() < 0.5 ? 'boulder_01' : 'boulder_02';
     if (!LIB.geo[key]) continue;
-    put(key, x, y - s * 0.3, z, s, rnd() * Math.PI * 2, limestone());
+    const turn = rnd() * Math.PI * 2;
+    if (roadD(x, z) < ROAD_W + LIB.radius[key] * s * UNIT[key] + 0.8) continue;
+    put(key, x, y - s * 0.3, z, s, turn, limestone());
     world.addObstacle({ x, z, r: LIB.radius[key] * s * UNIT[key] * 0.72 });
   }
 

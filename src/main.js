@@ -152,8 +152,8 @@ const head = { x: 0, z: 0, roll: 0, pitch: 0 };
 const profiles = {
   Low: { detail: .65, mb: 300, goal: 30, cube: 0, samples: 0, ratio: 1.25, shadow: 1536 },
   Medium: { detail: .9, mb: 600, goal: 60, cube: 256, samples: 0, ratio: 1.5, shadow: 2048 },
-  High: { detail: 1.1, mb: 1024, goal: 60, cube: 256, samples: 4, ratio: 1.5, shadow: 2048 },
-  Ultra: { detail: 1.5, mb: 2048, goal: 60, cube: 256, samples: 4, ratio: 2, shadow: 4096 },
+  High: { detail: 1.1, mb: 1024, goal: 60, cube: 512, samples: 4, ratio: 1.5, shadow: 2048 },
+  Ultra: { detail: 1.5, mb: 2048, goal: 60, cube: 512, samples: 4, ratio: 2, shadow: 4096 },
 };
 let reflections, rain, tyres, drawBadges, trails, run = null, route = 0;
 let activeTier;
@@ -408,7 +408,7 @@ async function init() {
     streamMaps(tiers.indexOf(activeTier),world.desert);
   });
   window.DONE = true;
-  window.__g = { TEX, get trails(){return trails}, renderer, camera, audio, vehicle, sky, get world(){return world}, car, get scen(){return scen}, cfg, nearestRoadIndex, setCam: (m) => { camMode = m; cineCam = null; }, tp: (x, z) => { vehicle.placeOnRoad(nearestRoadIndex(x, z)); placeCar(0); car.root.updateMatrixWorld(true); camYaw = vehicle.yaw; updateCamera(0.016, true); } };
+  window.__g = { TEX, rush() { warm = true; }, get probe() { return reflections; }, get trails(){return trails}, renderer, camera, audio, vehicle, sky, get world(){return world}, car, get scen(){return scen}, cfg, nearestRoadIndex, setCam: (m) => { camMode = m; cineCam = null; }, tp: (x, z) => { vehicle.placeOnRoad(nearestRoadIndex(x, z)); placeCar(0); car.root.updateMatrixWorld(true); camYaw = vehicle.yaw; updateCamera(0.016, true); } };
 }
 
 function nearestRoadIndex(x, z) {

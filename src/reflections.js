@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { probe } from './finish.js';
 
 // Keep the sky's diffuse lighting on the landscape. Only the car needs a
 // local environment. Freeze the probe origin while recording its six faces.
@@ -20,8 +21,9 @@ export class CarReflections {
 
   configure(size) {
     this.bind(null);
+    probe.on.value = 0; probe.cube.value = null;
     this.target?.dispose();
-    this.target = size ? new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType }) : null;
+    this.target = size ? new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter }) : null;
     if (size) {
       this.camera = new THREE.CubeCamera(0.12, 40000, this.target);
       this.camera.coordinateSystem = this.renderer.coordinateSystem;
@@ -78,12 +80,15 @@ export class CarReflections {
           this.lastHour = hour;
           this.rain = rain;
         }
+        // the mip chain is made once, with the last face
+        target.texture.generateMipmaps = this.face === 5;
         renderer.setRenderTarget(target, this.face);
         renderer.render(scene, camera.children[this.face]);
         if (++this.face === 6) {
           this.face = 0;
           // Three's PMREM cache filters the complete cube once, on next use.
           target.texture.needsPMREMUpdate = true;
+          probe.cube.value = target.texture; probe.on.value = 1; probe.at.value.copy(camera.position);
           if (this.materials[0].envMap !== target.texture) this.bind(target.texture);
         }
       }

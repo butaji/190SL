@@ -6,10 +6,10 @@ import { buildDriverFigure, buildPassengerFigure, animateHair } from './people.j
 // wheelbase 2.40 m, height 1.32 m with the top up).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { table, smooth, clamp, lerp, gauss, canvasTex, noise, rng } from './util.js';
 import { faceCanvas, TACH, SPEED } from './hud.js';
-import { bodyGeometry, browGeometry, sdf, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
+import { bodyGeometry, browGeometry, BROWS, sdf, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
 import { headBeams } from './fx.js';
 import { patchPaint, patchChrome, patchLeather, patchSurround, makeTyreMaterial } from './finish.js';
 import { Wreck } from './wreck.js';
@@ -84,23 +84,38 @@ function lampTexture(kind) {
       for (let k = 6; k < c; k += 11) { x.lineWidth = 3; x.strokeStyle = 'rgba(40,44,46,.55)'; x.beginPath(); x.arc(c, c, k, 0, 7); x.stroke(); x.lineWidth = 2; x.strokeStyle = 'rgba(255,255,255,.8)'; x.beginPath(); x.arc(c, c, k + 3, 0, 7); x.stroke(); }
       return;
     }
-    disc(c, [[0, '#8f8c86'], [0.2, '#a7a49d'], [0.3, '#f3efe6'], [0.45, '#d3d7d3'], [0.65, '#a3aeaa'], [0.85, '#adb9b5'], [1, '#d5dcd9']]);
-    // the lens is moulded in rows of blocks, each fluted at its own pitch
-    const rows = [0.06, 0.17, 0.27, 0.36, 0.44, 0.5, 0.58, 0.68, 0.8, 0.95];
+    // a silvered bowl behind clear glass: brightest low in the middle, where
+    // the bulb sits, with fine upright flutes in a few shallow rows
+    disc(c, [[0, '#ffffff'], [0.22, '#e6e9ea'], [0.5, '#b4bdc2'], [0.8, '#8e999f'], [1, '#c4cbcf']]);
+    { const g = x.createLinearGradient(0, 0, 0, w); g.addColorStop(0, 'rgba(70,84,96,.55)'); g.addColorStop(0.36, 'rgba(120,132,140,.25)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(120,130,136,.3)'); x.fillStyle = g; x.fillRect(0, 0, w, w); }
+    const rows = [0, 0.13, 0.3, 0.47, 0.62, 0.78, 1];
     for (let i = 0; i < rows.length - 1; i++) {
-      const y0 = rows[i] * w, y1 = rows[i + 1] * w;
-      for (let bx = 0; bx < w;) {
-        const bw = 26 + r() * 52, p = 3.4 + r() * 1.6, tone = r();
-        x.fillStyle = tone > 0.5 ? `rgba(255,255,255,${(tone - 0.5) * 0.4})` : `rgba(24,44,38,${(0.5 - tone) * 0.75})`; x.fillRect(bx, y0, bw, y1 - y0);
-        for (let q = bx; q < bx + bw; q += p) { x.fillStyle = 'rgba(20,28,28,.34)'; x.fillRect(q, y0, 1.3, y1 - y0); x.fillStyle = 'rgba(255,255,255,.4)'; x.fillRect(q + 1.6, y0, 1, y1 - y0); }
-        bx += bw;
+      const y0 = rows[i] * w, h = (rows[i + 1] - rows[i]) * w, p = [5.2, 4.4, 3.8, 6.4, 4.8, 5.6][i];
+      for (let q = (i % 2) * 2; q < w; q += p) {
+        const k = 0.6 + 0.4 * r();
+        x.fillStyle = `rgba(38,50,60,${0.42 * k})`; x.fillRect(q, y0, p * 0.34, h);
+        x.fillStyle = `rgba(255,255,255,${0.6 * k})`; x.fillRect(q + p * 0.45, y0, p * 0.3, h);
       }
-      x.fillStyle = 'rgba(255,255,255,.55)'; x.fillRect(0, y0, w, 1.6); x.fillStyle = 'rgba(15,22,22,.5)'; x.fillRect(0, y0 + 1.6, w, 1.6);
+      if (i) { x.fillStyle = 'rgba(60,72,82,.3)'; x.fillRect(0, y0, w, 1.4); x.fillStyle = 'rgba(255,255,255,.5)'; x.fillRect(0, y0 + 1.4, w, 1.2); }
     }
-    x.lineWidth = 7; x.strokeStyle = 'rgba(222,232,228,.75)'; x.beginPath(); x.arc(c, c, c - 6, 0, 7); x.stroke();
+    { const g = x.createRadialGradient(c, c * 1.12, 0, c, c * 1.12, c * 0.42); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w); }
+    x.lineWidth = 5; x.strokeStyle = 'rgba(60,70,76,.6)'; x.beginPath(); x.arc(c, c, c - 3, 0, 7); x.stroke();
   }));
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
+}
+
+// upright ribs moulded inside the tail lamp glass, one every 3 mm
+let _ribs;
+function ribTexture() {
+  if (_ribs) return _ribs;
+  _ribs = new THREE.CanvasTexture(canvasTex(32, 4, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, w, 0);
+    g.addColorStop(0, '#8a8a8a'); g.addColorStop(0.3, '#dcdcdc'); g.addColorStop(0.5, '#ffffff'); g.addColorStop(0.75, '#c0c0c0'); g.addColorStop(1, '#8a8a8a');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+  }));
+  _ribs.colorSpace = THREE.SRGBColorSpace; _ribs.wrapS = _ribs.wrapT = THREE.RepeatWrapping; _ribs.repeat.set(1 / 0.003, 1); _ribs.anisotropy = 8;
+  return _ribs;
 }
 
 function starShape(R) {
@@ -296,11 +311,11 @@ export class Car {
       carpet: new THREE.MeshStandardMaterial({ color: 0x3a3a38, roughness: 1 }),
       ivory: new THREE.MeshPhysicalMaterial({ color: 0xede3c8, roughness: 0.25, clearcoat: 0.6 }),
       glass: new THREE.MeshPhysicalMaterial({ color: 0x9fb5b8, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
-      head: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.12, map: lampTexture('head'), emissive: 0xfff1d0, emissiveIntensity: 0 }),
+      head: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.24, metalness: 0.45, map: lampTexture('head'), emissive: 0xfff1d0, emissiveIntensity: 0 }),
       turn: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.1, map: lampTexture('turn'), emissive: 0xffe2b0, emissiveIntensity: 0 }),
-      clearLens: new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.1, metalness: 0.5, emissive: 0xffe2b0, emissiveIntensity: 0 }),
+      clearLens: new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.12, metalness: 0.4, map: ribTexture(), emissive: 0xffe2b0, emissiveIntensity: 0 }),
       amber: new THREE.MeshStandardMaterial({ color: 0xf3d9a8, roughness: 0.15, metalness: 0.6, emissive: 0xffb040, emissiveIntensity: 0 }),
-      tail: new THREE.MeshStandardMaterial({ color: 0x8a0d0d, roughness: 0.2, emissive: 0xff1a0a, emissiveIntensity: 0 }),
+      tail: new THREE.MeshStandardMaterial({ color: 0xe81a16, roughness: 0.12, map: ribTexture(), emissive: 0xff1a0a, emissiveIntensity: 0 }),
       soft: new THREE.MeshStandardMaterial({ color: 0xb9a582, roughness: 0.95, side: THREE.DoubleSide }),
       hard: new THREE.MeshPhysicalMaterial({ color: 0x0a0b0d, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.03, side: THREE.DoubleSide, alphaTest: 0.5 }),
       skin: new THREE.MeshStandardMaterial({ color: 0xd9a888, roughness: 0.65 }),
@@ -364,6 +379,11 @@ export class Car {
     const caster = add(bodyGeometry(0.06), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
     caster.receiveShadow = false; caster.userData.caster = true;
     add(browGeometry(), m.paint);
+    // thin bright strip along the lower edge of each eyebrow
+    for (const br of BROWS) for (const s of [1, -1]) {
+      const edge = br.P.filter((p) => p.r > 0.006).map((p) => new THREE.Vector3(s * (p.x - 0.003 + 0.86 * p.r), p.y - 0.51 * p.r / 1.8, p.z));
+      add(sweep(edge, rrect(0.007, 0.009, 8)), m.chrome, undefined, false);
+    }
     addPaintAttributes(shell.geometry);
 
     // ray helpers to place parts on the real surface
@@ -494,17 +514,42 @@ export class Car {
       // tail lamp: a tall chrome housing on the end of each rear fender
       const tg = new THREE.Group();
       this.parts['rear'+s] = [tg];
-      mount(tg, 0.66 * s, 0.57, false); tg.scale.y = 0.88;
-      const hous = add(new RoundedBoxGeometry(0.097, 0.21, 0.052, 5, 0.025), m.chrome, tg);
-      hous.position.z = 0.006;
-      for (const [dy, h, mat] of [[0.052, 0.064, m.tail], [0, 0.031, m.clearLens], [-0.052, 0.064, m.tail]]) {
-        const lamp = add(new RoundedBoxGeometry(0.079, h, 0.03, 4, 0.012), mat, tg, false);
-        lamp.position.set(0, dy, 0.032);
-      }
+      mount(tg, 0.66 * s, 0.57, false);
+      // one tall glass, narrower and rounded at the top, moulded red, clear
+      // and red, in a chrome frame on a rubber seal
+      const half = (y) => 0.0405 - 0.075 * Math.max(0, y + 0.02) * 0.9 - 0.012 * smooth(0.06, 0.098, y) - 0.004 * smooth(-0.07, -0.098, y);
+      const slab = (y0, y1, grow, depth, bevel, mat, z, cast = false) => {
+        const sh = new THREE.Shape(), K = 12;
+        for (let i = 0; i <= K; i++) { const y = lerp(y0, y1, i / K); sh[i ? 'lineTo' : 'moveTo'](half(y) + grow, y); }
+        for (let i = K; i >= 0; i--) { const y = lerp(y0, y1, i / K); sh.lineTo(-half(y) - grow, y); }
+        sh.closePath();
+        const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 4 });
+        const o = add(geo, mat, tg, cast); o.position.z = z; return o;
+      };
+      slab(-0.108, 0.104, 0.013, 0.02, 0.006, m.rubber, -0.014);
+      slab(-0.103, 0.1, 0.0075, 0.03, 0.007, m.chrome, -0.012, true);
+      slab(0.012, 0.09, 0, 0.032, 0.005, m.tail, -0.002);
+      slab(-0.027, 0.012, 0, 0.032, 0.002, m.clearLens, -0.0022);
+      slab(-0.084, -0.027, 0, 0.032, 0.005, m.tail, -0.002);
       (this.tailLamps = this.tailLamps || []).push(tg);
     }
 
     // ---------- bumpers ----------
+    // Overrider: a narrow upright face that flares into a wide foot on the
+    // blade, waisted in the middle, its top leaning forward.
+    const overrider = (dir) => {
+      const g = new RoundedBoxGeometry(0.056, 0.265, 0.092, 7, 0.026), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const v = p.getY(i) / 0.135, back = smooth(0.03, -0.05, p.getZ(i));
+        const w = 0.78 + 0.14 * v * v - 0.1 * Math.max(0, v) + back * (0.6 - 0.3 * v);
+        const lean = 0.016 * v * v * Math.sign(v) + 0.004;
+        p.setXYZ(i, p.getX(i) * w, p.getY(i), (p.getZ(i) * (1 - 0.18 * Math.max(0, v)) + lean) * dir);
+      }
+      g.deleteAttribute('uv'); g.deleteAttribute('normal');
+      const out = mergeVertices(g), q = out.index;
+      if (dir < 0) for (let i = 0; i < q.count; i += 3) { const t = q.getX(i); q.setX(i, q.getX(i + 1)); q.setX(i + 1, t); }
+      out.computeVertexNormals(); return out;
+    };
     const bumper = (front) => {
       const first = b.children.length;
       const y = front ? 0.364 : 0.425, pts = [];
@@ -516,24 +561,26 @@ export class Car {
       const path = new THREE.CatmullRomCurve3(stations.slice(1).reverse().map(([x,z]) => V(-x,y,z))
         .concat(stations.map(([x,z]) => V(x,y,z))));
       pts.push(...path.getPoints(96));
-      add(sweep(pts, rrect(0.054, 0.088, 20)), m.chrome);
+      // a rolled section, round on its face; the middle piece is slimmer and is
+      // held by a clamp at each end
+      const roll = Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** 0.86 * 0.033, Math.sign(q) * Math.abs(q) ** 0.86 * 0.046]; });
+      const blade = sweep(pts, roll);
+      { const p = blade.attributes.position, zc = front ? 2.186 : -2.026; for (let i = 0; i < p.count; i++) { const k = 1 - 0.2 * (1 - smooth(0.25, 0.27, Math.abs(p.getX(i)))); if (k < 1) p.setXYZ(i, p.getX(i), y + (p.getY(i) - y) * k, zc + (p.getZ(i) - zc) * k); } blade.computeVertexNormals(); }
+      add(blade, m.chrome);
       for (const e of [pts[0], pts[pts.length - 1]]) {
         const cap = add(new THREE.SphereGeometry(1, 14, 10), m.chrome, b, false);
-        cap.scale.set(0.024, 0.043, 0.024); cap.position.copy(e);
+        cap.scale.set(0.032, 0.045, 0.032); cap.position.copy(e);
       }
       for (const s of [-1, 1]) {
         // overriders: about 0.25 m tall, from below the bumper to grille height
         const x = (front ? 0.547 : 0.4) * s, zb = front ? 2.172 : -2.01, yc = front ? 0.4 : 0.46;
-        const o = add(front ? new RoundedBoxGeometry(0.05, 0.265, 0.084, 5, 0.024) : new THREE.CapsuleGeometry(0.032, 0.19, 8, 14), m.chrome);
-        if (!front) o.scale.set(1, 1, 1.5);
+        const o = add(overrider(front ? 1 : -1), m.chrome);
         o.position.set(x, yc, zb);
         if (front) { // slim bands where the blade is bolted through
           const band = add(new RoundedBoxGeometry(0.018, 0.096, 0.064, 2, 0.006), m.chrome, b, false);
           band.position.set(0.262 * s, y, 2.184);
           continue;
         }
-        const r = add(new THREE.BoxGeometry(0.02, 0.17, 0.012), m.rubber, b, false);
-        r.position.set(x, yc, zb - 0.045);
         { // licence-plate lamp on the inner face (from July 1957)
           const pl = add(new THREE.BoxGeometry(0.03, 0.05, 0.06), m.chrome, b, false);
           pl.position.set(x - s * 0.042, yc + 0.07, zb);

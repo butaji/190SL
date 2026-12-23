@@ -379,7 +379,7 @@ export function leafMaterial() {
       reflectedLight.directDiffuse += diffuseColor.rgb * leafSunCol * 0.045 * max(leafSun.y, 0.0);
       { vec3 L = normalize((viewMatrix * vec4(leafSun, 0.0)).xyz);
         float behind = max(0.0, -dot(normal, L)), through = pow(max(0.0, dot(-geometryViewDir, L)), 3.0);
-        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.15, 1.2, 0.45) * leafSunCol * (0.10 * behind + 0.22 * through) * 0.6; }`);
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.15, 1.2, 0.45) * leafSunCol * (0.10 * behind + 0.22 * through) * 0.26; }`);
   };
   m.customProgramCacheKey = () => 'leaf-cards';
   return m;

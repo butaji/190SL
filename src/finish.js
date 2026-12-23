@@ -141,6 +141,25 @@ export function patchChrome(mat) {
 
 // world to car, shared by every car material and refreshed each frame
 export const carFrame = { value: new THREE.Matrix4() };
+// the surroundings as captured, and where from: see reflections.js
+export const probe = { cube: { value: null }, on: { value: 0 }, at: { value: new THREE.Vector3() } };
+
+// Three filters an environment before use, which leaves a mirror slightly out
+// of focus. Polished parts read the captured cube itself, and rays that go
+// down meet the road where it really is, a hand's breadth below the bumper.
+const mirrored = THREE.ShaderChunk.envmap_physical_pars_fragment.replace(
+  'vec4 envMapColor = textureCubeUV( envMap, envMapRotation * reflectVec, roughness );', `
+  vec4 envMapColor = textureCubeUV( envMap, envMapRotation * reflectVec, roughness );
+  float polish = uSharp * (1.0 - smoothstep(0.1, 0.24, roughness));
+  if (polish > 0.0) {
+    vec3 at = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition;
+    float fall = dot(vec3(uCarInv[0][1], uCarInv[1][1], uCarInv[2][1]), reflectVec);
+    float above = (uCarInv * vec4(at, 1.0)).y;
+    vec3 ray = reflectVec;
+    if (fall < -0.03) ray = mix(ray, normalize(at + reflectVec * (above / -fall) - uProbe), smoothstep(0.03, 0.12, -fall));
+    envMapColor.rgb = mix(envMapColor.rgb, textureCube(tSharp, ray, roughness * 6.0).rgb, polish);
+  }`);
+if (!mirrored.includes('tSharp')) console.error('environment chunk changed: mirror patch not applied');
 
 // What a real car mirrors and a cube map taken above it cannot: the dark
 // road under its own sills, and its own body in the bumpers. Both are found by
@@ -150,9 +169,11 @@ export function patchSurround(mat, paint) {
   mat.userData.surround = paint ? 'paint' : 'metal';
   patch(mat, (sh) => {
     sh.uniforms.uCarInv = carFrame;
+    sh.uniforms.tSharp = probe.cube; sh.uniforms.uSharp = probe.on; sh.uniforms.uProbe = probe.at;
     sh.fragmentShader = sh.fragmentShader
+      .replace('#include <envmap_physical_pars_fragment>', mirrored)
       .replace('#include <common>', `#include <common>
-        uniform mat4 uCarInv;
+        uniform mat4 uCarInv; uniform samplerCube tSharp; uniform float uSharp; uniform vec3 uProbe;
         float underCar(vec2 q) {
           vec2 e = abs(q - vec2(0.0, -0.27)) - vec2(0.62, 1.8);
           return 1.0 - smoothstep(0.0, 0.42, length(max(e, 0.0)));
