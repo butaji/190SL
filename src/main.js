@@ -1057,6 +1057,18 @@ function updateFx(dt, lightsOn) {
 const clock = new THREE.Clock();
 let hudT = 0;
 const focus=new THREE.Vector3();
+// Safari rounds its clock to whole milliseconds, so equal frames look unequal
+// and the world advances in uneven steps. Use the average frame time while
+// frames stay close to it, and pay the difference back gradually.
+let pace = 0, owed = 0;
+function steady(elapsed) {
+  if (Math.abs(elapsed - pace) > 0.004) { pace += (elapsed - pace) * 0.5; owed = 0; return elapsed; }
+  pace += (elapsed - pace) * 0.05;
+  owed += elapsed - pace;
+  const paid = owed * 0.1;
+  owed -= paid;
+  return pace + paid;
+}
 function frame() {
   requestAnimationFrame(frame);
   if (mode === 'loading') return;
@@ -1065,7 +1077,7 @@ function frame() {
   if (photo?.active) { setNear(0.08); photo.tick(); return; }
   stats.begin(elapsed);
   if (cfg.quality === 'Auto' && meter.sample(elapsed, document.hidden)) { applyTier(); rememberLevel(meter.level); }
-  const dt = Math.min(elapsed, 0.05);
+  const dt = Math.min(steady(elapsed), 0.05);
   const x0 = vehicle.x, z0 = vehicle.z;
   world.wetness.value = cfg.weather === 'clear' ? Math.max(0,world.wetness.value-dt*.08) : 1;
   if (mode === 'drive') {

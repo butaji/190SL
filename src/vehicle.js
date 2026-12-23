@@ -277,7 +277,9 @@ export class Vehicle {
     S.vp += ((tp - S.pitch) * 90 - S.vp * 11) * dt; S.pitch += S.vp * dt;
     S.vr += ((tr - S.roll) * 80 - S.vr * 10) * dt; S.roll += S.vr * dt;
     const rough = this.offroad * Math.abs(this.vx) * 0.0015;
-    S.h = (Math.random() - 0.5) * rough;
+    this.rolled = (this.rolled || 0) + Math.abs(this.vx) * dt;
+    const o = this.rolled;
+    S.h = (0.5 * Math.sin(o * 1.9) + 0.3 * Math.sin(o * 4.3 + 1) + 0.2 * Math.sin(o * 7.1 + 2)) * rough * 0.5;
   }
 
   autoShift() {
