@@ -1,6 +1,6 @@
 import { intact } from './damage.js';
 import { Scarf } from './scarf.js';
-import { buildDriverFigure, buildPassengerFigure, animateHair } from './people.js';
+import { buildDriverFigure, buildPassengerFigure, animateHair, steerHands } from './people.js';
 // Procedural Mercedes-Benz 190 SL (W121) — body lofted from cross sections
 // that follow the real car's proportions (length 4.29 m, width 1.74 m,
 // wheelbase 2.40 m, height 1.32 m with the top up).
@@ -9,6 +9,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { table, smooth, clamp, lerp, gauss, canvasTex, noise, rng } from './util.js';
 import { faceCanvas, TACH, SPEED } from './hud.js';
+import { mergeFixedParts, thinShadow } from './lighten.js';
 import { bodyGeometry, browGeometry, sdf, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
 import { headBeams } from './fx.js';
 import { patchPaint, patchChrome, patchLeather, patchReflector, makeTyreMaterial } from './finish.js';
@@ -930,7 +931,7 @@ export class Car {
       this.root.add(pivot);
       const spin = new THREE.Group(); pivot.add(spin);
       const s = Math.sign(x);
-      for (const [g, mat] of wheel) { const mesh = add(g, mat, spin); mesh.scale.x = s; }
+      for (const [g, mat, shadow] of wheel) { const mesh = add(g, mat, spin, !!shadow); mesh.scale.x = s; }
       const corner = (front ? 0 : 2) + (x < 0 ? 1 : 0);
       this.parts['wheel'+corner] = [pivot];
       this.wheels.push({ pivot, spin, front, x, corner, restY: pivot.position.y });
@@ -1043,6 +1044,12 @@ export class Car {
     }
     this.applyRoof(true);
     this.wreck = new Wreck(this);
+    mergeFixedParts(this);
+    if (coarse) {
+      const thin = [];
+      this.frame.traverse((o) => { if (o.isMesh && o.castShadow && o.material === m.paint) thin.push(o); });
+      for (const o of thin) thinShadow(o, 0.045);
+    }
   }
 
   wheelGeoms() {
@@ -1077,7 +1084,7 @@ export class Car {
     const ringStar = new THREE.TorusGeometry(0.057, 0.003, 6, 32); ringStar.rotateY(Math.PI / 2); ringStar.translate(0.121, 0, 0);
     this.wallMat = m.white.clone();
     return [[mergeGeometries([...beads, ...tread]), m.tyre], [mergeGeometries(vents), m.black],
-      [tire, m.tyre], [wall, this.wallMat], [rim, m.paintPlain], [trim, m.chrome], [cap, m.paintPlain], [lip, m.chrome], [st, m.chrome], [ringStar, m.chrome]];
+      [tire, m.tyre, true], [wall, this.wallMat], [rim, m.paintPlain, true], [trim, m.chrome], [cap, m.paintPlain], [lip, m.chrome], [st, m.chrome], [ringStar, m.chrome]];
   }
 
   // The driver is an original man; the passenger is a woman with a silk headscarf.
@@ -1361,6 +1368,7 @@ export class Car {
       }
     }
     this.wheelSteer.rotation.z = -d.steer * 0.55 * 14 / 3;
+    steerHands(this.driver, this.wheelSteer.rotation.z);
     // gauges
     const A = (o, v) => o.a0 + ((Math.min(v, o.max * 1.02) - o.min) / (o.max - o.min)) * o.sweep;
     this.needles.speed.rotation.z = A(SPEED, Math.abs(d.speed) * 3.6);

@@ -1,35 +1,7 @@
 import * as THREE from 'three';
 import { saloon, lamp, tail } from './saloons.js';
+import { walker, stride } from './walkers.js';
 import { lerp, clamp } from './util.js';
-
-function part(parent, geo, mat, x, y, z) {
-  const mesh = new THREE.Mesh(geo,mat);
-  mesh.position.set(x,y,z);
-  mesh.castShadow = mesh.receiveShadow = true;
-  parent.add(mesh);
-  return mesh;
-}
-
-const enamel = color => new THREE.MeshStandardMaterial({ color, roughness: .36 });
-const tire = enamel(0x171616);
-function walker(color) {
-  const group = new THREE.Group(), limbs = [];
-  const shirt=enamel(color), skin=enamel(0xb67951), pants=enamel(0x2b3948);
-  part(group,new THREE.CapsuleGeometry(.185,.33,4,10),shirt,0,1.14,0).scale.z=.7;
-  part(group,new THREE.SphereGeometry(.117,12,8),skin,0,1.59,0).scale.y=1.24;
-  part(group,new THREE.CylinderGeometry(.1,.18,.09,16),enamel(0xd9bd83),0,1.715,0);
-  for (const side of [-1,1]) {
-    for (const arm of [false,true]) {
-      const pivot=new THREE.Group();
-      pivot.position.set(side*(arm?.222:.094),arm?1.36:.9,0);
-      group.add(pivot);
-      part(pivot,new THREE.CapsuleGeometry(arm?.052:.08,arm?.48:.71,4,8),arm?skin:pants,0,arm?-.26:-.43,0);
-      if (!arm) part(pivot,new THREE.BoxGeometry(.15,.105,.26),tire,0,-.84,.045);
-      limbs.push({pivot,sign:arm?-side:side});
-    }
-  }
-  return {group,limbs};
-}
 
 export class Traffic {
   constructor(world, scene, scenery, start) {
@@ -39,7 +11,6 @@ export class Traffic {
     this.people=[];
     const road=world.road;
     const enamels=[0x7f9f9c,0x1d2226,0xd9cda8,0x8d3a30,0xb4b2a8,0x31465a,0x6f7f62,0xc9c4b6];
-    const colors=[0x89a7a3,0xaf4138,0xf0dcae,0x284056];
     for (let i=0;i<16;i++) {
       const group=saloon(['berline','fastback','berline','van'][i%4],enamels[(i*5)%enamels.length]);
       scene.add(group);
@@ -60,9 +31,10 @@ export class Traffic {
           path.push(new THREE.Vector3(x,y,z));
         }
         if (path.length<6) continue;
-        const person=walker(colors[count++%4]);
+        const person=walker(this.people.length);
+        count++;
         scene.add(person.group);
-        this.people.push({...person,path});
+        this.people.push({...person,path,turn:null});
       }
     }
   }
@@ -104,15 +76,22 @@ export class Traffic {
         this.world.moving.push(box);
       }
     }
-    this.people.forEach(({group,path,limbs},i)=>{
+    this.people.forEach((person,i)=>{
+      const {group,path}=person;
       group.visible=Math.hypot(path[0].x-vehicle.x,path[0].z-vehicle.z)<130 && night<.85;
       if (!group.visible) return;
-      const cycle=(this.time*.65+i*1.41)%10;
-      const u=cycle<5?cycle:10-cycle, j=Math.min(4,Math.floor(u));
+      // Up the path, a pause to look around, and back again.
+      const rest=1.6, cycle=(this.time*.65+i*1.41)%(10+2*rest);
+      const u=cycle<5?cycle:cycle<5+rest?5:cycle<10+rest?10+rest-cycle:0;
+      const back=cycle>=5 && cycle<10+rest, way=back?10-u:u;
+      const pace=Math.min(1,Math.max(0,Math.min(u,5-u)*6)), j=Math.min(4,Math.floor(u));
       const a=path[j], b=path[j+1];
       group.position.lerpVectors(a,b,u-j);
-      group.rotation.y=Math.atan2(b.x-a.x,b.z-a.z)+(cycle<5?0:Math.PI);
-      for (const {pivot,sign} of limbs) pivot.rotation.x=sign*.4*Math.sin(this.time*6+i);
+      const face=Math.atan2(b.x-a.x,b.z-a.z)+(back?Math.PI:0);
+      person.turn??=face;
+      person.turn+=Math.atan2(Math.sin(face-person.turn),Math.cos(face-person.turn))*(1-Math.exp(-dt*4));
+      group.rotation.y=person.turn;
+      stride(person,way*2,pace);
     });
   }
 }

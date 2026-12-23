@@ -4,6 +4,8 @@
 // Groups are returned at once; their meshes arrive when the file has loaded.
 import * as THREE from 'three';
 import { rng } from './util.js';
+import { lite } from './device.js';
+import { thinShadow } from './lighten.js';
 
 const BASE = 'tex/people/';
 const HINGE = new THREE.Vector3(0.3287, 1.2561, -0.4828); // printed by tools/people.py
@@ -103,13 +105,58 @@ async function fill(sex, g, mats) {
       geo.translate(-HINGE.x, -HINGE.y, -HINGE.z);
       const pivot = g.userData.lock = new THREE.Group();
       pivot.position.copy(HINGE); pivot.add(mesh); g.add(pivot);
-    } else g.add(mesh);
+    } else {
+      g.add(mesh);
+      if (lite && mesh.castShadow) thinShadow(mesh, 0.03);
+    }
   }
+}
+
+// The driver's hands go round with the rim as far as the arms allow, then
+// slide, and the forearms follow. From the driver's own eyes everything close
+// to the head is left out, so the arms can stay in view.
+function atTheWheel(m, held) {
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = function (sh, renderer) {
+    prev.call(this, sh, renderer);
+    sh.uniforms.turn = held.turn; sh.uniforms.ownEyes = held.eye;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        uniform float turn; varying vec3 vSeat;
+        // about the steering column, which leans back 0.5 rad
+        vec3 aboutColumn(vec3 v, float a) {
+          const vec3 k = vec3(0.0, -0.4794, 0.8776);
+          return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a));
+        }`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        float hold = turn * smoothstep(-0.24, -0.02, position.z) * smoothstep(0.68, 0.80, position.y);
+        objectNormal = aboutColumn(objectNormal, hold);`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vSeat = position;
+        const vec3 wheel = vec3(0.33, 0.87, 0.0);
+        transformed = wheel + aboutColumn(transformed - wheel, hold);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float ownEyes; varying vec3 vSeat;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if (ownEyes > 0.5 && (vSeat.z < -0.40 || distance(vSeat, vec3(0.33, 1.19, -0.57)) < 0.36)) discard;`);
+  };
+  m.customProgramCacheKey = () => key + '+wheel';
+}
+export function steerHands(fig, turn) {
+  const { held } = fig.userData;
+  if (held) held.turn.value = 0.7 * Math.tanh(turn / 0.7);
+}
+export function seeThroughOwnEyes(fig, on) {
+  fig.userData.held.eye.value = on ? 1 : 0;
+  if (fig.userData.lock) fig.userData.lock.visible = !on;
 }
 
 export function buildDriverFigure() {
   const g = new THREE.Group(); g.name = 'driver';
-  g.userData.ready = fill('man', g, materials(null)).catch((e) => console.warn('driver', e));
+  const mats = materials(null);
+  const held = g.userData.held = { turn: { value: 0 }, eye: { value: 0 } };
+  for (const m of new Set(Object.values(mats))) if (m) atTheWheel(m, held);
+  g.userData.ready = fill('man', g, mats).catch((e) => console.warn('driver', e));
   return g;
 }
 

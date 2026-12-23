@@ -1,5 +1,6 @@
 // Locally hosted recordings by Kevin MacLeod (CC BY 4.0). See README for credits.
 import { rng, clamp } from './util.js';
+import { Ambience } from './ambience.js';
 
 export const TRACKS = [
   { file: 'bossa', title: 'Bossa Antigua', style: 'Bossa nova' },
@@ -67,6 +68,7 @@ export class Audio {
     };
     this.noiseBuf = this.makeNoise(2);
     this.buildEngine();
+    this.around = new Ambience(C, this.master, this.noiseBuf, this.engBus);
     if (this.musicOn) this.tune();
   }
 
@@ -115,13 +117,15 @@ export class Audio {
   // ------------------------------------------------------------- engine
   buildEngine() {
     const C = this.ctx, sr = C.sampleRate;
-    // one combustion cycle (2 revs = 4 firings) at 1000 rpm
-    const len = Math.round(sr * 0.12), b = C.createBuffer(1, len, sr), d = b.getChannelData(0);
+    // Seven combustion cycles (2 revs = 4 firings each) at 1000 rpm. No two
+    // bangs are alike, so the ear does not catch the loop.
+    const CYCLES = 7, len = Math.round(sr * 0.12 * CYCLES), b = C.createBuffer(1, len, sr), d = b.getChannelData(0);
     const r = rng(121);
     const cyl = [1, 0.86, 0.95, 0.9];
-    for (let k = 0; k < 4; k++) {
-      const st = Math.round((k / 4) * len), amp = cyl[k];
-      for (let i = 0; i < len / 4 + 200; i++) {
+    for (let k = 0; k < 4 * CYCLES; k++) {
+      const beat = len / (4 * CYCLES), amp = cyl[k % 4] * (0.88 + 0.24 * r());
+      const st = Math.max(0, Math.round(k * beat + (r() - 0.5) * 0.0011 * sr));
+      for (let i = 0; i < beat + 200; i++) {
         const t = i / sr, idx = (st + i) % len;
         const thump = Math.sin(2 * Math.PI * (95 - 40 * t / 0.03) * t) * Math.exp(-t / 0.012);
         const crack = (r() * 2 - 1) * Math.exp(-t / 0.004);
@@ -147,6 +151,20 @@ export class Audio {
     this.droneG = C.createGain(); this.droneG.gain.value = 0;
     this.drone.connect(this.droneLP).connect(this.droneG).connect(this.engBus);
     this.drone.start();
+    // overrun: unburnt mixture popping in the pipe when the throttle shuts
+    const pops = C.createBuffer(1, sr, sr), pd = pops.getChannelData(0);
+    for (let k = 0; k < 17; k++) {
+      const at = Math.floor(r() * sr * 0.95), size = 0.3 + 0.7 * r();
+      for (let i = 0; i < sr * 0.03 && at + i < sr; i++) pd[at + i] += (r() * 2 - 1) * size * Math.exp(-i / sr / 0.0055);
+    }
+    const pop = C.createBufferSource(); pop.buffer = pops; pop.loop = true;
+    const popBP = C.createBiquadFilter(); popBP.type = 'bandpass'; popBP.frequency.value = 480; popBP.Q.value = 0.8;
+    this.popG = C.createGain(); this.popG.gain.value = 0;
+    pop.connect(popBP).connect(this.popG).connect(this.engBus); pop.start();
+    // valve gear: a light tick four times per cycle, clearest at idle
+    this.tick = C.createOscillator(); this.tick.type = 'square'; this.tickHP = C.createBiquadFilter(); this.tickHP.type = 'highpass'; this.tickHP.frequency.value = 3200;
+    this.tickG = C.createGain(); this.tickG.gain.value = 0;
+    this.tick.connect(this.tickHP).connect(this.tickG).connect(this.engBus); this.tick.start();
     // carburettor intake hiss
     const n = C.createBufferSource(); n.buffer = this.noiseBuf; n.loop = true;
     this.intakeBP = C.createBiquadFilter(); this.intakeBP.type = 'bandpass'; this.intakeBP.Q.value = 1.4;
@@ -176,10 +194,11 @@ export class Audio {
     ci.connect(cbp).connect(this.cicadaAM).connect(this.cicadaG).connect(this.master); ci.start();
   }
 
-  updateCar(v, open, cockpit, day) {
+  updateCar(v, open, cockpit, day, dt, scene) {
     if (!this.ctx || !this.engSrc) return;
     const t = this.ctx.currentTime, k = 0.05;
-    const rpm = v.rpm, thr = v.throttle;
+    const rpm = v.rpm, thr = v.throttle, wet = scene.world.wetness.value;
+    this.around.update(dt, v, { ...scene, open, volume: this.engineVolume });
     this.engSrc.playbackRate.setTargetAtTime(rpm / 1000, t, 0.03);
     this.engLP.frequency.setTargetAtTime(300 + thr * 1800 + rpm * 0.25, t, k);
     this.engGain.gain.setTargetAtTime(0.16 + thr * 0.28 + rpm / 6000 * 0.12, t, k);
@@ -188,10 +207,14 @@ export class Audio {
     this.droneG.gain.setTargetAtTime(0.03 + thr * 0.05, t, k);
     this.intakeBP.frequency.setTargetAtTime(500 + rpm * 0.35, t, k);
     this.intakeG.gain.setTargetAtTime(thr * (rpm / 6000) * 0.12, t, k);
+    const overrun = clamp((rpm - 2300) / 1800, 0, 1) * clamp(1 - thr * 6, 0, 1) * (v.gear ? 1 : 0);
+    this.popG.gain.setTargetAtTime(overrun * 0.5, t, 0.12);
+    this.tick.frequency.setTargetAtTime(rpm / 30, t, 0.03);
+    this.tickG.gain.setTargetAtTime(0.02 * (1 - thr * 0.7), t, k);
     const sp = Math.abs(v.vx);
     this.windBP.frequency.setTargetAtTime(300 + sp * 30, t, k);
     this.windG.gain.setTargetAtTime(Math.min(0.23, sp * sp * 0.00011) * (open ? 1.4 : 0.45), t, 0.1);
-    const sq = clamp((v.slip - 0.08) * 4, 0, 1) * clamp(sp / 8, 0, 1) * (1 - v.offroad);
+    const sq = Math.max(clamp((v.slip - 0.08) * 4, 0, 1), v.lock || 0, v.spin || 0) * (1 - 0.55 * wet) * clamp(sp / 8, 0, 1) * (1 - v.offroad);
     this.squealG.gain.setTargetAtTime(sq * 0.12, t, 0.05);
     this.squealBP.frequency.setTargetAtTime(900 + sp * 8, t, 0.1);
     this.gravelG.gain.setTargetAtTime(v.offroad * clamp(sp / 15, 0, 1) * 0.25, t, 0.1);

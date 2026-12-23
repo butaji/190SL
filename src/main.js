@@ -6,6 +6,7 @@ import { Debris } from './debris.js';
 import { PerformanceMeter, initialTier, tiers } from './quality.js';
 import { configureShadows } from './shadows.js';
 import { Traffic } from './traffic.js';
+import { seeThroughOwnEyes } from './people.js';
 import { updateWind, wind } from './weather.js';
 import { addOptics } from './optics.js';
 import { LensPass, TyreMarks } from './fx.js';
@@ -921,6 +922,7 @@ function updateCamera(dt, snap) {
   let want = new THREE.Vector3(), target = new THREE.Vector3();
   let fov = 55;
   car.driver.visible = mode !== 'garage';
+  seeThroughOwnEyes(car.driver, mode === 'drive' && camMode === 'cockpit' && !guided);
   if (camera.view?.enabled && mode !== 'garage') camera.clearViewOffset();
   if (mode === 'garage') {
     if (!drag && zoom > 0.85 && !hideUI) garageAng += dt * 0.075;
@@ -939,7 +941,6 @@ function updateCamera(dt, snap) {
     return;
   } else if (camMode === 'cockpit') {
     const m = car.cab.matrixWorld;
-    car.driver.visible = false;
     // The head is a mass on the neck: it swings out in bends, nods under
     // braking, and the road comes up through the seat.
     const k = 1 - Math.exp(-dt * 6), M = motionScale;
@@ -1184,7 +1185,10 @@ function frame() {
   optics.update(cinematic ? 0 : vehicle.vx, cinematic ? camera.position.distanceTo(car.root.position) : 0, sky, activeTier === 'Low' ? 0 : world.wetness.value);
   composer.render();
   stats.mark('HUD + audio');
-  if (audio) audio.updateCar(vehicle, car.state.fold > 0.9 && car.state.hard > 0.9, camMode === 'cockpit', 1 - sky.night);
+  if (audio) audio.updateCar(vehicle, car.state.fold > 0.9 && car.state.hard > 0.9, camMode === 'cockpit', 1 - sky.night, dt, {
+    world, traffic: scen.traffic, ear: camera.position, heading: Math.atan2(camera.matrixWorld.elements[8], camera.matrixWorld.elements[10]) + Math.PI,
+    coast: world.desert ? null : (x, z) => coastZ(x) - z,
+  });
   hudT += dt;
   if (mode === 'drive' && !guided && hudT > 0.05) {
     hudT = 0;
