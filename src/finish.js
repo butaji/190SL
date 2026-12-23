@@ -71,13 +71,11 @@ export function patchPaint(mat, axles) {
           vec2 m = vec2(ax / ${axles.mouthA}, abs(vDP.y - ${axles.mouthY}) / ${axles.mouthB}); m *= m;
           cavity = max(cavity, step(dot(m, m), 0.94) * step(vDP.z, ${(axles.mouth + 0.012).toFixed(4)} - 0.5 * ax * ax) * step(1.0, vDP.z));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.006), cavity);
-          // the cabin side of the same shell: leather door panels with sewn
-          // pleats, carpet on the floor, the kick panels and the toe board
+          // the cabin side of the same shell: plain leather door panels,
+          // carpet on the floor, the kick panels and the toe board
           float cabin = step(ax, 0.7) * step(0.32, vDP.y) * step(vDP.y, 0.85) * step(-1.01, vDP.z) * step(vDP.z, 0.7) * step(0.44, r);
           float rug = max(step(vDP.y, 0.45), step(0.24, vDP.z));
-          float pleat = smoothstep(0.0, 0.1, abs(fract(vDP.z * 15.0) - 0.5)) * 0.35 + 0.65;
-          pleat = mix(1.0, pleat, step(0.56, vDP.y) * step(vDP.y, 0.74) * step(vDP.z, 0.1));
-          vec3 lining = mix(uTrim * pleat, uRug * (0.75 + 0.5 * fhash(floor(vDP * 260.0))), rug);
+          vec3 lining = mix(uTrim, uRug * (0.75 + 0.5 * fhash(floor(vDP * 260.0))), rug);
           diffuseColor.rgb = mix(diffuseColor.rgb, lining, cabin * (1.0 - cavity));
           metalnessCabin = 1.0 - cabin; cavity = max(cavity, cabin); }
 
@@ -113,7 +111,8 @@ export function patchPaint(mat, axles) {
         float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
         // slight edge darkening of the lacquer on surfaces turning away
         material.diffuseColor *= 1.0 - 0.12 * pow(1.0 - ndv, 3.0);
-        material.clearcoat *= 1.0 - cavity; material.roughness = mix(material.roughness, 1.0, cavity); material.specularColor *= 1.0 - cavity;
+        material.clearcoat *= 1.0 - cavity; material.clearcoatF0 = vec3(0.062); // many polished coats, a little denser than plain varnish
+        material.roughness = mix(material.roughness, 1.0, cavity); material.specularColor *= 1.0 - cavity;
         material.clearcoat *= (1.0 - clamp(vDmg * 1.5, 0.0, 1.0)) * (1.0 - primer);`);
   });
 }
@@ -155,9 +154,12 @@ const mirrored = THREE.ShaderChunk.envmap_physical_pars_fragment.replace(
     vec3 at = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition;
     float fall = dot(vec3(uCarInv[0][1], uCarInv[1][1], uCarInv[2][1]), reflectVec);
     float above = (uCarInv * vec4(at, 1.0)).y;
-    vec3 ray = reflectVec;
+    // sharpness is chosen from the unbent ray: at the horizon, where rays start
+    // to bend down to the road, it would jump and draw a dotted line
+    vec3 ray = reflectVec, rx = dFdx(reflectVec), ry = dFdy(reflectVec);
+    float lod = log2(max(sqrt(max(dot(rx, rx), dot(ry, ry))) * float(textureSize(tSharp, 0).x) * 0.5, 1.0)) + roughness * 6.0 + 1.6 * smoothstep(0.03, 0.2, -fall);
     if (fall < -0.03) ray = mix(ray, normalize(at + reflectVec * (above / -fall) - uProbe), smoothstep(0.03, 0.12, -fall));
-    envMapColor.rgb = mix(envMapColor.rgb, textureCube(tSharp, ray, roughness * 6.0).rgb, polish);
+    envMapColor.rgb = mix(envMapColor.rgb, textureLod(tSharp, ray, lod).rgb, polish);
   }`);
 if (!mirrored.includes('tSharp')) console.error('environment chunk changed: mirror patch not applied');
 
@@ -165,6 +167,16 @@ if (!mirrored.includes('tSharp')) console.error('environment chunk changed: mirr
 // road under its own sills, and its own body in the bumpers. Both are found by
 // following the reflected ray in the car's frame. Paint also takes a greyer
 // ambient light, because open shade is filled by road and dust, not only sky.
+// Lamps: a silvered bowl behind glass gathers light from the whole view ahead,
+// so it is never darker than its surroundings, even on the shaded side.
+export function patchLamp(mat, gain) {
+  mat.userData.finishKey = 'lamp' + gain;
+  patch(mat, (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      reflectedLight.indirectDiffuse *= ${gain.toFixed(2)};`);
+  });
+}
+
 export function patchSurround(mat, paint) {
   mat.userData.surround = paint ? 'paint' : 'metal';
   patch(mat, (sh) => {
@@ -181,6 +193,8 @@ export function patchSurround(mat, paint) {
         float seenByCar(vec3 p, vec3 d) {
           float k = 1.0;
           if (d.y < -0.02) k = mix(1.0, 0.1, underCar(p.xz - d.xz * (p.y / d.y)));
+          // inside the cabin a downward ray meets lit seats, not the road
+          if (p.y > 0.66 && abs(p.x) < 0.74 && p.z > -1.0 && p.z < 0.36) k = max(k, 0.7);
           ${paint ? '' : `// the body as an ellipsoid; rays that start inside it are on its skin
           vec3 h = vec3(0.8, 0.45, 2.08), o = (p - vec3(0.0, 0.56, -0.27)) / h, v = d / h;
           float a = dot(v, v), b = dot(o, v), c = dot(o, o) - 1.0, q = b * b - a * c;
@@ -200,8 +214,15 @@ export function patchSurround(mat, paint) {
           #endif
           float low = underCar(cp.xz + cn.xz * 0.5) * (1.0 - smoothstep(0.1, 0.75, cp.y)) * (0.55 - 0.45 * cn.y);
           iblIrradiance *= 1.0 - 0.75 * clamp(low, 0.0, 1.0);
-          ${paint ? `radiance = mix(vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), radiance, 0.55) * 1.25;
-          iblIrradiance = mix(vec3(dot(iblIrradiance, vec3(0.2126, 0.7152, 0.0722))), iblIrradiance, 0.5) * 1.25;` : ''}
+          // the dashboard is lit by the sunny seats and floor in front of it
+          if (cn.z < -0.3 && cp.y > 0.66 && cp.y < 0.93 && abs(cp.x) < 0.74 && cp.z > 0.05 && cp.z < 0.36) iblIrradiance *= 3.2;
+          ${paint ? `// what a polished panel shows is the sharp picture in its top coat; the
+          // soft glow of the pigment below only tints it
+          radiance = mix(vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), radiance, 0.55) * 0.95;
+          clearcoatRadiance *= 1.45;
+          iblIrradiance = mix(vec3(dot(iblIrradiance, vec3(0.2126, 0.7152, 0.0722))), iblIrradiance, 0.5) * 1.25;` : `// chrome in the photographs runs from near black to white: the captured
+          // surroundings have less range than the real ones, so give it back
+          radiance *= clamp(pow(max(dot(radiance, vec3(0.2126, 0.7152, 0.0722)), 1e-3) / 0.32, 0.45), 0.35, 1.9);`}
         }`);
   });
 }
@@ -251,8 +272,8 @@ export function patchLeather(mat) {
         varying vec3 vDP;
         ${GLSL_NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float crease = smoothstep(0.93, 1.0, sin(vDP.x * 150.0 + 6.0 * vnoise(vDP * 30.0)));
-        diffuseColor.rgb *= 1.0 - 0.16 * crease;`)
+        // smooth finished hide: only a breath of unevenness in the dye
+        diffuseColor.rgb *= 0.95 + 0.10 * vnoise(vDP * 22.0);`)
       .replace('#include <opaque_fragment>', `
         float sheenNdv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
         outgoingLight += vec3(0.06, 0.05, 0.042) * pow(1.0 - sheenNdv, 4.0);

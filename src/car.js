@@ -11,7 +11,7 @@ import { table, smooth, clamp, lerp, gauss, canvasTex, noise, rng } from './util
 import { faceCanvas, TACH, SPEED } from './hud.js';
 import { bodyGeometry, browGeometry, BROWS, sdf, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
 import { headBeams } from './fx.js';
-import { patchPaint, patchChrome, patchLeather, patchSurround, makeTyreMaterial } from './finish.js';
+import { patchPaint, patchLamp, patchChrome, patchLeather, patchSurround, makeTyreMaterial } from './finish.js';
 import { Wreck } from './wreck.js';
 
 // The body is modelled around its own origin; physics wants the centre of
@@ -88,19 +88,19 @@ function lampTexture(kind) {
     }
     // a silvered bowl behind clear glass: brightest low in the middle, where
     // the bulb sits, with fine upright flutes in a few shallow rows
-    disc(c, [[0, '#ffffff'], [0.22, '#e6e9ea'], [0.5, '#b4bdc2'], [0.8, '#8e999f'], [1, '#c4cbcf']]);
+    disc(c, [[0, '#f4f7f8'], [0.22, '#d3d9dc'], [0.5, '#b3bec4'], [0.8, '#93a0a7'], [1, '#c4cbcf']]);
     { const g = x.createLinearGradient(0, 0, 0, w); g.addColorStop(0, 'rgba(70,84,96,.55)'); g.addColorStop(0.36, 'rgba(120,132,140,.25)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(120,130,136,.3)'); x.fillStyle = g; x.fillRect(0, 0, w, w); }
     const rows = [0, 0.13, 0.3, 0.47, 0.62, 0.78, 1];
     for (let i = 0; i < rows.length - 1; i++) {
       const y0 = rows[i] * w, h = (rows[i + 1] - rows[i]) * w, p = [5.2, 4.4, 3.8, 6.4, 4.8, 5.6][i];
       for (let q = (i % 2) * 2; q < w; q += p) {
         const k = 0.6 + 0.4 * r();
-        x.fillStyle = `rgba(38,50,60,${0.42 * k})`; x.fillRect(q, y0, p * 0.34, h);
+        x.fillStyle = `rgba(38,54,68,${0.62 * k})`; x.fillRect(q, y0, p * 0.34, h);
         x.fillStyle = `rgba(255,255,255,${0.6 * k})`; x.fillRect(q + p * 0.45, y0, p * 0.3, h);
       }
-      if (i) { x.fillStyle = 'rgba(60,72,82,.3)'; x.fillRect(0, y0, w, 1.4); x.fillStyle = 'rgba(255,255,255,.5)'; x.fillRect(0, y0 + 1.4, w, 1.2); }
+      if (i) { x.fillStyle = 'rgba(60,72,82,.16)'; x.fillRect(0, y0, w, 1.2); }
     }
-    { const g = x.createRadialGradient(c, c * 1.12, 0, c, c * 1.12, c * 0.42); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w); }
+    { const g = x.createRadialGradient(c, c * 1.12, 0, c, c * 1.12, c * 0.42); g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w); }
     x.lineWidth = 5; x.strokeStyle = 'rgba(60,70,76,.6)'; x.beginPath(); x.arc(c, c, c - 3, 0, 7); x.stroke();
   }));
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
@@ -113,7 +113,7 @@ function ribTexture() {
   if (_ribs) return _ribs;
   _ribs = new THREE.CanvasTexture(canvasTex(32, 4, (x, w, h) => {
     const g = x.createLinearGradient(0, 0, w, 0);
-    g.addColorStop(0, '#8a8a8a'); g.addColorStop(0.3, '#dcdcdc'); g.addColorStop(0.5, '#ffffff'); g.addColorStop(0.75, '#c0c0c0'); g.addColorStop(1, '#8a8a8a');
+    g.addColorStop(0, '#6a6a6a'); g.addColorStop(0.3, '#d0d0d0'); g.addColorStop(0.5, '#ffffff'); g.addColorStop(0.75, '#a8a8a8'); g.addColorStop(1, '#6a6a6a');
     x.fillStyle = g; x.fillRect(0, 0, w, h);
   }));
   _ribs.colorSpace = THREE.SRGBColorSpace; _ribs.wrapS = _ribs.wrapT = THREE.RepeatWrapping; _ribs.repeat.set(1 / 0.003, 1); _ribs.anisotropy = 8;
@@ -317,7 +317,7 @@ export class Car {
       turn: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.1, map: lampTexture('turn'), emissive: 0xffe2b0, emissiveIntensity: 0 }),
       clearLens: new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.12, metalness: 0.4, map: ribTexture(), emissive: 0xffe2b0, emissiveIntensity: 0 }),
       amber: new THREE.MeshStandardMaterial({ color: 0xf3d9a8, roughness: 0.15, metalness: 0.6, emissive: 0xffb040, emissiveIntensity: 0 }),
-      tail: new THREE.MeshStandardMaterial({ color: 0xe81a16, roughness: 0.12, map: ribTexture(), emissive: 0xff1a0a, emissiveIntensity: 0 }),
+      tail: new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: 0xf52014, roughness: 0.12, map: ribTexture(), emissive: 0xff1a0a, emissiveIntensity: 0 }),
       soft: new THREE.MeshStandardMaterial({ color: 0xb9a582, roughness: 0.95, side: THREE.DoubleSide }),
       hard: new THREE.MeshPhysicalMaterial({ color: 0x0a0b0d, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.03, side: THREE.DoubleSide, alphaTest: 0.5 }),
       skin: new THREE.MeshStandardMaterial({ color: 0xd9a888, roughness: 0.65 }),
@@ -327,7 +327,7 @@ export class Car {
     const grain = upholsteryGrain();
     for (const mat of [this.mats.leather, this.mats.leatherDark, this.mats.soft]) {
       mat.bumpMap = grain;
-      mat.bumpScale = 0.11;
+      mat.bumpScale = 0.045;
       mat.roughnessMap = grain;
       mat.roughness = mat === this.mats.soft ? 1.6 : 0.92;
     }
@@ -346,6 +346,7 @@ export class Car {
     patchChrome(this.mats.chrome);
     patchLeather(this.mats.leather); patchLeather(this.mats.leatherDark);
     for (const k of ['paint', 'paintPlain', 'hard', 'chrome', 'brushed', 'darkChrome']) patchSurround(this.mats[k], k.startsWith('paint') || k === 'hard');
+    patchLamp(this.mats.head, 3.4); patchLamp(this.mats.turn, 2.2); patchLamp(this.mats.clearLens, 2.2); patchLamp(this.mats.tail, 3.6);
     this.mats.tyre = makeTyreMaterial();
     this.damage = intact();
     this.state = { roof: 'open', fold: 1, hard: 1, win: 0, lights: 0, brake: 0, steer: 0, spin: 0 };
@@ -522,20 +523,27 @@ export class Car {
       mount(tg, 0.66 * s, 0.57, false);
       // one tall glass, narrower and rounded at the top, moulded red, clear
       // and red, in a chrome frame on a rubber seal
-      const half = (y) => 0.0405 - 0.075 * Math.max(0, y + 0.02) * 0.9 - 0.012 * smooth(0.06, 0.098, y) - 0.004 * smooth(-0.07, -0.098, y);
+      const half = (y) => (0.0405 - 0.045 * Math.max(0, y + 0.02) - 0.004 * smooth(-0.07, -0.098, y)) * Math.sqrt(1 - 0.86 * clamp((y - 0.03) / 0.074, 0, 1) ** 2.4);
       const slab = (y0, y1, grow, depth, bevel, mat, z, cast = false) => {
-        const sh = new THREE.Shape(), K = 12;
-        for (let i = 0; i <= K; i++) { const y = lerp(y0, y1, i / K); sh[i ? 'lineTo' : 'moveTo'](half(y) + grow, y); }
-        for (let i = K; i >= 0; i--) { const y = lerp(y0, y1, i / K); sh.lineTo(-half(y) - grow, y); }
+        const sh = new THREE.Shape(), K = 30;
+        for (let i = 0; i <= K; i++) { const y = lerp(y0, y1, Math.sin(i / K * Math.PI / 2)); sh[i ? 'lineTo' : 'moveTo'](half(y) + grow, y); }
+        for (let i = K; i >= 0; i--) { const y = lerp(y0, y1, Math.sin(i / K * Math.PI / 2)); sh.lineTo(-half(y) - grow, y); }
         sh.closePath();
         const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 4 });
         const o = add(geo, mat, tg, cast); o.position.z = z; return o;
       };
       slab(-0.108, 0.104, 0.013, 0.02, 0.006, m.rubber, -0.014);
       slab(-0.103, 0.1, 0.0075, 0.03, 0.007, m.chrome, -0.012, true);
-      slab(0.012, 0.09, 0, 0.032, 0.005, m.tail, -0.002);
-      slab(-0.027, 0.012, 0, 0.032, 0.002, m.clearLens, -0.0022);
-      slab(-0.084, -0.027, 0, 0.032, 0.005, m.tail, -0.002);
+      // the glass bulges out of its frame, one curve through all three colours
+      const glass = (y0, y1, mat) => {
+        const g = new THREE.PlaneGeometry(2, 1, 16, 14), p = g.attributes.position, uv = g.attributes.uv;
+        for (let i = 0; i < p.count; i++) {
+          const u = p.getX(i), y = lerp(y0, y1, p.getY(i) + 0.5), x = half(y) * u, e = clamp(Math.min(0.09 - y, y + 0.084) / 0.02, 0, 1);
+          p.setXYZ(i, x, y, 0.012 + 0.030 * Math.sqrt(Math.max(0, 1 - u ** 4)) * Math.sqrt(1 - (1 - e) ** 2)); uv.setXY(i, x, y);
+        }
+        g.computeVertexNormals(); add(g, mat, tg, false);
+      };
+      glass(0.0128, 0.09, m.tail); glass(-0.0272, 0.0120, m.clearLens); glass(-0.084, -0.028, m.tail);
       (this.tailLamps = this.tailLamps || []).push(tg);
     }
 
@@ -908,18 +916,18 @@ export class Car {
       b.add(seat);
       const cush = add(new RoundedBoxGeometry(0.5, 0.14, 0.5, 3, 0.05), m.leather, seat);
       cush.position.set(0, 0.1, 0);
-      for (let i = -2; i <= 2; i++) {
-        const p = add(new RoundedBoxGeometry(0.07, 0.04, 0.42, 2, 0.018), m.leather, seat, false);
-        p.position.set(i * 0.075, 0.17, 0.01);
+      for (let i = -2.5; i <= 2.5; i++) {   // broad flat pleats with a sewn seam between
+        const p = add(new RoundedBoxGeometry(0.0665, 0.03, 0.42, 3, 0.006), m.leather, seat, false);
+        p.position.set(i * 0.0668, 0.1615 - 0.0008 * i * i, 0.01);
       }
       const backrest = new THREE.Group();
       backrest.position.set(0, 0.14, -0.24); backrest.rotation.x = -0.22;
       seat.add(backrest);
       const br = add(new RoundedBoxGeometry(0.5, 0.58, 0.12, 3, 0.05), m.leather, backrest);
       br.position.set(0, 0.29, 0);
-      for (let i = -2; i <= 2; i++) {
-        const p = add(new RoundedBoxGeometry(0.07, 0.46, 0.04, 2, 0.018), m.leather, backrest, false);
-        p.position.set(i * 0.075, 0.29, 0.06);
+      for (let i = -2.5; i <= 2.5; i++) {
+        const p = add(new RoundedBoxGeometry(0.0665, 0.46, 0.03, 3, 0.006), m.leather, backrest, false);
+        p.position.set(i * 0.0668, 0.29, 0.0515 - 0.0008 * i * i);
       }
       const piping = roundPoly([[-0.235, 0.02], [0.235, 0.02], [0.235, 0.565], [-0.235, 0.565]], 0.048, true);
       for (const z of [-0.05, 0.05]) {
@@ -1165,11 +1173,11 @@ export class Car {
     const m = this.mats;
     const lathe = (pts, seg = 48) => { const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg); g.rotateZ(-Math.PI / 2); return g; };
     // 6.40-13 crossply after the photographs: a smooth, round-shouldered
-    // section, circumferential ribs on the tread, one thin white line
+    // section, circumferential ribs on the tread, a broad white band on the side
     const side = [[0.17, 0.066], [0.2, 0.074], [0.225, 0.0795], [0.25, 0.0815], [0.27, 0.08], [0.287, 0.0745], [0.299, 0.066], [0.3065, 0.056], [0.31, 0.047]];
     const crown = [[0.3125, 0.038], [0.3125, 0.034], [0.306, 0.033], [0.306, 0.029], [0.3145, 0.028], [0.315, 0.013], [0.308, 0.012], [0.308, 0.008], [0.3155, 0.007]];
     const tire = lathe([...side.map(([r, x]) => [r, -x]), ...crown.map(([r, x]) => [r, -x]), ...[...crown].reverse(), ...[...side].reverse()], 72);
-    const wall = lathe([[0.2535, 0.081], [0.2525, 0.0828], [0.2415, 0.0822], [0.24, 0.0798]], 80);
+    const wall = lathe([[0.2705, 0.0788], [0.2695, 0.0815], [0.26, 0.0827], [0.246, 0.0831], [0.232, 0.0822], [0.218, 0.0798], [0.206, 0.0765]], 96);
     const beads = [0.215, 0.263, 0.283].map(r =>
       new THREE.TorusGeometry(r, 0.0014, 5, 72).rotateY(Math.PI / 2).translate(r > 0.27 ? 0.0755 : r > 0.23 ? 0.08 : 0.0765, 0, 0));
     const rim = lathe([[0.0, 0.03], [0.12, 0.046], [0.15, 0.05], [0.17, 0.066]].reverse(), 64);
@@ -1208,7 +1216,7 @@ export class Car {
     this.mats.leatherDark.color.set(l.hex).multiplyScalar(0.6);
     const c = new THREE.Color(l.hex);
     // charcoal rubber mats and haircord, only a breath of the trim colour
-    this.mats.carpet.color.copy(c).multiplyScalar(0.4).lerp(new THREE.Color(0x3a3936), 0.86);
+    this.mats.carpet.color.copy(c).multiplyScalar(0.4).lerp(new THREE.Color(0x3a3936), 0.96);
     this.mats.paint.userData.trim.value.copy(c); this.mats.paint.userData.mat.value.copy(this.mats.carpet.color);
   }
   setSoftTop(t) { this.mats.soft.color.set(t.hex); }
@@ -1219,7 +1227,7 @@ export class Car {
     this.mats.hard.metalness = src.metal ? 0.55 : 0;
     this.mats.hard.roughness = src.metal ? 0.34 : 0.2;
   }
-  setWhitewall(on) { this.wallMat.color.set(on ? 0xc9c0ac : 0x2b2724); this.wallMat.roughness = on ? 0.75 : 0.92; }
+  setWhitewall(on) { this.wallMat.color.set(on ? 0xd9d4c8 : 0x2b2724); this.wallMat.roughness = on ? 0.75 : 0.92; }
   setRoof(mode) { this.target.roof = mode; }
   cycleRoof() {
     const order = ['open', 'soft', 'hard'];

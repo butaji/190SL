@@ -264,9 +264,9 @@ export function addWorldDetail(mat, name, scale, strength = 1, normal = 1) {
       float wearPattern = pbN(vDW.xz*.18) * .62 + pbN(vDW.xz*1.8)*.38;
 
       float shoulder = smoothstep(.385,.43,abs(vMapUv.x-.5)+.035*(pbN(vDW.xz*4.)-.5));
-      diffuseColor.rgb *= (.87+.24*wearPattern);
+      diffuseColor.rgb *= (.96+.06*wearPattern);
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.33,.275,.195)*(.55+wearPattern),shoulder*.6);
-      if (nearBy > 0.0) diffuseColor.rgb *= mix(1.0, 0.35 + 1.3 * dot(texture2D(dMap, fuv).rgb, vec3(0.6667)), (0.75 + 0.2 * shoulder) * nearBy);
+      if (nearBy > 0.0) diffuseColor.rgb *= mix(1.0, 0.35 + 1.3 * dot(texture2D(dMap, fuv).rgb, vec3(0.6667)), (0.3 + 0.6 * shoulder) * nearBy);
       // the gravel gives way to earth in a ragged edge, not along a ruler
       float ragged = pbN(vDW.xz * 0.7) * 0.5 + pbN(vDW.xz * 3.1) * 0.32 + pbN(vDW.xz * 13.0) * 0.18;
       if (abs(vMapUv.x - 0.5) > 0.5 - 0.075 * smoothstep(0.3, 0.72, ragged)) discard;`)
@@ -384,8 +384,13 @@ export function leafMaterial() {
       { float lv = max(mipLod - 0.4, -1.0), l0 = floor(lv); vec2 q = vMapUv * 1024.0 + fract(vLeafQ.yx * 0.37) * 7.0;
         float h0 = leafHash(floor(q / exp2(l0))), h1 = leafHash(floor(q / exp2(l0 + 1.0)));
         float h = mix(h0, h1, lv - l0);
-        if (diffuseColor.a < mix(0.35, 0.10 + 0.80 * h, smoothstep(-0.5, 1.0, mipLod))) discard; }
+        if (diffuseColor.a < mix(0.35, 0.15 + 0.83 * h, smoothstep(-0.5, 1.0, mipLod))) discard; }
       diffuseColor.a = 1.0;
+      // and what is left keeps the light and dark of needles over gaps, which
+      // averaging had smoothed into cloth
+      { float lv = max(mipLod + 0.5, 0.0), l0 = floor(lv); vec2 q = vMapUv * 1024.0 + 31.0;
+        float s = mix(leafHash(floor(q / exp2(l0))), leafHash(floor(q / exp2(l0 + 1.0))), lv - l0);
+        diffuseColor.rgb *= mix(1.0, 0.38 + 1.24 * s, 0.8 * smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.6 * smoothstep(3.0, 6.0, mipLod))); }
       // the sheet's palest leaves would burn out in the sun
       { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb *= min(1.0, (0.13 + 0.5 * lum) / max(lum, 1e-3)); }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
@@ -459,17 +464,22 @@ export function barkMaterial(plane = false) {
   m.color.setScalar(plane ? 1.0 : 1.55);
   m.normalScale.set(1.6, 1.6);
   m.onBeforeCompile = (sh) => {
+    const limb = !plane;
     sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
       vMapUv = vec2(atan(position.z, position.x) * 0.3183, position.y / 1.9);
-      vNormalMapUv = vMapUv; vBarkQ = vec2(position.x + position.z, position.y) + fract(instanceMatrix[3].xz * 0.137) * 30.0;`)
-      .replace('#include <common>', '#include <common>\nvarying vec2 vBarkQ;');
+      vNormalMapUv = vMapUv; vBarkQ = vec2(position.x + position.z, position.y) + fract(instanceMatrix[3].xz * 0.137) * 30.0;
+      vLimb = ${limb ? 'smoothstep(0.62, 0.95, length(position.xz) - 0.03 * max(position.y, 0.0))' : '0.0'};`)
+      .replace('#include <common>', '#include <common>\nvarying vec2 vBarkQ; varying float vLimb;');
     sh.uniforms.tNoise = { value: noiseTexture() };
     // long plates and dark fissures, weathered grey over the brown; a second
     // reading of the scan at another scale hides its repeat
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBarkQ;' + NOISE)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBarkQ; varying float vLimb;' + NOISE)
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(/normalScale/g, '(normalScale * (1.0 - 0.9 * vLimb))'))
       .replace('#include <map_fragment>', `#include <map_fragment>
       { vec3 other = texture2D(map, vMapUv * vec2(1.0, 0.37) + vec2(0.31, 0.17)).rgb;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * other, ${plane ? '0.45' : '0.12'});
+        // the branches: thin scaly bark, without the trunk's plates wrapped round them in rings
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vec3(0.42, 0.33, 0.27) * (0.6 + 0.8 * pbN(vBarkQ * vec2(14.0, 11.0))), vLimb);
         float g = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
         ${lite ? '' : `// within a few metres: the flakes and splits of each plate
         float nearBark = 1.0 - smoothstep(4.0, 15.0, length(vViewPosition));

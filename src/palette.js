@@ -22,7 +22,7 @@ export const PAINTS = [
 
 // Leather hides offered on Mercedes of the period (1958-72 leather range).
 export const LEATHERS = [
-  { name: 'Red', code: '243', hex: '#8e1c1c' },
+  { name: 'Red', code: '243', hex: '#b3191a' },
   { name: 'Black', code: '240', hex: '#141313' },
   { name: 'Cognac', code: '250', hex: '#8b4a22' },
   { name: 'Bamboo', code: '249', hex: '#c9ad7e' },

@@ -130,19 +130,22 @@ function roadDetail(mat) {
         {
           float tracks = exp(-pow((abs(vLat) - 1.2) / 0.35, 2.0)) + exp(-pow((abs(vLat) - 2.6) / 0.35, 2.0));
           float edge = smoothstep(3.1, 3.7, abs(vLat));
-          float tone = 0.9 + 0.18 * bkFbm(vGIW.xz / 9.0) + 0.06 * bkNoise(vGIW.xz * 1.9);
+          // measured on street photographs: a worn road varies by about 5 % from
+          // patch to patch, and what marks it has run along it, not across
+          float streak = bkNoise(vec2(vLat * 5.0, vMapUv.y * 9.0)) * 0.6 + bkNoise(vec2(vLat * 13.0 + 7.0, vMapUv.y * 21.0)) * 0.4;
+          float tone = 0.93 + 0.07 * bkFbm(vGIW.xz / 9.0) + 0.09 * streak * (1.0 - edge);
           float patchMask = smoothstep(0.62, 0.74, bkFbm(vGIW.xz / 22.0 + 4.0));
           diffuseColor.rgb *= tone * (1.0 - 0.06 * tracks) * (1.0 - 0.1 * patchMask);
           // the outer strip is gravel and rolled earth
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 1.03, 0.88), edge * 0.7);
-          diffuseColor.rgb = min(diffuseColor.rgb * mix(vec3(1.27, 1.294, 1.213), vec3(0.9, 0.9, 0.93), edge), vec3(0.72));
+          diffuseColor.rgb = min(diffuseColor.rgb * mix(vec3(1.60, 1.56, 1.43), vec3(0.9, 0.9, 0.93), edge), vec3(0.72));
           // pale chippings in dark binder, then hairline cracks and tar seams,
           // each fading out where it gets finer than a pixel
           vec2 rq = vGIW.xz; float rpx = length(fwidth(rq));
           // grit is as fine as the pixels allow and never blotchy
-          float gl2 = max(log2(rpx * 2.0 + 1e-5), log2(0.011)), gs = exp2(-floor(gl2));
+          float gl2 = max(log2(rpx * 1.15 + 1e-5), log2(0.008)), gs = exp2(-floor(gl2));
           float grit = mix(grain(rq * gs), grain(rq * gs * 0.5 + 13.0), fract(gl2));
-          diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(0.6, 0.12, smoothstep(0.004, 0.12, rpx));
+          diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(0.62, 0.2, smoothstep(0.004, 0.12, rpx));
           // repairs: rectangles of younger, darker asphalt with a tar seam
           float al = vMapUv.y * 64.0, cell = floor(al / 17.0);
           vec4 h = textureLod(tNoise, (vec2(cell, 3.0) + 0.5) / 256.0, 0.0), h2 = textureLod(tNoise, (vec2(cell, 9.0) + 0.5) / 256.0, 0.0);
@@ -375,7 +378,7 @@ export class World {
     const tex = canvasTex(512, 4096, (x, w, h) => {
       x.fillStyle = '#5d5a55'; x.fillRect(0, 0, w, h);
       const img = x.getImageData(0, 0, w, h);
-      for (let i = 0; i < w * h; i++) { const v = (random() - 0.5) * 34; img.data[i * 4] += v; img.data[i * 4 + 1] += v; img.data[i * 4 + 2] += v; }
+      for (let i = 0; i < w * h; i++) { const v = (random() - 0.5) * 9; img.data[i * 4] += v; img.data[i * 4 + 1] += v; img.data[i * 4 + 2] += v; }
       x.putImageData(img, 0, 0);
       // Faded paint, soft wheel tracks and broken gravel shoulders.
       for (const center of [0.175, 0.342, 0.658, 0.825]) {
@@ -440,7 +443,7 @@ export class World {
     // make sure normals face up
     const nm = g.attributes.normal;
     if (nm.getY(0) < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; g.setIndex(idx); g.computeVertexNormals(); }
-    const mesh = new THREE.Mesh(g, addWorldDetail(new THREE.MeshStandardMaterial({ map: t, roughness: 0.88, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'asphalt', 3.5, 0.8, 0.6));
+    const mesh = new THREE.Mesh(g, addWorldDetail(new THREE.MeshStandardMaterial({ map: t, roughness: 0.88, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'asphalt', 3.5, 0.3, 0.45));
     this.wetness = { value: 0 };
     const detail = mesh.material.onBeforeCompile;
     mesh.material.onBeforeCompile = sh => {
@@ -451,7 +454,7 @@ export class World {
           // Aggregate, faded repairs and varying polish along the road.
           float wear = texture2D(dMap, vDW.xz*0.029).r;
           float repairMask = smoothstep(0.58,0.65,wear);
-          diffuseColor.rgb *= 0.92 + 0.19*wear - 0.17*repairMask;
+          diffuseColor.rgb *= 0.97 + 0.05*wear - 0.06*repairMask;
           roughnessFactor = clamp(texture2D(dRough,duv).r - .08 - .12*repairMask,.1,.96);
           float basin = texture2D(dMap, vDW.xz*0.043).g;
           float film = wetness * (0.35 + 0.65*smoothstep(0.49,0.78,basin));
