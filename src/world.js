@@ -22,6 +22,7 @@ function rawHeight(x, z) {
   return cliff + hills + detail + 0.6 * smooth(0, 6, d);
 }
 
+const BANK = 0.035, EDGE = 7; // steepest crossfall, and how far from the centre it reaches
 const ROAD_W = 3.6; // lane width; road half width = ROAD_W
 export const PLACES = [
   { name: 'Port-Bleu', x: -330, z: 0, kind: 'coast' },
@@ -160,13 +161,23 @@ export class World {
       const tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz);
       R[i].tx = tx / l; R[i].tz = tz / l;
     }
-    for (const r of R) {
+    for (const [i, r] of R.entries()) {
       // left = (tz, -tx) in xz... define side normal n = (-tz, tx)
       r.nx = -r.tz; r.nz = r.tx;
       const hl = this.relief(r.x + r.nx * 14, r.z + r.nz * 14), hr = this.relief(r.x - r.nx * 14, r.z - r.nz * 14);
       const coastal = this.desert || coastZ(r.x) - r.z < 320;
+      // bends lean gently into the corner
+      const p = R[(i - 9 + R.length) % R.length], q = R[(i + 9) % R.length];
+      const bend = ((q.tx - p.tx) * r.nx + (q.tz - p.tz) * r.nz) / 36; // 1/m, + towards n
+      r.lean = clamp(-bend * 17 * 17 / 9.81 * 0.4, -BANK, BANK);
       r.wallL = coastal && hl < r.y - 3.5; r.wallR = coastal && hr < r.y - 3.5;
     }
+    const lean = R.map((r) => r.lean);
+    R.forEach((r, i) => {
+      let s = 0;
+      for (let k = -8; k <= 8; k++) s += lean[(i + k + R.length) % R.length];
+      r.bank = s / 17;
+    });
     // segment hash for nearest-road queries
     this.segHash = new Map();
     const C = 24;
@@ -198,7 +209,7 @@ export class World {
       const d = Math.hypot(x - px, z - pz);
       if (!best || d < best.d) {
         const side = (x - px) * a.nx + (z - pz) * a.nz;
-        best = { d, y: lerp(a.y, b.y, t), i, t, side, tx: a.tx, tz: a.tz };
+        best = { d, y: lerp(a.y, b.y, t) + lerp(a.bank || 0, b.bank || 0, t) * clamp(side, -EDGE, EDGE), i, t, side, tx: a.tx, tz: a.tz };
       }
     }
     return best;
@@ -223,7 +234,10 @@ export class World {
         const t = clamp(((x - a.x) * ex + (z - a.z) * ez) / el, 0, 1);
         const d = Math.hypot(x - a.x - ex * t, z - a.z - ez * t);
         const k = j * V + i;
-        if (d < rd[k]) { rd[k] = d; ry[k] = lerp(a.y, b.y, t); }
+        if (d < rd[k]) {
+          const side = (x - a.x - ex * t) * a.nx + (z - a.z - ez * t) * a.nz;
+          rd[k] = d; ry[k] = lerp(a.y, b.y, t) + lerp(a.bank, b.bank, t) * clamp(side, -EDGE, EDGE);
+        }
       }
     }
     for (let k = 0; k < V * V; k++) {
@@ -285,6 +299,12 @@ export class World {
     const h00 = H[j * V + i], h10 = H[j * V + i + 1], h01 = H[(j + 1) * V + i], h11 = H[(j + 1) * V + i + 1];
     if (u + v < 1) return h00 + (h10 - h00) * u + (h01 - h00) * v;
     return h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
+  }
+  // Small unevenness the mesh does not show, metres: settled patches and
+  // long waves on the tarmac, ruts and stones beside it.
+  surface(x, z, off = 0) {
+    const road = 0.009 * noise(x / 7.5, z / 7.5) + 0.0035 * noise(x / 1.7 + 40, z / 1.7);
+    return off < 0.01 ? road : lerp(road, 0.034 * noise(x / 3.1, z / 3.1) + 0.016 * noise(x / 0.9, z / 0.9 + 9), off);
   }
   // height the car drives on (road surface when on the road)
   heightAt(x, z, q) {
@@ -350,7 +370,7 @@ export class World {
     for (let i = 0; i <= n; i++) {
       const r = R[i % n];
       for (const s of [-1, 1]) {
-        pos.push(r.x + r.nx * half * s, r.y + 0.03, r.z + r.nz * half * s);
+        pos.push(r.x + r.nx * half * s, r.y + 0.03 + r.bank * half * s, r.z + r.nz * half * s);
         uv.push(s < 0 ? 0 : 1, (i * 2) / 64);
       }
     }

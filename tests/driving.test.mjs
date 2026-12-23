@@ -308,3 +308,64 @@ test('all GPU textures have complete mip chains and the correct transfer functio
     assert.equal(ktx.dataFormatDescriptor[0].transferFunction,linear?1:2,name);
   }
 });
+
+test('hard braking keeps the car steerable in Touring and locks the wheels in Sport',()=>{
+  const stop=(touring,wet=0)=>{
+    const world=straight();
+    world.wetness.value=wet;
+    const car=new Vehicle(world);
+    car.vx=25; car.gear=4; car.touring=touring;
+    let locked=0, t=0;
+    for(;t<10 && car.vx>.1;t+=1/60) {
+      car.update(1/60,{throttle:0,steer:0,brake:1});
+      locked=Math.max(locked,car.lock);
+    }
+    return {locked,distance:car.z,t};
+  };
+  const dry=stop(true), wet=stop(true,1), slide=stop(false,1);
+  assert.equal(dry.locked,0);
+  assert.equal(wet.locked,0);
+  assert.ok(slide.locked>.9);
+  assert.ok(dry.distance>30 && dry.distance<60, 'dry stop '+dry.distance);
+  assert.ok(wet.distance>dry.distance+2);
+  assert.ok(slide.distance>wet.distance);
+});
+
+test('braking uses up cornering grip and a power start can spin the wheels on a wet road',()=>{
+  const yaw=brake=>{
+    const car=new Vehicle(straight());
+    car.vx=22; car.gear=4;
+    for(let i=0;i<30;i++) car.update(1/60,{throttle:0,steer:1,brake});
+    return Math.abs(car.ay);
+  };
+  assert.ok(yaw(1)<yaw(0));
+  const spin=wet=>{
+    const world=straight();
+    world.wetness.value=wet;
+    const car=new Vehicle(world);
+    let most=0;
+    for(let i=0;i<120;i++) { car.update(1/60,{throttle:1,steer:0,brake:0}); most=Math.max(most,car.spin); }
+    return most;
+  };
+  assert.ok(spin(0)<.05);
+  assert.ok(spin(1)>.1, 'wet spin '+spin(1));
+});
+
+test('bends lean inwards',async()=>{
+  const { World } = await import('../src/world.js');
+  const world=Object.create(World.prototype);
+  world.relief=(x,z)=>20+8*Math.sin(x/160)+6*Math.cos(z/140);
+  world.group={add(){}};
+  world.buildRoad();
+  let leaning=0;
+  for(const [i,p] of world.road.entries()) {
+    assert.ok(Math.abs(p.bank)<=.0351);
+    if(Math.abs(p.bank)<.02) continue;
+    leaning++;
+    const a=world.road[(i-12+world.road.length)%world.road.length], b=world.road[(i+12)%world.road.length];
+    const inner=Math.sign((a.x+b.x-2*p.x)*p.nx+(a.z+b.z-2*p.z)*p.nz);
+    const y=side=>world.roadQuery(p.x+p.nx*side,p.z+p.nz*side).y;
+    if(inner) assert.ok(y(3*inner)<y(-3*inner)+1e-6);
+  }
+  assert.ok(leaning>50);
+});

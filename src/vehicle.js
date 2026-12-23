@@ -6,6 +6,9 @@ import { DIM } from './car.js';
 const TORQUE = table([[600, 70], [1000, 100], [1800, 122], [2600, 136], [3200, 142], [4200, 139], [5000, 132], [5700, 124], [6200, 95], [6600, 40]]);
 const GEARS = [-3.72, 3.52, 2.32, 1.52, 1.0];
 const FINAL = 3.9, MASS = 1160, G = 9.81, R = DIM.wheelR, L = DIM.wheelbase, A = 1.17, B = 1.23, IZ = 2100;
+const CG = 0.52;           // height of the mass centre, m
+const BIAS = 0.7;          // share of the braking done by the front drums
+const SLIDE = 0.82;        // grip left once a tyre slides
 const IDLE = 820, REDLINE = 6000;
 
 export class Vehicle {
@@ -20,6 +23,8 @@ export class Vehicle {
     this.slip = 0; this.offroad = 0; this.bump = 0; this.shiftT = 0;
     this.impacts = []; this.pull = 0; // pull: steering knocked off-centre by crash damage
     this.travel = new Float32Array(4);
+    this.load = 0;             // longitudinal acceleration as the springs feel it
+    this.spin = this.lock = 0; // 0..1: driven wheels spinning, wheels locked
     this.susp = { pitch: 0, roll: 0, vp: 0, vr: 0, h: 0, vh: 0 };
   }
 
@@ -32,6 +37,8 @@ export class Vehicle {
     this.throttle = this.brake = this.inputSteer = this.steer = this.shiftT = 0;
     this.ax = this.ay = this.bump = this.offroad = this.slip = 0;
     this.impacts.length = 0;
+    this.load = this.spin = this.lock = 0;
+    this.lastY = this.lastBump = undefined; this.climb = 0;
     this.rpm = IDLE;
     for (const key in this.susp) this.susp[key] = 0;
     this.updateSuspension(0);
@@ -141,6 +148,8 @@ export class Vehicle {
     const launch = this.gear !== 0 ? this.gear === 1 : true;
     if (rpm < 1400 && launch) rpm = lerp(rpm, IDLE + thr * 2600, 1 - smooth(0, 1400, rpm));
     rpm = Math.max(rpm, IDLE);
+    // spinning wheels let the engine run ahead of the road
+    rpm += this.spin * thr * 1500;
     this.rpm = lerp(this.rpm, Math.min(rpm, REDLINE + 250), 1 - Math.exp(-dt * 72));
     const engine = this.damage?.engine || 0;
     const dragDamage = this.damage ? Math.max(...this.damage.wheels) : 0;
@@ -149,10 +158,26 @@ export class Vehicle {
     const engineBrake = (1 - thr) * (14 + this.rpm * 0.004);
     let Fdrive = ((torque - engineBrake * (this.rpm > IDLE + 50 ? 1 : 0)) * ratio * 0.88 / R) * clutch;
     const Fz = MASS * G;
-    Fdrive = clamp(Fdrive, -mu * Fz * 0.55, mu * Fz * 0.55);
-    // brakes (drums, ~0.8 g)
-    const vsign = Math.sign(this.vx) || 0;
-    let Fbrake = brk * 0.82 * Fz * mu + this.hand * 0.25 * Fz;
+    // Braking presses the nose down and unloads the rear axle; accelerating
+    // does the opposite. Each axle's grip follows the load on it.
+    this.load = lerp(this.load, clamp(this.ax, -10, 6), 1 - Math.exp(-dt * 14));
+    const shift = MASS * this.load * CG / L;
+    const FzF = Math.max(0.15 * Fz, Fz * B / L - shift), FzR = Math.max(0.15 * Fz, Fz * A / L + shift);
+    const gripF = mu * FzF, gripR = mu * FzR;
+    const vsign = Math.sign(this.vx) || 0, rolling = Math.abs(this.vx) > 0.5;
+    // drive goes to the rear wheels only: ask too much and they spin
+    const wheelspin = rolling || thr > 0.3 ? smooth(0.92, 1.18, Math.abs(Fdrive) / gripR) : 0;
+    Fdrive = clamp(Fdrive, -gripR, gripR) * (1 - wheelspin * (1 - SLIDE));
+    this.spin = lerp(this.spin, wheelspin, 1 - Math.exp(-dt * 10));
+    // Drums, ~0.8 g. Touring eases the pedal just short of locking, as a
+    // careful driver would; in Sport the wheels lock and stop steering.
+    let brakeF = brk * 0.82 * Fz * BIAS, brakeR = brk * 0.82 * Fz * (1 - BIAS), locked = 0;
+    if (this.touring) { brakeF = Math.min(brakeF, gripF * 0.92); brakeR = Math.min(brakeR, gripR * 0.88); }
+    if (brakeF > gripF) { brakeF = gripF * SLIDE; locked = 1; }
+    if (brakeR > gripR) { brakeR = gripR * SLIDE; locked = 1; }
+    brakeR = Math.min(gripR, brakeR + this.hand * 0.25 * Fz);
+    this.lock = lerp(this.lock, rolling ? locked : 0, 1 - Math.exp(-dt * 16));
+    let Fbrake = brakeF + brakeR;
     const drag = 0.5 * 1.2 * 0.44 * 1.75 * this.vx * Math.abs(this.vx);
     const roll = (0.014 + this.offroad * 0.05 + dragDamage * 0.095) * Fz * vsign;
     // slope
@@ -164,14 +189,17 @@ export class Vehicle {
     // lateral tyre forces
     const delta = this.steer * 0.55;
     const speed = Math.abs(this.vx);
-    const FzF = Fz * B / L, FzR = Fz * A / L;
-    const muR = mu * (this.hand ? 0.45 : 1);
+    // One tyre, one budget of grip: what braking or driving uses is no longer
+    // there for cornering (the friction ellipse).
+    const left = (grip, used) => Math.sqrt(Math.max(0.06, 1 - (used / grip) ** 2)) * grip;
+    const sideF = left(gripF, brakeF);
+    const sideR = left(gripR, Math.abs(Fdrive) + brakeR) * (this.hand ? 0.45 : 1);
     let Fyf = 0, Fyr = 0;
     if (speed > 0.5) {
       const af = Math.atan2(this.vy + A * this.r, speed) - delta * Math.sign(this.vx);
       const ar = Math.atan2(this.vy - B * this.r, speed);
-      Fyf = -mu * FzF * Math.tanh((62000 * af) / (mu * FzF));
-      Fyr = -muR * FzR * Math.tanh((72000 * ar) / (muR * FzR));
+      Fyf = -sideF * Math.tanh((62000 * af) / sideF);
+      Fyr = -sideR * Math.tanh((72000 * ar) / sideR);
       this.slip = Math.max(Math.abs(af), Math.abs(ar));
     } else this.slip = 0;
 
@@ -185,9 +213,11 @@ export class Vehicle {
     this.vx = vx;
 
     const ay = (Fyf * Math.cos(delta) + Fyr) / MASS;
+    // a banked or sloping road pulls the car towards its lower edge
+    const bank = -G * Math.sin(this.roll);
     const dyn = this.vx > 0 ? smooth(2.5, 5.5, speed) : 0;
     const rKin = (this.vx * Math.tan(delta)) / L;
-    this.vy += (ay - this.vx * this.r) * dt * dyn;
+    this.vy += (ay + bank - this.vx * this.r) * dt * dyn;
     this.vy *= dyn > 0.01 ? 1 : 0.5;
     if (dyn < 1) this.vy = lerp(0, this.vy, dyn);
     const rDyn = this.r + ((A * Fyf * Math.cos(delta) - B * Fyr) / IZ) * dt;
@@ -276,8 +306,24 @@ export class Vehicle {
     const tp = clamp(-this.ax * 0.0045, -0.05, 0.05), tr = clamp(this.ay * 0.0065, -0.06, 0.06);
     S.vp += ((tp - S.pitch) * 90 - S.vp * 11) * dt; S.pitch += S.vp * dt;
     S.vr += ((tr - S.roll) * 80 - S.vr * 10) * dt; S.roll += S.vr * dt;
-    const rough = this.offroad * Math.abs(this.vx) * 0.0015;
-    S.h = (Math.random() - 0.5) * rough;
+    if (!(dt > 0)) return;
+    // The wheels follow the surface; the body floats over it. Long waves,
+    // patches and crests reach the cabin through the springs.
+    const b = w.surface ? pts.map((_, i) => {
+      const lx = (i % 2 ? -1 : 1) * (i < 2 ? DIM.trackF : DIM.trackR), lz = i < 2 ? DIM.axleF : DIM.axleR;
+      return w.surface(this.x + lx * c + lz * s, this.z - lx * s + lz * c, this.offroad);
+    }) : [0, 0, 0, 0];
+    for (let i = 0; i < 4; i++) this.travel[i] = clamp(this.travel[i] + b[i], -0.075, 0.075);
+    const mean = (b[0] + b[1] + b[2] + b[3]) / 4;
+    const climb = this.lastY === undefined ? 0 : clamp((this.y - this.lastY) / dt, -12, 12);
+    const kick = this.lastY === undefined ? 0 : clamp(climb - this.climb, -0.5, 0.5);
+    const rise = this.lastBump === undefined ? 0 : (mean - this.lastBump) / dt;
+    this.lastY = this.y; this.climb = climb; this.lastBump = mean;
+    S.vh += ((mean - S.h) * 95 + (rise - S.vh) * 7) * dt - kick * 0.35;
+    S.h = clamp(S.h + S.vh * dt, -0.06, 0.06);
+    if (Math.abs(S.h) === 0.06) S.vh = 0;
+    S.vp += (b[2] + b[3] - b[0] - b[1]) / 2 / L * 90 * dt;
+    S.vr += (b[0] + b[2] - b[1] - b[3]) / (DIM.trackF + DIM.trackR) * 80 * dt;
   }
 
   autoShift() {

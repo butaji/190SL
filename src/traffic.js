@@ -96,8 +96,8 @@ export class Traffic {
       group.visible=dx*dx+dz*dz<350*350;
       if (!group.visible) continue;
       const rot=Math.atan2(lerp(a.tx,b.tx,t)*dir,lerp(a.tz,b.tz,t)*dir);
-      group.position.set(x,lerp(a.y,b.y,t)+.04,z);
-      group.rotation.set(-Math.atan2((b.y-a.y)*dir,2),rot,0,'YXZ');
+      group.position.set(x,lerp(a.y,b.y,t)+lerp(a.bank,b.bank,t)*1.8*dir+.04,z);
+      group.rotation.set(-Math.atan2((b.y-a.y)*dir,2),rot,-Math.atan(lerp(a.bank,b.bank,t))*dir,'YXZ');
       if(d2<400) {
         const box=car.collision;
         box.x=x; box.z=z; box.rot=rot;

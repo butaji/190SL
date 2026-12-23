@@ -58,7 +58,7 @@ export class Collection {
       const i = (start + 7 + group * 38 + step * 5) % road.length;
       const p = road[i], t = (1 - Math.cos(Math.PI * step / 5)) / 2;
       const lane = lanes[group] + (lanes[group + 1] - lanes[group]) * t;
-      return { i, kind: step === 5 ? 'champagne' : tour.kind, x: p.x + lane*p.nx, z: p.z + lane*p.nz, y: p.y + 0.03,
+      return { i, kind: step === 5 ? 'champagne' : tour.kind, x: p.x + lane*p.nx, z: p.z + lane*p.nz, y: p.y + (p.bank || 0) * lane + 0.03,
         yaw: Math.atan2(p.tx,p.tz), taken: saved[n] === '1', n };
     });
     this.cards = new Set();

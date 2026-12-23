@@ -47,7 +47,7 @@ export function scrubland(world, scene) {
     const next = road[(i+1)%road.length];
     for (const side of [-1,1]) {
       if (side>0 ? p.wallL : p.wallR) {
-        obj.position.set(p.x+side*p.nx*5.07,p.y+0.68,p.z+side*p.nz*5.07);
+        obj.position.set(p.x+side*p.nx*5.07,p.y+side*5.07*p.bank+0.68,p.z+side*p.nz*5.07);
         obj.rotation.set(-Math.atan((next.y-p.y)/2),Math.atan2(p.tx,p.tz),0,'YXZ');
         obj.scale.setScalar(1); place(rail,steel,0xffffff);
         if (i%2===0) { obj.position.y -= 0.45; place(post,steel,0x9e9486); }

@@ -1237,10 +1237,10 @@ function buildRoadside(world, scene, r, lights) {
       const x = p.x + p.nx * d * s, z = p.z + p.nz * d * s;
       const slope = (R[(i+1)%R.length].y - R[(i+R.length-1)%R.length].y) / 4;
       const g = new THREE.BoxGeometry(0.42, 0.85, 4.1).rotateX(-Math.atan(slope));
-      g.rotateY(Math.atan2(p.tx, p.tz)).translate(x, p.y + 0.125, z);
+      g.rotateY(Math.atan2(p.tx, p.tz)).translate(x, p.y + p.bank * d * s + 0.125, z);
       walls.push(boxUV(colorize(clean(g), [0xc9bc9f, 0xbfb196, 0xd0c4a8][i % 3]), 2.4));
       const cap = new THREE.BoxGeometry(0.52, 0.08, 4.12).rotateX(-Math.atan(slope));
-      cap.rotateY(Math.atan2(p.tx, p.tz)).translate(x, p.y + 0.58, z);
+      cap.rotateY(Math.atan2(p.tx, p.tz)).translate(x, p.y + p.bank * d * s + 0.58, z);
       walls.push(boxUV(colorize(clean(cap), 0xe6ddc8), 2.4));
     }
   }
