@@ -128,7 +128,7 @@ export function addOptics(composer, camera) {
     const sun = u.sun.value.copy(sky.sunDir).transformDirection(camera.matrixWorldInverse);
     if (sun.z < -.35 && sky.sunDir.y>0) {
       sun.applyMatrix4(camera.projectionMatrix);
-      sun.set(.5+.5*sun.x,.5+.5*sun.y,Math.max(0,1-sky.sunDir.y)*sky.sun.intensity/4);
+      sun.set(.5+.5*sun.x,.5+.5*sun.y,Math.max(0,1-sky.sunDir.y)*sky.sun.intensity/7.4);
     } else sun.z=0;
     if (temporal) {
       const [x,y] = jitter[frame++%4];

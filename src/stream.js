@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TEX, LEAF_GAIN } from './pbr.js';
 
 // Every tile keeps the same perimeter vertices, even next to a finer tile.
 // Share the original attributes (including the baked terrain shading).
@@ -91,32 +92,63 @@ export function treeSprite(def) {
   const parts=def.parts.flatMap((parts,i)=>def.mats[i]==='core'?[]:parts);
   for(const g of parts) box.union(new THREE.Box3().setFromBufferAttribute(g.attributes.position));
   const width=Math.max(box.max.x,-box.min.x)*2, height=box.max.y-box.min.y;
-  const canvas=document.createElement('canvas');
-  canvas.width=canvas.height=128;
+  const canvas=document.createElement('canvas'), S=256;
+  canvas.width=canvas.height=S;
   const ctx=canvas.getContext('2d');
-  for(const g of [...parts].reverse()) {
-    const {position,color:colors}=g.attributes;
-    for(let i=0;i<(g.index?.count??position.count);i+=3) {
-      ctx.beginPath();
-      for(let j=0;j<3;j++) {
-        const id=g.index?g.index.getX(i+j):i+j;
-        p.fromBufferAttribute(position,id);
-        if(colors) color.fromBufferAttribute(colors,id);
-        ctx.lineTo(64+127*p.x/width,127*(box.max.y-p.y)/height);
+  const X=x=>S/2+(S-2)*x/width, Y=y=>(S-2)*(box.max.y-y)/height+1;
+  const atlas=TEX.leafAtlas?.image, cards=[];
+  for(const g of parts) {
+    const {position,color:colors,uv}=g.attributes, leaf=uv && atlas?.width>1;
+    for(let i=0;i<(g.index?.count??position.count);i+=leaf?6:3) {
+      const v=[0,1,2].map(j=>{const id=g.index?g.index.getX(i+j):i+j; p.fromBufferAttribute(position,id); return [X(p.x),Y(p.y),p.z,id];});
+      color.fromBufferAttribute(colors,v[0][3]);
+      if(leaf) cards.push({v,z:(v[0][2]+v[2][2])/2,k:color.g,cell:(uv.getX(v[0][3])>=.5?1:0)+(uv.getY(v[0][3])>=.5?0:2),hue:color.clone()});
+      else {
+        // wood goes first; the leaf material's gain is taken out of its colour
+        color.multiplyScalar(1/LEAF_GAIN);
+        ctx.beginPath(); for(const q of v) ctx.lineTo(q[0],q[1]);
+        ctx.fillStyle=ctx.strokeStyle=color.getStyle(); ctx.fill(); ctx.stroke();
       }
-      ctx.fillStyle=ctx.strokeStyle=color.getStyle();
-      ctx.fill(); ctx.stroke();
     }
   }
+  // the cluster picture in eight shades of this tree's colour
+  const C=128, shades=new Map();
+  const shade=c=>{
+    const level=Math.min(7,Math.floor(c.k/Math.max(...cards.map(q=>q.k))*7.99)), key=c.cell+'-'+level;
+    if(!shades.has(key)) {
+      const t=document.createElement('canvas'); t.width=t.height=C;
+      const q=t.getContext('2d'), a=atlas.width/2;
+      q.drawImage(atlas,(c.cell%2)*a,Math.floor(c.cell/2)*a,a,a,0,0,C,C);
+      q.globalCompositeOperation='multiply'; q.fillStyle=c.hue.getStyle(); q.fillRect(0,0,C,C);
+      q.globalCompositeOperation='destination-in';
+      q.drawImage(atlas,(c.cell%2)*a,Math.floor(c.cell/2)*a,a,a,0,0,C,C);
+      shades.set(key,t);
+    }
+    return shades.get(key);
+  };
+  cards.sort((a,b)=>a.z-b.z);
+  for(const c of cards) {
+    const [a,b,d]=c.v, image=shade(c);
+    ctx.setTransform((b[0]-a[0])/C,(b[1]-a[1])/C,(b[0]-d[0])/C,(b[1]-d[1])/C,a[0]-(b[0]-d[0]),a[1]-(b[1]-d[1]));
+    ctx.drawImage(image,0,0);
+  }
+  ctx.setTransform(1,0,0,1,0,0);
   const map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=2;
   const mat=new THREE.MeshLambertMaterial({map,alphaTest:.35});
+  mat.color.setScalar(cards.length?LEAF_GAIN:1);
   mat.onBeforeCompile=sh=>{
     sh.vertexShader=sh.vertexShader.replace('#include <project_vertex>',`
       vec4 mvPosition=modelViewMatrix*instanceMatrix[3];
       mvPosition.xy+=position.xy*vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));
       gl_Position=projectionMatrix*mvPosition;`)
-      .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal=normalMatrix*vec3(0.,1.,0.);');
+      // a rounded crown: lit on the sun's side, darker on the other
+      .replace('#include <defaultnormal_vertex>', `vec3 transformedNormal=normalize(normalMatrix*vec3(0.,1.,0.)*.75+vec3(position.x*${(1.5/width).toFixed(4)},0.,.35));`);
+    // small mips lose thin leaves: give the cover back
+    sh.fragmentShader=sh.fragmentShader.replace('#include <alphatest_fragment>',`
+      diffuseColor.a*=1.+.3*clamp(log2(length(fwidth(vMapUv))*180.),0.,3.);
+      #include <alphatest_fragment>`);
   };
   return {geo:new THREE.PlaneGeometry(width,height).translate(0,box.min.y+height/2,0),mat};
 }

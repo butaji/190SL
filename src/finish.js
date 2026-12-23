@@ -29,6 +29,7 @@ function patch(mat, fn) {
 export function patchPaint(mat, axles) {
   mat.userData.finishKey = 'paint';
   patch(mat, (sh) => {
+    sh.uniforms.uTrim = mat.userData.trim; sh.uniforms.uRug = mat.userData.mat;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute float aDmg; attribute vec3 aCrk; attribute float aScr;
@@ -37,6 +38,7 @@ export function patchPaint(mat, axles) {
         vDmg = aDmg; vDP = position; vCrk = aCrk; vScr = aScr;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
+        uniform vec3 uTrim, uRug;
         varying float vDmg; varying vec3 vDP; varying vec3 vCrk; varying float vScr;
         ${GLSL_NOISE}
         vec3 peelNormal(vec3 pos, vec3 n, float h, float s) {
@@ -47,6 +49,7 @@ export function patchPaint(mat, axles) {
           vec3 g = sign(det) * (dhx * r1 + dhy * r2);
           return normalize(abs(det) * n - g);
         }`)
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= metalnessCabin;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float px = length(fwidth(vDP));
         float closeUp = 1.0 - smoothstep(0.001, 0.004, px);
@@ -59,6 +62,24 @@ export function patchPaint(mat, axles) {
         float fleck = fhash(floor(vDP * 720.0));
         diffuseColor.rgb *= 1.0 + (fleck - 0.5) * closeUp * metalness * 0.55;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.21, 0.17, 0.12), dust * 0.055);
+
+        // the wheel wells and the grille mouth are black undercoat, not paint
+        float cavity = 0.0, metalnessCabin = 1.0;
+        { float ax = abs(vDP.x);
+          float f = length(vDP.zy - vec2(${axles.front.toFixed(4)}, 0.327)), r = length(vDP.zy - vec2(${axles.rear.toFixed(4)}, 0.327));
+          cavity = max(step(ax, 0.762) * step(f, 0.402) * step(vDP.y, 0.66), step(ax, 0.785) * step(r, 0.392) * step(vDP.y, 0.60));
+          vec2 m = vec2(ax / ${axles.mouthA}, abs(vDP.y - ${axles.mouthY}) / ${axles.mouthB}); m *= m;
+          cavity = max(cavity, step(dot(m, m), 0.94) * step(vDP.z, ${(axles.mouth + 0.012).toFixed(4)} - 0.5 * ax * ax) * step(1.0, vDP.z));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.006), cavity);
+          // the cabin side of the same shell: leather door panels with sewn
+          // pleats, carpet on the floor, the kick panels and the toe board
+          float cabin = step(ax, 0.7) * step(0.32, vDP.y) * step(vDP.y, 0.85) * step(-1.01, vDP.z) * step(vDP.z, 0.7) * step(0.44, r);
+          float rug = max(step(vDP.y, 0.45), step(0.24, vDP.z));
+          float pleat = smoothstep(0.0, 0.1, abs(fract(vDP.z * 15.0) - 0.5)) * 0.35 + 0.65;
+          pleat = mix(1.0, pleat, step(0.56, vDP.y) * step(vDP.y, 0.74) * step(vDP.z, 0.1));
+          vec3 lining = mix(uTrim * pleat, uRug * (0.75 + 0.5 * fhash(floor(vDP * 260.0))), rug);
+          diffuseColor.rgb = mix(diffuseColor.rgb, lining, cabin * (1.0 - cavity));
+          metalnessCabin = 1.0 - cabin; cavity = max(cavity, cabin); }
 
         float dmg = clamp(vDmg, 0.0, 1.0);
         float sa = vScr, run = cos(sa) * vDP.x + sin(sa) * vDP.z;
@@ -92,6 +113,7 @@ export function patchPaint(mat, axles) {
         float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
         // slight edge darkening of the lacquer on surfaces turning away
         material.diffuseColor *= 1.0 - 0.12 * pow(1.0 - ndv, 3.0);
+        material.clearcoat *= 1.0 - cavity; material.roughness = mix(material.roughness, 1.0, cavity); material.specularColor *= 1.0 - cavity;
         material.clearcoat *= (1.0 - clamp(vDmg * 1.5, 0.0, 1.0)) * (1.0 - primer);`);
   });
 }
@@ -111,9 +133,55 @@ export function patchChrome(mat) {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float scratchLine = step(0.9, fhash(vec3(floor(vDP.y * 1400.0), floor(vDP.x * 40.0), floor(vDP.z * 40.0))));
         float chromeDust = vnoise(vDP * 35.0);
-        roughnessFactor = max(roughnessFactor, 0.11) + 0.035 * scratchLine + 0.03 * chromeDust;`)
+        roughnessFactor = max(roughnessFactor, 0.045) + 0.02 * scratchLine + 0.03 * chromeDust;`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
-        gl_FragColor.rgb = max(gl_FragColor.rgb, vec3(0.045, 0.047, 0.05));`);
+        gl_FragColor.rgb = max(gl_FragColor.rgb, vec3(0.008, 0.009, 0.012));`);
+  });
+}
+
+// world to car, shared by every car material and refreshed each frame
+export const carFrame = { value: new THREE.Matrix4() };
+
+// What a real car mirrors and a cube map taken above it cannot: the dark
+// road under its own sills, and its own body in the bumpers. Both are found by
+// following the reflected ray in the car's frame. Paint also takes a greyer
+// ambient light, because open shade is filled by road and dust, not only sky.
+export function patchSurround(mat, paint) {
+  mat.userData.surround = paint ? 'paint' : 'metal';
+  patch(mat, (sh) => {
+    sh.uniforms.uCarInv = carFrame;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform mat4 uCarInv;
+        float underCar(vec2 q) {
+          vec2 e = abs(q - vec2(0.0, -0.27)) - vec2(0.62, 1.8);
+          return 1.0 - smoothstep(0.0, 0.42, length(max(e, 0.0)));
+        }
+        float seenByCar(vec3 p, vec3 d) {
+          float k = 1.0;
+          if (d.y < -0.02) k = mix(1.0, 0.1, underCar(p.xz - d.xz * (p.y / d.y)));
+          ${paint ? '' : `// the body as an ellipsoid; rays that start inside it are on its skin
+          vec3 h = vec3(0.8, 0.45, 2.08), o = (p - vec3(0.0, 0.56, -0.27)) / h, v = d / h;
+          float a = dot(v, v), b = dot(o, v), c = dot(o, o) - 1.0, q = b * b - a * c;
+          if (c > 0.0 && b < 0.0) k *= mix(1.0, 0.22, smoothstep(0.0, 0.25 * a, q));`}
+          return k;
+        }`)
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+        {
+          mat3 toWorld = transpose(mat3(viewMatrix));
+          vec3 cp = (uCarInv * vec4(cameraPosition - toWorld * vViewPosition, 1.0)).xyz;
+          mat3 toCar = mat3(uCarInv) * toWorld;
+          vec3 cn = toCar * normal;
+          float mirrorSeen = seenByCar(cp, toCar * reflect(-geometryViewDir, normal));
+          radiance *= mirrorSeen;
+          #ifdef USE_CLEARCOAT
+            clearcoatRadiance *= mirrorSeen;
+          #endif
+          float low = underCar(cp.xz + cn.xz * 0.5) * (1.0 - smoothstep(0.1, 0.75, cp.y)) * (0.55 - 0.45 * cn.y);
+          iblIrradiance *= 1.0 - 0.75 * clamp(low, 0.0, 1.0);
+          ${paint ? `radiance = mix(vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), radiance, 0.55) * 1.25;
+          iblIrradiance = mix(vec3(dot(iblIrradiance, vec3(0.2126, 0.7152, 0.0722))), iblIrradiance, 0.5) * 1.25;` : ''}
+        }`);
   });
 }
 
@@ -128,7 +196,7 @@ export function makeTyreMaterial() {
     for (let j = 0; j < h; j += 6) { x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(0, j, w, 1); }
   }));
   bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
-  const mat = new THREE.MeshStandardMaterial({ color: 0x1c1b1a, roughness: 0.92, bumpMap: bump, bumpScale: 0.12 });
+  const mat = new THREE.MeshStandardMaterial({ color: 0x2b2724, roughness: 0.86, bumpMap: bump, bumpScale: 0.04 });
   mat.userData.finishKey = 'tyre';
   patch(mat, (sh) => {
     sh.vertexShader = sh.vertexShader
@@ -139,8 +207,13 @@ export function makeTyreMaterial() {
         varying vec3 vDP;
         ${GLSL_NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float dustD = vnoise(vDP * 140.0);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.33, 0.29), 0.22 * smoothstep(0.55, 0.85, dustD));`);
+        float wheelR = length(vDP.yz), ax = abs(vDP.x), px = fwidth(vDP.y) + fwidth(vDP.z);
+        float turn = atan(vDP.y, vDP.z) * 11.459; // 72 sipes to the turn
+        // sipes across the ribs, and the notched shoulder
+        float sipe = smoothstep(0.32, 0.42, abs(fract(turn + ax * 30.0) - 0.5)) * smoothstep(0.297, 0.302, wheelR);
+        diffuseColor.rgb *= 1.0 - 0.75 * sipe * (1.0 - smoothstep(0.004, 0.012, px)) - 0.2 * smoothstep(0.004, 0.012, px) * smoothstep(0.297, 0.302, wheelR);
+        // a little dry dust, thicker low on the tread, never in speckles
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.23, 0.2, 0.165), 0.1 + 0.1 * vnoise(vDP * 14.0));`);
   });
   return mat;
 }
@@ -166,18 +239,3 @@ export function patchLeather(mat) {
   });
 }
 
-// Headlamp reflector: faceted reflector behind the glass, facets read as
-// fine rings of roughness on the lamp's axis.
-export function patchReflector(mat) {
-  mat.userData.finishKey = 'reflector';
-  patch(mat, (sh) => {
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vDP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDP = position;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vDP;')
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        float facet = 0.5 + 0.5 * sin(atan(vDP.y, vDP.x) * 22.0);
-        roughnessFactor += 0.05 * facet * step(vDP.z, -0.004);`);
-  });
-}

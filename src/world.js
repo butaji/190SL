@@ -4,7 +4,7 @@ import { wind } from './weather.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, smooth, noise, fbm, rng, canvasTex } from './util.js';
-import { terrainMaterial, addWorldDetail } from './pbr.js';
+import { terrainMaterial, addWorldDetail, NOISE } from './pbr.js';
 import { buildGI, patchGI, patchAerial, SUN } from './gi.js';
 
 const SIZE = 3800, N = 720, CELL = SIZE / N, HALF = SIZE / 2;
@@ -30,12 +30,33 @@ export const PLACES = [
   { name: 'Col des Cigales', x: -1230, z: -260, kind: 'pass' },
 ];
 
-// Value noise and fbm for shader-side albedo breakup (no extra textures).
-const BREAKUP_GLSL = /* glsl */`
-  float bkHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float bkNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-    return mix(mix(bkHash(i), bkHash(i+vec2(1,0)), f.x), mix(bkHash(i+vec2(0,1)), bkHash(i+vec2(1,1)), f.x), f.y); }
-  float bkFbm(vec2 p){ return 0.55*bkNoise(p) + 0.3*bkNoise(p*2.03+vec2(5.2,1.3)) + 0.15*bkNoise(p*4.1+vec2(1.7,9.2)); }
+// Albedo breakup from the shared noise texture.
+const BREAKUP_GLSL = NOISE + /* glsl */`
+  float bkNoise(vec2 p){ return pbN(p + 17.3); }
+  float bkFbm(vec2 p){ return pbFbm(p); }
+`;
+// Garrigue on the hills: one dome-shaped shrub per cell, with its own lit and
+// shaded side and a cast shadow, at no geometry cost. Real bushes stand near
+// the camera; from there to the horizon this takes over, and it settles to
+// its average tone where a shrub becomes smaller than a pixel.
+const SCRUB_GLSL = /* glsl */`
+  vec4 scrub(vec2 q, float cell, float cover, vec3 sun) {
+    // bend the grid and gather the shrubs in thickets, so no rows show
+    float w1 = pbN(q / cell * 0.55), w2 = pbN(q.yx / cell * 0.55 + 31.0);
+    vec2 g = q / cell + (vec2(w1, w2) - 0.5) * 1.7, id = floor(g), f = fract(g);
+    cover *= 0.62 + 0.8 * smoothstep(0.36, 0.6, pbFbm(q / cell * 0.21));
+    vec2 h = textureLod(tNoise, (id + 0.5) / 256.0, 0.0).ba, k = textureLod(tNoise, (id + 101.5) / 256.0, 0.0).ba;
+    float r = 0.34 + 0.20 * k.y, there = step(k.x, cover);
+    vec2 c = 0.5 + (h - 0.5) * (1.0 - 1.9 * r), d = (f - c) / r;
+    float wob = 0.65 + 0.85 * pbN(q / cell * 5.5);
+    vec2 gx = dFdx(g), gy = dFdy(g);
+    float px = sqrt(abs(gx.x * gy.y - gx.y * gy.x)), soft = 0.14 + px / r;
+    float body = there * (1.0 - smoothstep(1.0 - soft, 1.0 + soft, length(d) / wob));
+    vec2 off = sun.xz / max(sun.y, 0.3) * 0.75;
+    float shade = there * (1.0 - smoothstep(0.8, 1.25, length(d + off) / wob)) * (1.0 - body);
+    float far = smoothstep(0.45, 1.2, px), mean = cover * 0.5;
+    return vec4(d * body * (1.0 - far) * (0.6 + 0.8 * k.y), mix(body, mean, far), mix(shade, mean * 0.8, far));
+  }
 `;
 
 // Terrain albedo: dry straw, maquis, bare limestone and red earth on the
@@ -46,8 +67,8 @@ function terrainDetail(mat, desert) {
   mat.onBeforeCompile = function (sh, renderer) {
     prev.call(this, sh, renderer);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + BREAKUP_GLSL)
-      .replace('#include <lights_fragment_begin>', `
+      .replace('#include <common>', '#include <common>\n' + BREAKUP_GLSL + SCRUB_GLSL)
+      .replace('#include <lights_physical_fragment>', `
         {
           vec2 q = vGIW.xz;
           float big = bkFbm(q / 430.0 + 3.0);
@@ -60,12 +81,23 @@ function terrainDetail(mat, desert) {
           base *= mix(vec3(1.0), vec3(0.8, 0.85, 0.74), maquis * 0.55);
           base = mix(base, base * vec3(1.14, 1.04, 0.84), straw * 0.45);
           base = mix(base, base * vec3(1.18, 0.92, 0.8), bare * 0.35);
-          base = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.5);
+          base = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.9);
           base *= 0.88 + 0.24 * fine;
           base *= mix(1.0, 0.86, smoothstep(40.0, 180.0, vGIW.y) * ${desert ? "0.0" : "1.0"});
+          float eye = distance(vGIW, cameraPosition), open = (1.0 - ws) * (1.0 - 0.7 * bare) * (1.0 - 0.6 * wr);
+          float thick = clamp(0.78 + 0.5 * maquis + 0.5 * (big - 0.5) - 0.4 * straw, 0.0, 1.0) * open;
+          vec4 low = scrub(q, 3.3, thick * ${desert ? '0.35' : '0.95'}, giSun) * smoothstep(38.0, 85.0, eye);
+          vec4 tall = scrub(q + 71.0, 9.5, (0.25 + 0.75 * maquis) * open * ${desert ? '0.0' : '0.8'}, giSun) * smoothstep(240.0, 420.0, eye);
+          float tuft = 0.75 + 0.5 * bkNoise(q * 1.9);
+          base *= 1.0 - 0.28 * thick * smoothstep(60.0, 160.0, eye);
+          base *= 1.0 - 0.5 * max(low.w, tall.w);
+          base = mix(base, vec3(${desert ? '0.13, 0.125, 0.075' : '0.050, 0.062, 0.026'}) * tuft, low.z * 0.92);
+          base = mix(base, vec3(0.032, 0.044, 0.02) * tuft, tall.z * 0.92);
+          vec2 dome = low.xy + tall.xy;
+          normal = normalize(normal + (viewMatrix * vec4(dome.x, 0.0, dome.y, 0.0)).xyz * 0.42);
           diffuseColor.rgb = base;
         }
-        #include <lights_fragment_begin>`);
+        #include <lights_physical_fragment>`);
   };
   mat.customProgramCacheKey = function () { return (key ? key.call(this) : 'terrain') + '+detail'; };
   return mat;
@@ -83,7 +115,7 @@ function roadDetail(mat) {
       .replace('#include <project_vertex>', '#include <project_vertex>\n vLat = aLat;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vLat;\n' + BREAKUP_GLSL)
-      .replace('#include <lights_fragment_begin>', `
+      .replace('#include <lights_physical_fragment>', `
         {
           float tracks = exp(-pow((abs(vLat) - 1.2) / 0.35, 2.0)) + exp(-pow((abs(vLat) - 2.6) / 0.35, 2.0));
           float edge = smoothstep(3.1, 3.7, abs(vLat));
@@ -92,9 +124,10 @@ function roadDetail(mat) {
           diffuseColor.rgb *= tone * (1.0 - 0.06 * tracks) * (1.0 - 0.1 * patchMask);
           // the outer strip is gravel and rolled earth
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.35, 1.25, 1.05), edge * 0.7);
-          roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.72, tracks * (1.0 - edge));
+          diffuseColor.rgb = min(diffuseColor.rgb * mix(vec3(1.5, 1.45, 1.36), vec3(0.95, 0.96, 1.02), edge), vec3(0.72));
+          roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.8, tracks * (1.0 - edge));
         }
-        #include <lights_fragment_begin>`);
+        #include <lights_physical_fragment>`);
   };
   mat.customProgramCacheKey = function () { return (key ? key.call(this) : 'road') + '+road'; };
   return mat;
@@ -238,7 +271,7 @@ export class World {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position.array, col = new Float32Array(V * V * 3), uv = geo.attributes.uv.array, spl = new Float32Array(V * V * 3);
     const c = new THREE.Color();
-    const sand = new THREE.Color(0xd2c3a2), rock = new THREE.Color(0xbdb5a3), red = new THREE.Color(0x8d5b44), dry = new THREE.Color(0x938a68), green = new THREE.Color(0x5f6446), dark = new THREE.Color(0x3f4533), dust = new THREE.Color(0xaaa089), straw = new THREE.Color(0xa99a74);
+    const sand = new THREE.Color(0xd2c3a2), rock = new THREE.Color(0xbdb5a3), red = new THREE.Color(0xa5653f), dry = new THREE.Color(0x938a68), green = new THREE.Color(0x5f6446), dark = new THREE.Color(0x3f4533), dust = new THREE.Color(0xaaa089), straw = new THREE.Color(0xa99a74);
     for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
       const k = j * V + i, x = -HALF + i * CELL, z = -HALF + j * CELL, y = hgt[k];
       pos[k * 3 + 1] = y;
@@ -250,7 +283,7 @@ export class World {
       c.copy(green).lerp(dry, clamp(0.5 + n1 * 1.4, 0, 1)).lerp(dark, clamp(n2 * 0.6, 0, 0.5)).lerp(straw, clamp(-n1 * 2 - 0.2, 0, 0.6));
       const coastD = coastZ(x) - z;
       const rockAmt = smooth(0.55, 0.95, slope);
-      c.lerp(coastD < 260 && noise(x / 400, 1) > -0.2 ? red : rock, rockAmt);
+      c.lerp(coastD < 330 && noise(x / 400, 1) > -0.45 ? red : rock, rockAmt);
       if (y < 2.6) c.copy(sand).lerp(rock, smooth(0.3, 0.7, slope));
       if (y < 0.2) c.multiplyScalar(0.8);
       const dustAmt = rd[k] < ROAD_W + 4 ? 1 - smooth(ROAD_W + 1, ROAD_W + 4, rd[k]) : 0;
@@ -317,8 +350,10 @@ export class World {
         const edge = 44 + noise(1.4,y*0.021)*5 + random()*5;
         x.fillStyle = '#a79a7c'; x.fillRect(0,y,edge,1); x.fillRect(w-edge,y,edge,1);
         x.fillStyle = 'rgba(232,225,205,'+(0.57+random()*0.28)+')';
-        for (const offset of [55,w-55]) x.fillRect(offset-3+random(),y,6+random(),1);
-        if (y % (h/4) < (h/4)*(this.desert ? 0.61 : 0.42)) x.fillRect(w/2-4+random(),y,8+random(),1);
+        // French corniche: three-metre strokes, both on the axis and the edges
+        const stroke = this.desert ? y % (h/4) < h/4*0.61 : y % (h/10) < h/10*0.47;
+        if (this.desert || (y + h/20) % (h/10) < h/10*0.47) for (const offset of [55,w-55]) x.fillRect(offset-3+random(),y,6+random(),1);
+        if (stroke) x.fillRect(w/2-3+random(),y,6+random(),1);
       }
       for (let i=0; i<11000; i++) {
         x.fillStyle = random()>0.45 ? '#635e55' : '#968d7b';
@@ -328,11 +363,11 @@ export class World {
       // Break up the paint and cut fine branching seams through the aggregate.
       x.fillStyle='rgba(72,67,61,.47)';
       for (let i=0;i<18000;i++) x.fillRect(random()*w,random()*h,random()*4,1+random()*6);
-      x.strokeStyle='rgba(35,32,29,.56)';
-      for (let i=0;i<42;i++) {
+      x.strokeStyle='rgba(48,45,41,.42)';
+      for (let i=0;i<30;i++) {
         let a=random()*w, b=random()*h;
         const drift=random()*6-3;
-        x.lineWidth=.5+random()*1.8;
+        x.lineWidth=.4+random()*.7;
         x.beginPath(); x.moveTo(a,b);
         for (let j=0;j<26;j++) {
           a+=drift+random()*10-5; b+=random()*7;

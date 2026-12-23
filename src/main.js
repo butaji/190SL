@@ -12,13 +12,11 @@ import { LensPass, TyreMarks } from './fx.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Collection, tours } from './souvenirs.js';
 import { badges } from './badges.js';
 import { TyreEffects } from './tyres.js';
 import { Rain } from './rain.js';
+import { carFrame } from './finish.js';
 import { CarReflections } from './reflections.js';
 import { Car, SHIFT, DIM } from './car.js';
 import { patchProps } from './gi.js';
@@ -113,59 +111,14 @@ composer.setPixelRatio(1);
 const scenePass=new RenderPass(scene,camera);
 composer.addPass(scenePass);
 const optics = addOptics(composer, camera);
-// lens flare, added to the HDR image after the optics pass, occluded by its depth
-const lens = new LensPass(camera);
+// Everything the camera does to the light, in one step: lens flare, glare
+// scattered in the glass, exposure, film curve and grading. Edges are
+// smoothed last, straight to the screen.
+const lens = new LensPass(camera, renderer);
 lens.depth = () => optics.input.depthTexture;
 composer.addPass(lens);
-composer.addPass(new OutputPass());
-// bloom on the tone-mapped image so only genuinely bright things glow
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.3, 0.5, 0.82);
-composer.addPass(bloom);
-const grade = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, warmth: { value: 0.5 }, vig: { value: 0.2 }, fringe: { value: 1 }, flash: { value: 0 }, blink: { value: 0 }, sharp: { value: 0 }, px: { value: new THREE.Vector2() } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float time, warmth, vig, fringe, flash, blink, sharp; uniform vec2 px; varying vec2 vUv;
-    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + time) * 43758.5453); }
-    void main(){
-      // lateral colour of a simple lens: red and blue land a little apart towards the edges
-      vec2 dd = (vUv - 0.5) * dot(vUv - 0.5, vUv - 0.5) * 0.012 * fringe;
-      vec3 c = vec3(texture2D(tDiffuse, vUv + dd).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - dd).b);
-      // Contrast-adaptive sharpening when the scene is drawn below the
-      // screen's density: restores edges, backing off where contrast is
-      // already high so it does not ring.
-      if (sharp > 0.0) {
-        vec3 n = texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb, s = texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb;
-        vec3 e = texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb, w = texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb;
-        vec3 mn = min(c, min(min(n, s), min(e, w))), mx = max(c, max(max(n, s), max(e, w)));
-        vec3 k = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, 1e-3), 0.0, 1.0)) * sharp * -0.2;
-        c = clamp((c + (n + s + e + w) * k) / (1.0 + 4.0 * k), 0.0, 1.0);
-      }
-      // gentle film curve + split toning: warm highlights, teal-ish shadows
-      float l = dot(c, vec3(0.299,0.587,0.114));
-      c = mix(c, c * vec3(1.06, 1.0, 0.9), warmth * smoothstep(0.35, 1.0, l));
-      c = mix(c, c * vec3(0.92, 1.0, 1.06), warmth * 0.6 * (1.0 - smoothstep(0.0, 0.35, l)));
-      c = mix(vec3(l), c, 1.025);
-      c = c * 1.03 - 0.008;
-      vec2 d = vUv - 0.5; c *= 1.0 - vig * dot(d, d) * 0.9;
-      // a hard knock: blood rushes to the edges of vision
-      if (flash > 0.0) {
-        float gl = flash * (0.12 + 0.88 * smoothstep(0.02, 0.38, dot(d, d)));
-        c *= vec3(1.0, 1.0 - 0.3 * gl, 1.0 - 0.32 * gl); c += vec3(0.07, 0.0, 0.0) * gl;
-      }
-      // and on the worst ones the eyes shut for a moment: soft lids, the
-      // upper one travelling further, both curving down to the temples
-      if (blink > 0.0) {
-        float e = 4.0 * d.x * d.x, gap = 1.0 - blink, soft = 0.09 + 0.06 * gap;
-        float up = 0.45 - 0.05 * e + gap * (0.75 - 0.25 * e), lo = 0.45 - 0.05 * e - gap * (0.62 - 0.2 * e);
-        float open = (1.0 - smoothstep(up - soft, up + soft, vUv.y)) * smoothstep(lo - soft, lo + soft, vUv.y);
-        c *= open * open * (1.0 - 0.3 * blink);
-      }
-      c += (h(vUv * 931.7 + floor(time * 24.0)) - 0.5) * 0.006;
-      gl_FragColor = vec4(c, 1.0);
-    }`,
-});
-composer.addPass(grade);
+const grade = lens.mat;
+optics.fxaa.needsSwap = false; // the scene must always land in the buffer with the depth
 composer.addPass(optics.fxaa);
 let updateShadows;
 const stats=profiler(renderer,composer,()=>{
@@ -174,8 +127,7 @@ const stats=profiler(renderer,composer,()=>{
     if(o.isMesh) active+=o.isInstancedMesh?o.count:1;
   });
   const targets=[composer.readBuffer,composer.writeBuffer,optics.input,sky.envRT,
-    reflections.mirror,reflections.target,bloom.renderTargetBright,
-    ...bloom.renderTargetsHorizontal,...bloom.renderTargetsVertical];
+    reflections.mirror,reflections.target,...lens.glow];
   const bytes=estimateBytes(scene,targets,[...Object.values(TEX),optics.history],renderer);
   const {mb,goal}=profiles[activeTier];
   return {tier:activeTier,mb,goal,active,bytes,input:optics.input};
@@ -222,7 +174,6 @@ function applyTier() {
   streamMaps?.(tiers.indexOf(name),world.desert);
   const q = profiles[name];
   if (previous?.cube !== q.cube) reflections.configure(q.cube);
-  bloom.enabled = name !== 'Low';
   updateShadows?.setSize?.(q.shadow);
   const samples=cfg.quality==='Auto' && meter.scale<1 ? 0 : Math.min(renderer.capabilities.maxSamples,q.samples);
   if (composer.readBuffer.samples !== samples) {
@@ -910,6 +861,7 @@ $('#repair').addEventListener('click', repairCar);
 function placeCar(dt) {
   car.root.position.set(vehicle.x, vehicle.y, vehicle.z);
   car.root.rotation.set(-vehicle.pitch, vehicle.yaw, vehicle.roll, 'YXZ');
+  car.root.updateMatrix(); carFrame.value.copy(car.root.matrix).invert();
   const [fl,fr,rl,rr] = car.damage.wheels;
   const sag = Math.max(fl,fr,rl,rr);
   car.body.rotation.set(vehicle.susp.pitch+0.035*(fl+fr-rl-rr),0,vehicle.susp.roll+0.054*(fr+rr-fl-rl));
@@ -1085,7 +1037,7 @@ function updateFx(dt, lightsOn) {
     const glass = car.wsCorners.map((p) => { tmpV.copy(p).applyMatrix4(m).project(camera); return new THREE.Vector2(tmpV.x * 0.5 + 0.5, tmpV.y * 0.5 + 0.5); });
     tmpV.copy(camera.position).addScaledVector(sky.sunDir, 1000).project(camera);
     const facing = smooth(0.05, 0.75, sky.sunDir.dot(fwd)) * (tmpV.z < 1 ? 1 : 0.4);
-    lens.setVeil(facing * sunUp, sky.sun.color.clone().multiplyScalar(sky.sun.intensity * 0.7), new THREE.Vector2(tmpV.x * 0.5 + 0.5, tmpV.y * 0.5 + 0.5), glass);
+    lens.setVeil(facing * sunUp, sky.sun.color.clone().multiplyScalar(sky.sun.intensity * 0.38), new THREE.Vector2(tmpV.x * 0.5 + 0.5, tmpV.y * 0.5 + 0.5), glass);
   } else lens.setVeil(0);
   // the headlamps' light hangs in the night air
   car.updateBeams(camera.position, lightsOn ? smooth(0.25, 0.95, night) : 0);
@@ -1175,8 +1127,7 @@ function frame() {
   car.contactShadow.material.opacity = 0.75 * (1 - sky.night * 0.6);
   grade.uniforms.time.value = (grade.uniforms.time.value + dt) % 100;
   grade.uniforms.warmth.value = lerp(0.45, 0.2, sky.night);
-  bloom.strength = lerp(0.12, 0.5, sky.night);
-  bloom.threshold = lerp(0.97, 0.72, sky.night);
+  grade.uniforms.glow.value = lerp(0.035, 0.075, sky.night);
   stats.mark('Reflections');
   if (warm) reflections.update(sky.time, mode === 'drive' && !guided && camMode === 'cockpit', activeTier, raining);
   const cinematic = mode === 'garage' || camMode === 'cinema';

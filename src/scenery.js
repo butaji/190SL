@@ -129,7 +129,7 @@ function treeGeoms() {
     const trunk = trunkGeo(0.1, 0.16, 1.2, 8, 0.25);
     // sprays rise from the trunk: cards hug the surface and stand near-vertical
     const at = (r) => { const t = Math.pow(r(), 0.85) * 0.97, a = r() * Math.PI * 2, rr = prof(t) * (0.75 + r() * 0.35); return [new THREE.Vector3(Math.cos(a) * rr, t * 10 + 0.8, Math.sin(a) * rr), new THREE.Vector3(Math.cos(a), 0.25, Math.sin(a)).normalize()]; };
-    T.cypress = { parts: [[shrink(canopyAO(colorize(clean(c), 0x2c3a20), 1, 8), 0.55, 0.4)], [colorize(clean(trunk), 0x6b665c)], [cards([{ at, n: 260 }], 0, 0.78, 3, 0x3a4a33, 3, 0.2, true)]], mats: ['core', 'bark', 'leaf'], r: 0.5 };
+    T.cypress = { parts: [[shrink(canopyAO(colorize(clean(c), 0x2c3a20), 1, 8), 0.55, 0.4)], [colorize(clean(trunk), 0x6b665c)], [cards([{ at, n: 260 }], 0, 0.78, 3, 0x343f2a, 3, 0.2, true)]], mats: ['core', 'bark', 'leaf'], r: 0.5 };
   }
   // stone (umbrella) pine: flat-topped tiers of leaf cards on their shells.
   // No solid core: sky shows through, and branches read through the gaps.
@@ -167,9 +167,9 @@ function treeGeoms() {
       limb(elbow, end.clone().add(new THREE.Vector3(1.4, 0, -1)), 0.08, 0.032);
     }
     // sunlit outer cards on each tier's shell, fewer darker cards inside for depth
-    const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.8, 1.0]), n: 60 }));
+    const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.72, 1.06]), n: 74 }));
     const inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.3, 0.8]), n: 20 }));
-    T.pine = { parts: [wood, [cards(outer, 0, 1.45, 0, 0x65773c, 5), cards(inner, 0, 1.3, 0, 0x55672f, 9)]], mats: ['bark', 'leaf'], r: 0.45 };
+    T.pine = { parts: [wood, [cards(outer, 0, 1.45, 0, 0x545f3a, 5, 1.5), cards(inner, 0, 1.4, 0, 0x3c472a, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
   }
   // olive
   {
@@ -183,7 +183,7 @@ function treeGeoms() {
     for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + Math.sin(p.getY(i) * 2.2) * 0.18);
     trunk.computeVertexNormals();
     const shells = bl.map((b) => ({ at: shell(b.c, b.r, [0.75, 1.0]), n: 60 }));
-    T.olive = { parts: [[colorize(clean(trunk), 0x9a948a)], [cards(shells, 0, 0.9, 2, 0x7d8a5f, 7)]], mats: ['bark', 'leaf'], r: 0.4 };
+    T.olive = { parts: [[colorize(clean(trunk), 0x9a948a)], [cards(shells, 0, 1.15, 2, 0x767d74, 7)]], mats: ['bark', 'leaf'], r: 0.4 };
   }
   // plane tree (platane): the village square and avenue tree
   {
@@ -194,12 +194,12 @@ function treeGeoms() {
       bl.push({ c: [x, y, z], r: [rad * 1.05, rad, rad * 1.05] });
     }
     const trunk = trunkGeo(0.3, 0.45, 10, 12, 0.35, 0.25);
-    T.plane = { parts: [[colorize(clean(trunk), 0xc9b8a6)], [cards(bl, 90, 1.5, 1, 0x4d6230, 13)]], mats: ['bark', 'leaf'], r: 0.55 };
+    T.plane = { parts: [[colorize(clean(trunk), 0xc9b8a6)], [cards(bl, 90, 1.7, 1, 0x56653a, 13)]], mats: ['bark', 'leaf'], r: 0.55 };
   }
   // garrigue scrub
   {
     const s = lumpy(new THREE.IcosahedronGeometry(0.9, 1).scale(1, 0.6, 1).translate(0, 0.35, 0), 0.3, 1.8, 1);
-    T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x63703a), 0, 0.8), 0.5, 0.5)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x788044, 17)]], mats: ['core', 'leaf'], r: 0 };
+    T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x63703a), 0, 0.8), 0.5, 0.5)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x59623a, 17)]], mats: ['core', 'leaf'], r: 0 };
   }
   // Canary palm
   {
@@ -217,32 +217,9 @@ function treeGeoms() {
   return T;
 }
 
-// Foliage: world-space noise breaks the canopy into leaf clumps and
-// scatters the normals so light dapples instead of showing facets.
+// The dark inside of a bush or cypress, seen between the leaf cards.
 let _foliage;
-function foliageMaterial() {
-  if (_foliage) return _foliage;
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFW;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vec4 fw = vec4(transformed,1.0);\n #ifdef USE_INSTANCING\n fw = instanceMatrix * fw;\n #endif\n vFW = (modelMatrix * fw).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vFW;
-      float fh(vec3 p){ return fract(sin(dot(p, vec3(17.1, 113.7, 59.3))) * 43758.5453); }
-      float fn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-        return mix(mix(mix(fh(i), fh(i+vec3(1,0,0)), f.x), mix(fh(i+vec3(0,1,0)), fh(i+vec3(1,1,0)), f.x), f.y),
-                   mix(mix(fh(i+vec3(0,0,1)), fh(i+vec3(1,0,1)), f.x), mix(fh(i+vec3(0,1,1)), fh(i+vec3(1,1,1)), f.x), f.y), f.z); }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-      float clump = fn(vFW * 1.3) * 0.6 + fn(vFW * 4.1) * 0.4;
-      diffuseColor.rgb *= 0.6 + 1.1 * clump;
-      if (clump < .31) discard;`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      vec3 jit = vec3(fn(vFW * 3.7), fn(vFW * 3.7 + 11.0), fn(vFW * 3.7 + 23.0)) - 0.5;
-      normal = normalize(normal + jit * 1.3);`);
-  };
-  _foliage = m;
-  return m;
-}
+const foliageMaterial = () => (_foliage ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
 
 export function buildScenery(world, scene) {
   const r = rng(1957);
@@ -471,13 +448,13 @@ export function buildScenery(world, scene) {
   // Irregular colonies of low evergreen scrub. Use an independent seed so
   // planting never changes obstacle positions or the village layout.
   const wild = rng(763);
-  for (let i = 0; i < R.length; i += 3) {
+  for (let i = 0; i < R.length; i += 2) {
     const p = R[i], side = wild() < 0.5 ? -1 : 1;
     const d = side * (7 + 54 * wild() ** 1.7);
     const cx = p.x + p.nx*d, cz = p.z + p.nz*d;
     if (noise(cx/31, cz/31) < -0.25 || houses.some(h => Math.hypot(h.x-cx,h.z-cz) < 12)) continue;
     const scale = 0.29 + wild()*0.72;
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 8; k++) {
       const x = cx + (wild()-0.5)*9, z = cz + (wild()-0.5)*6;
       const y = world.heightRaw(x,z);
       if (y < 2 || !freeOfRoad(x,z,2.1) || slopeAt(x,z) > 1.2) continue;
@@ -677,7 +654,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
   const tm = new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.22, side: THREE.DoubleSide, roughness: 0.95 });
   // lit like the ground they grow from, whichever side faces the camera
   tm.onBeforeCompile = (sh) => { sway(sh, 0.035); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); };
-  const cA = new THREE.Color(0x8c8a4a), cB = new THREE.Color(0x5f6c34), cC = new THREE.Color(0xb3a066), cc = new THREE.Color();
+  const cA = new THREE.Color(0x7d7747), cB = new THREE.Color(0x525a33), cC = new THREE.Color(0xa99868), cc = new THREE.Color();
   chunked(tufts, tg, tm, (m, it, i) => {
     tmpQ.setFromEuler(tmpE.set((scatter() - 0.5) * 0.2, it.a, (scatter() - 0.5) * 0.2));
     m.setMatrixAt(i, tmpM.compose(tmpP.set(it.x, it.y - 0.05, it.z), tmpQ, tmpS.set(it.s * 1.2, it.s, it.s * 1.2)));
@@ -753,10 +730,10 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
     for(const {far,parts,bounds,bush} of groves) {
       const d=Math.min(bounds.distanceToPoint(focus),bounds.distanceToPoint(lead));
       const show=d<(bush?490:960)*q && !behindRidge(world,eye,bounds);
-      const near=d<Math.max(150,260*q);
+      const near=d<(bush?95:135)*q;
       far.visible=show && !near;
       for(const {mesh,leaf} of parts) {
-        mesh.visible=show && near && (!leaf || d<105*q);
+        mesh.visible=show && near;
         mesh.castShadow=!bush && d<145 && (!leaf || d<42*q);
       }
     }
@@ -848,6 +825,9 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
       const s=.72+stoneRandom()*.51;
       tmpQ.setFromEuler(tmpE.set(.08*stoneRandom(),it.angle+(stoneRandom()-.5)*.39,(stoneRandom()-.5)*.28,'YXZ'));
       mesh.setMatrixAt(i,tmpM.compose(tmpP.set(it.x,it.y-.46,it.z),tmpQ,tmpS.set(s,1.26+it.rise*.49,s)));
+      // the corniche is cut through red porphyry, the hills behind through limestone
+      const v=.82+stoneRandom()*.3;
+      if(coastZ(it.x)-it.z<330) mesh.setColorAt(i,cc.setRGB(.98*v,.56*v,.36*v)); else mesh.setColorAt(i,cc.setRGB(v,v,v));
     },true);
   }
   tmpE.order = 'XYZ';

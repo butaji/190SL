@@ -5,19 +5,20 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { clamp, lerp, smooth, rng } from './util.js';
 import { setSun } from './gi.js';
 
+export const SUN_FULL = 7.2;
 const LAT = THREE.MathUtils.degToRad(43.5), DEC = THREE.MathUtils.degToRad(20);
 
 // keyed by sun elevation in degrees
 const KEYS = [
-  { e: -18, fog: 0x0a0f1e, hemiSky: 0x2a3a66, hemiGround: 0x0c0d12, light: 0x9fb4e0, exp: 0.95, amb: 0.5 },
-  { e: -8, fog: 0x2a2a44, hemiSky: 0x40446a, hemiGround: 0x1a1414, light: 0xa4a8d8, exp: 0.85, amb: 0.45 },
-  { e: -2, fog: 0x8a6a78, hemiSky: 0x8a7aa0, hemiGround: 0x3a2a24, light: 0xff9a6a, exp: 0.7, amb: 0.6 },
-  { e: 3, fog: 0xe2a27a, hemiSky: 0xb3a4b8, hemiGround: 0x5a4030, light: 0xffa060, exp: 0.6, amb: 0.75 },
-  { e: 10, fog: 0xe6c6a2, hemiSky: 0xbfc6d6, hemiGround: 0x6a5a40, light: 0xffd2a0, exp: 0.55, amb: 0.9 },
-  { e: 25, fog: 0xbfcfde, hemiSky: 0xb6cde6, hemiGround: 0x7a6a4c, light: 0xfff0dc, exp: 0.5, amb: 1 },
-  { e: 70, fog: 0xb4c8dc, hemiSky: 0xadc8ea, hemiGround: 0x7d6e50, light: 0xfffaf0, exp: 0.48, amb: 1 },
+  { e: -18, fog: 0x0a0f1e, hemiSky: 0x2a3a66, hemiGround: 0x0c0d12, light: 0x9fb4e0, exp: 1.4, amb: 0.5 },
+  { e: -8, fog: 0x2a2a44, hemiSky: 0x40446a, hemiGround: 0x1a1414, light: 0xa4a8d8, exp: 1.15, amb: 0.45 },
+  { e: -2, fog: 0x8a6a78, hemiSky: 0x8a7aa0, hemiGround: 0x3a2a24, light: 0xff9a6a, exp: 0.8, amb: 0.6 },
+  { e: 3, fog: 0xe2a27a, hemiSky: 0xb3a4b8, hemiGround: 0x5a4030, light: 0xffa060, exp: 0.68, amb: 0.75 },
+  { e: 10, fog: 0xe6c6a2, hemiSky: 0xbfc6d6, hemiGround: 0x6a5a40, light: 0xffd2a0, exp: 0.63, amb: 0.9 },
+  { e: 25, fog: 0xafcbe8, hemiSky: 0xb6cde6, hemiGround: 0x7a6a4c, light: 0xfff0dc, exp: 0.6, amb: 1 },
+  { e: 70, fog: 0xa6c6ea, hemiSky: 0xadc8ea, hemiGround: 0x7d6e50, light: 0xfffaf0, exp: 0.58, amb: 1 },
 ];
-const cA = new THREE.Color(), cB = new THREE.Color();
+const cA = new THREE.Color(), cB = new THREE.Color(), roadGrey = new THREE.Color(0x8d8a84), ridgeTint = new THREE.Color(0.2, 0.24, 0.12);
 function sample(e, key) {
   let i = 0;
   while (i < KEYS.length - 2 && e > KEYS[i + 1].e) i++;
@@ -62,6 +63,8 @@ export class DaySky {
           return v;
         }`)
       .replace('gl_FragColor = vec4( retColor, 1.0 );', `
+        // after dusk the model turns brown: a moonlit sky is a deep, dim blue
+        retColor = mix(retColor, mix(vec3(0.020,0.030,0.062),vec3(0.005,0.009,0.026),pow(clamp(direction.y,0.0,1.0),0.5)), 1.0-smoothstep(-0.2,-0.06,vSunDirection.y));
         float day = smoothstep(-0.09,0.18,vSunDirection.y);
         float rise = smoothstep(-0.05,0.36,direction.y);
         vec3 clearSky = mix(vec3(1.23,1.76,2.35),vec3(0.14,0.53,1.34),rise);
@@ -87,8 +90,17 @@ export class DaySky {
           float elevation = asin(clamp(direction.y,0.,1.))*.63661977;
           vec2 polar = vec2(.598 + azimuth*.15915494, elevation);
           float daylight = smoothstep(.035,.44,vSunDirection.y);
-          vec3 photo = mix(texture2D(duskMap,polar).rgb*2.1,
-            texture2D(noonMap,polar).rgb*2.75,daylight);
+          vec3 photo = mix(texture2D(duskMap,polar).rgb*1.65,
+            texture2D(noonMap,polar).rgb*1.95,daylight);
+          // The Riviera's own sky, measured on photographs of the Esterel
+          // corniche: a clean azure that deepens overhead. The photographed
+          // sky only lends its clouds.
+          float whiteness = smoothstep(.62,.98,photo.r/max(photo.b,1e-3));
+          float up1 = clamp(direction.y,0.,1.);
+          vec3 azure = mix(vec3(.60,1.12,2.0),vec3(.125,.43,1.36),pow(up1,.42));
+          azure = mix(vec3(.98,1.36,1.9),azure,smoothstep(0.,.12,up1));
+          azure += vec3(.55,.52,.45)*pow(max(cosTheta,0.),9.);
+          photo = mix(photo,mix(azure,photo*1.35,whiteness*.55*smoothstep(.02,.3,up1)),daylight);
           float halo = pow(max(cosTheta,0.),90.);
           photo += vec3(1.,.77,.44)*halo*(.65+3.*sundisk);
           float altitude = smoothstep(-.11,.04,vSunDirection.y);
@@ -144,6 +156,12 @@ export class DaySky {
     this.envScene.add(this.envSky);
     this.envGround = new THREE.Mesh(new THREE.SphereGeometry(250, 16, 8, 0, Math.PI * 2, Math.PI / 2 + 0.02, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x40382c, side: THREE.BackSide }));
     this.envScene.add(this.envGround);
+    // a ragged line of trees and hills on the horizon: without it lacquer and
+    // chrome mirror a clean gradient and look like plastic
+    const ridge = new THREE.CylinderGeometry(240, 240, 40, 128, 1, true), rp = ridge.attributes.position;
+    for (let i = 0; i < rp.count; i++) if (rp.getY(i) > 0) { const a = Math.atan2(rp.getZ(i), rp.getX(i)); rp.setY(i, 14 + 7 * Math.sin(a * 3 + 1) + 5 * Math.sin(a * 11) + 5 * Math.sin(a * 29 + 2) * Math.sin(a * 5)); }
+    this.envRidge = new THREE.Mesh(ridge, new THREE.MeshBasicMaterial({ side: THREE.BackSide }));
+    this.envScene.add(this.envRidge);
     this.envNight = new THREE.Mesh(new THREE.SphereGeometry(300, 16, 8), new THREE.MeshBasicMaterial({ color: 0x060a16, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false }));
     this.envScene.add(this.envNight);
     this.pmrem = new THREE.PMREMGenerator(renderer);
@@ -191,8 +209,9 @@ export class DaySky {
     this.sun.position.copy(focus).addScaledVector(ld, 300);
     this.sun.target.position.copy(focus);
     const lc = sample(elev, 'light');
-    if (sunUp > 0.02) { this.sun.color.copy(lc); this.sun.intensity = 3.9 * sunUp * lerp(0.55, 1, smooth(0, 20, elev)); }
-    else { this.sun.color.set(0x9fb4e0); this.sun.intensity = 0.55 * night; }
+    if (sunUp > 0.02) { this.sun.color.copy(lc); // In clear air the sun gives about five times the light of the whole sky.
+      this.sun.intensity = SUN_FULL * sunUp * lerp(0.55, 1, smooth(0, 20, elev)); }
+    else { this.sun.color.set(0x9fb4e0); this.sun.intensity = 1.5 * night; }
     if (rain) this.sun.intensity *= 0.33;
     this.hemi.color.copy(sample(elev, 'hemiSky'));
     this.hemi.groundColor.copy(sample(elev, 'hemiGround'));
@@ -205,7 +224,7 @@ export class DaySky {
       sample(elev, 'exp') * (rain ? 1.08 : 1), dt ? 1-Math.exp(-dt*3) : 1);
 
     const e = this.env;
-    e.lightDir.copy(ld); e.lightCol.copy(this.sun.color).multiplyScalar(this.sun.intensity / 3);
+    e.lightDir.copy(ld); e.lightCol.copy(this.sun.color).multiplyScalar(this.sun.intensity / (sunUp > 0.02 ? 5.6 : 3));
     e.skyCol.copy(this.hemi.color).multiplyScalar(lerp(0.25, 1, 1 - night));
     e.fogCol.copy(fog); e.fogDensity = this.scene.fog.density; e.night = night; e.ambient = lerp(0.35, 1, 1 - night);
     e.elev = elev;
@@ -214,16 +233,18 @@ export class DaySky {
     this.envTimer += dt;
     const jump = Math.abs(this.time - this.lastEnvTime) > 0.25;
     setSun(ld, this.sun.color, this.sun.intensity);
-    this.scene.environmentIntensity = lerp(0.6, 0.25, night);
+    this.scene.environmentIntensity = lerp(lerp(0.95, 0.45, smooth(2, 26, elev)), 0.55, night);
     if ((this.envTimer > 1.2 && Math.abs(this.time - this.lastEnvTime) > 0.02) || jump) {
       this.envTimer = 0; this.lastEnvTime = this.time;
-      this.envGround.material.color.copy(this.hemi.groundColor).multiplyScalar(1.3);
+      // what chrome sees below the horizon is mostly sunlit road, a warm grey
+      this.envGround.material.color.copy(this.hemi.groundColor).lerp(roadGrey, 0.7 * sunUp).multiplyScalar(1.3);
+      this.envRidge.material.color.copy(this.envGround.material.color).multiply(ridgeTint);
       this.envNight.material.opacity = night * 0.97;
       const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 2000);
       if (this.envRT) this.envRT.dispose();
       this.envRT = rt;
       this.scene.environment = rt.texture;
-      this.scene.environmentIntensity = lerp(0.6, 0.25, night);
+      this.scene.environmentIntensity = lerp(lerp(0.95, 0.45, smooth(2, 26, elev)), 0.55, night);
     }
   }
 }

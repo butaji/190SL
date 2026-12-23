@@ -13,8 +13,9 @@ const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(positi
 // tested against the depth buffer with a ring of taps, so trees, the
 // windscreen frame or a house cut the flare off smoothly.
 export class LensPass extends Pass {
-  constructor(camera) {
+  constructor(camera, renderer) {
     super();
+    this.renderer = renderer; this.glow = [];
     this.camera = camera;
     this.needsSwap = true;
     this.srcA = Array.from({ length: NSRC }, () => new THREE.Vector4());
@@ -51,11 +52,18 @@ export class LensPass extends Pass {
         veil: { value: 0 }, veilCol: { value: new THREE.Color() }, sunUv: { value: new THREE.Vector2() },
         glass: { value: [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()] },
         tSmudge: { value: smudgeTexture() },
+        tGlow: { value: null }, glow: { value: 0.035 }, toneMappingExposure: { value: 1 },
+        time: { value: 0 }, warmth: { value: 0.5 }, vig: { value: 0.12 }, fringe: { value: 1 }, flash: { value: 0 }, blink: { value: 0 },
+        sharp: { value: 0 }, px: { value: new THREE.Vector2() },
       }),
       vertexShader: VERT,
       fragmentShader: `
         #include <packing>
-        uniform sampler2D tDiffuse, tDepth, tOcc, tSmudge;
+        uniform sampler2D tDiffuse, tOcc, tSmudge, tGlow;
+        uniform float glow, time, warmth, vig, fringe, flash, blink, sharp; uniform vec2 px;
+        ${THREE.ShaderChunk.tonemapping_pars_fragment}
+        float grain(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + time) * 43758.5453); }
+        vec3 squash(vec3 c){ return c / (1.0 + c); }
         uniform float near, far, aspect, veil; uniform vec3 veilCol; uniform vec2 sunUv; uniform vec2 glass[4];
         uniform vec4 srcA[${NSRC}], srcB[${NSRC}]; uniform int count;
         varying vec2 vUv;
@@ -66,7 +74,21 @@ export class LensPass extends Pass {
           return s;
         }
         void main(){
-          vec3 col = texture2D(tDiffuse, vUv).rgb;
+          // lateral colour of a good lens: a fraction of a pixel, only at the corners
+          vec2 dd = (vUv - 0.5) * dot(vUv - 0.5, vUv - 0.5) * 0.0022 * fringe;
+          vec3 col = vec3(texture2D(tDiffuse, vUv + dd).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - dd).b);
+          // Contrast-adaptive sharpening when the scene is drawn below the
+          // screen's density, on compressed light so highlights do not ring.
+          if (sharp > 0.0) {
+            vec3 n = squash(texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb), s = squash(texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb);
+            vec3 e = squash(texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb), w = squash(texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb), m = squash(col);
+            vec3 mn = min(m, min(min(n, s), min(e, w))), mx = max(m, max(max(n, s), max(e, w)));
+            vec3 k = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, 1e-3), 0.0, 1.0)) * sharp * -0.2;
+            m = clamp((m + (n + s + e + w) * k) / (1.0 + 4.0 * k), 0.0, 0.995);
+            col = m / (1.0 - m);
+          }
+          // every lens scatters a few percent of the light around its source
+          col = mix(col, texture2D(tGlow, vUv).rgb, glow);
           vec2 asp = vec2(aspect, 1.0);
           vec2 q = (vUv - 0.5) * asp;
           vec3 add = vec3(0.0);
@@ -111,7 +133,28 @@ export class LensPass extends Pass {
             vec3 s = texture2D(tSmudge, vUv * vec2(aspect * 0.8, 1.0) * 1.15).rgb;
             col += veilCol * veil * m * near2 * (0.01 + s.r * 0.35 + s.g * 0.18 + s.b * 0.25);
           }
-          gl_FragColor = vec4(col, 1.0);
+          // exposure and film
+          vec3 c = clamp(sRGBTransferOETF(vec4(ACESFilmicToneMapping(col), 1.0)).rgb, 0.0, 1.0);
+          // split toning: warm highlights, cooler shadows
+          float l = dot(c, vec3(0.299, 0.587, 0.114));
+          c = mix(c, c * vec3(1.05, 1.0, 0.92), warmth * smoothstep(0.35, 1.0, l));
+          c = mix(c, c * vec3(0.94, 1.0, 1.05), warmth * 0.6 * (1.0 - smoothstep(0.0, 0.35, l)));
+          vec2 d = vUv - 0.5; c *= 1.0 - vig * dot(d, d) * 0.9;
+          // a hard knock: blood rushes to the edges of vision
+          if (flash > 0.0) {
+            float gl = flash * (0.12 + 0.88 * smoothstep(0.02, 0.38, dot(d, d)));
+            c *= vec3(1.0, 1.0 - 0.3 * gl, 1.0 - 0.32 * gl); c += vec3(0.07, 0.0, 0.0) * gl;
+          }
+          // and on the worst ones the eyes shut for a moment: soft lids, the
+          // upper one travelling further, both curving down to the temples
+          if (blink > 0.0) {
+            float e = 4.0 * d.x * d.x, gap = 1.0 - blink, soft = 0.09 + 0.06 * gap;
+            float up = 0.45 - 0.05 * e + gap * (0.75 - 0.25 * e), lo = 0.45 - 0.05 * e - gap * (0.62 - 0.2 * e);
+            float open = (1.0 - smoothstep(up - soft, up + soft, vUv.y)) * smoothstep(lo - soft, lo + soft, vUv.y);
+            c *= open * open * (1.0 - 0.3 * blink);
+          }
+          c += (grain(vUv * 931.7 + floor(time * 24.0)) - 0.5) * 0.006;
+          gl_FragColor = vec4(c, 1.0);
         }`,
       depthTest: false, depthWrite: false,
     });
@@ -149,13 +192,10 @@ export class LensPass extends Pass {
       n++;
     }
     this.count = n;
-    // nothing to add: skip the pass (and its full-screen copy) altogether
-    this.enabled = n > 0 || this.mat.uniforms.veil.value > 0;
   }
 
   setVeil(amount, col, sunUv, glassUv) {
     this.mat.uniforms.veil.value = amount;
-    if (amount > 0) this.enabled = true;
     if (amount > 0) { this.mat.uniforms.veilCol.value.copy(col); this.mat.uniforms.sunUv.value.copy(sunUv); glassUv.forEach((g, i) => this.mat.uniforms.glass.value[i].copy(g)); }
   }
 
@@ -170,26 +210,47 @@ export class LensPass extends Pass {
       this.occQuad.render(renderer);
     }
     u.tDiffuse.value = readBuffer.texture;
-    // Never draw into the target whose depth we are reading (a feedback
-    // loop): go through a target of our own and copy back instead.
-    if (!this.renderToScreen && writeBuffer.depthTexture && writeBuffer.depthTexture === u.tDepth.value) {
-      if (!this.tmp || this.tmp.width !== readBuffer.width || this.tmp.height !== readBuffer.height) {
-        this.tmp?.dispose();
-        this.tmp = new THREE.WebGLRenderTarget(readBuffer.width, readBuffer.height, { type: THREE.HalfFloatType, depthBuffer: false });
-      }
-      renderer.setRenderTarget(this.tmp);
-      this.quad.render(renderer);
-      this.copyMat ||= new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: VERT, fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = texture2D(t, vUv); }', depthTest: false, depthWrite: false });
-      this.copyQuad ||= new FullScreenQuad(this.copyMat);
-      this.copyMat.uniforms.t.value = this.tmp.texture;
-      renderer.setRenderTarget(readBuffer);
-      this.copyQuad.render(renderer);
-      this.needsSwap = false;
-      return;
-    }
-    this.needsSwap = true;
+    this.scatter(renderer, readBuffer);
+    u.tGlow.value = this.glow[0].texture;
+    u.toneMappingExposure.value = renderer.toneMappingExposure;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.quad.render(renderer);
+  }
+
+  // Light scattered inside the lens: shrink the picture step by step, then
+  // add the sizes back together on the way up. Starting at a quarter of the
+  // width, all of it costs less than one full-screen step.
+  scatter(renderer, src) {
+    const w = Math.ceil(src.width / 4), h = Math.ceil(src.height / 4), LEVELS = 5;
+    if (!this.glow.length || this.glow[0].width !== w || this.glow[0].height !== h) {
+      this.glow.forEach((t) => t.dispose());
+      this.glow = Array.from({ length: LEVELS }, (_, i) => new THREE.WebGLRenderTarget(Math.max(2, w >> i), Math.max(2, h >> i), { type: THREE.HalfFloatType, depthBuffer: false }));
+    }
+    this.down ||= new FullScreenQuad(new THREE.ShaderMaterial({
+      uniforms: { t: { value: null }, s: { value: new THREE.Vector2() }, first: { value: 0 } }, vertexShader: VERT, depthTest: false, depthWrite: false,
+      fragmentShader: `uniform sampler2D t; uniform vec2 s; uniform float first; varying vec2 vUv;
+        vec4 tap(vec2 o){ vec3 c = min(texture2D(t, vUv + o * s).rgb, vec3(60.0)); return vec4(c, 1.0) * mix(1.0, 1.0 / (1.0 + max(c.r, max(c.g, c.b))), first); }
+        void main(){ vec4 c = tap(vec2(-1, -1)) + tap(vec2(1, -1)) + tap(vec2(-1, 1)) + tap(vec2(1, 1)) + tap(vec2(0)) * 2.0; gl_FragColor = vec4(c.rgb / c.a, 1.0); }`,
+    }));
+    this.up ||= new FullScreenQuad(new THREE.ShaderMaterial({
+      uniforms: { t: { value: null }, s: { value: new THREE.Vector2() } }, vertexShader: VERT, depthTest: false, depthWrite: false,
+      transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      fragmentShader: `uniform sampler2D t; uniform vec2 s; varying vec2 vUv;
+        void main(){ vec3 c = texture2D(t, vUv + vec2(-1, -1) * s).rgb + texture2D(t, vUv + vec2(1, -1) * s).rgb + texture2D(t, vUv + vec2(-1, 1) * s).rgb + texture2D(t, vUv + s).rgb; gl_FragColor = vec4(c * 0.25, 0.55); }`,
+    }));
+    const auto = renderer.autoClear; renderer.autoClear = false;
+    let from = src;
+    this.glow.forEach((to, i) => {
+      const u = this.down.material.uniforms;
+      u.t.value = from.texture; u.s.value.set(1 / from.width, 1 / from.height); u.first.value = i ? 0 : 1;
+      renderer.setRenderTarget(to); this.down.render(renderer); from = to;
+    });
+    for (let i = LEVELS - 1; i > 0; i--) {
+      const u = this.up.material.uniforms, t = this.glow[i];
+      u.t.value = t.texture; u.s.value.set(0.75 / t.width, 0.75 / t.height);
+      renderer.setRenderTarget(this.glow[i - 1]); this.up.render(renderer);
+    }
+    renderer.autoClear = auto;
   }
 
   dispose() { this.occRT.dispose(); this.mat.dispose(); this.occMat.dispose(); this.quad.dispose(); this.occQuad.dispose(); }

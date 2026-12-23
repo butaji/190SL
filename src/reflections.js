@@ -8,7 +8,7 @@ export class CarReflections {
     this.scene = scene;
     this.car = car;
     this.materials = ['paint', 'paintPlain', 'hard', 'chrome', 'brushed', 'darkChrome',
-      'glass', 'head', 'clearLens', 'amber', 'tail'].map(k => car.mats[k]);
+      'glass', 'head', 'clearLens', 'turn', 'amber', 'tail'].map(k => car.mats[k]);
     this.materials.push(car.softPane.material, car.hardPane.material);
     this.rear = new THREE.PerspectiveCamera(22, 4, 0.1, 40000);
     this.mirror = new THREE.WebGLRenderTarget(512, 128, { type: THREE.HalfFloatType });

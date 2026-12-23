@@ -5,6 +5,8 @@ import { sway } from './weather.js';
 // add the grain, cracks, tiles and stones on top.
 import * as THREE from 'three';
 import { lite, texURL } from './device.js';
+import { rng } from './util.js';
+import { SUN } from './gi.js';
 
 export const TEX = {};
 const NAMES = ['grass', 'dry', 'rock', 'sand', 'asphalt', 'plaster', 'roof', 'stone', 'bark'];
@@ -40,7 +42,7 @@ export async function loadTextures(renderer) {
     TEX.outcrop = geo;
   }).catch(()=>{}));
   // Tree maps: CC0 Poly Haven pine twigs, island-tree leaf cards and pine bark (see tex/trees).
-  for (const [key, file] of [['leafAtlas', 'trees/leaf_atlas.webp'], ['treeBark', 'trees/bark.jpg'], ['treeBark_n', 'trees/bark_n.jpg']]) {
+  for (const [key, file] of [['leafAtlas', 'trees/crown_atlas.webp'], ['treeBark', 'trees/bark.jpg'], ['treeBark_n', 'trees/bark_n.jpg']]) {
     jobs.push(loader.loadAsync(texURL('tex/' + file)).then((t) => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso;
       if (key === 'leafAtlas') { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.colorSpace = THREE.SRGBColorSpace; }
@@ -191,16 +193,44 @@ export function detailMaterial(name, o = {}) {
   return m;
 }
 
-const NOISE = `
-  float pbH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float pbN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-    return mix(mix(pbH(i), pbH(i+vec2(1,0)), f.x), mix(pbH(i+vec2(0,1)), pbH(i+vec2(1,1)), f.x), f.y); }`;
+// Smooth noise as one small texture lookup. The ground used to work out some
+// sixty pseudo-random numbers for every pixel; this is the same pattern, baked.
+//   r: value noise (64 cells across)   g: three octaves (32 cells)   b, a: white noise
+let _noise;
+export function noiseTexture() {
+  if (_noise) return _noise;
+  const N = 256, r = rng(5), px = new Uint8Array(N * N * 4), grid = (n) => Float32Array.from({ length: n * n }, () => r());
+  const at = (g, n, x, y) => {
+    const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v);
+    const q = (a, b) => g[(b % n) * n + a % n];
+    return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v;
+  };
+  const g64 = grid(64), a = grid(32), b = grid(64), c = grid(128);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const k = (j * N + i) * 4, x = (i + 0.5) / N, y = (j + 0.5) / N;
+    px[k] = 255 * at(g64, 64, x * 64, y * 64);
+    px[k + 1] = 255 * (0.55 * at(a, 32, x * 32, y * 32) + 0.3 * at(b, 64, x * 64, y * 64) + 0.15 * at(c, 128, x * 128, y * 128));
+    px[k + 2] = 255 * r(); px[k + 3] = 255 * r();
+  }
+  _noise = new THREE.DataTexture(px, N, N);
+  _noise.wrapS = _noise.wrapT = THREE.RepeatWrapping;
+  _noise.magFilter = THREE.LinearFilter; _noise.minFilter = THREE.LinearMipmapLinearFilter;
+  _noise.generateMipmaps = true; _noise.needsUpdate = true;
+  return _noise;
+}
+export const NOISE = `
+  #ifndef NOISE_TEX
+  #define NOISE_TEX
+  uniform sampler2D tNoise;
+  float pbN(vec2 p){ return texture2D(tNoise, p / 64.0).r; }
+  float pbFbm(vec2 p){ return texture2D(tNoise, p / 32.0).g; }
+  #endif`;
 
 // Multiplies an existing material by a world-space (top-down) photo map;
 // used for the asphalt grain on the road.
 export function addWorldDetail(mat, name, scale, strength = 1, normal = 1) {
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { dRough: sampler('rough') });
+    Object.assign(sh.uniforms, { dRough: sampler('rough'), tNoise: { value: noiseTexture() } });
     sh.uniforms.dMap = sampler(name); sh.uniforms.dNor = sampler(name+'_n');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -231,7 +261,7 @@ export function terrainMaterial() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.grass, roughness: 0.95 });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
-      tDry: sampler('dry'), tRock: sampler('rock'), tSand: sampler('sand'),
+      tNoise: { value: noiseTexture() }, tDry: sampler('dry'), tRock: sampler('rock'), tSand: sampler('sand'),
       nGrass: sampler('grass_n'), nDry: sampler('dry_n'), nRock: sampler('rock_n'), nSand: sampler('sand_n'),
     });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 splat;\nvarying vec3 vSplat;\nvarying vec3 vTW;\nvarying vec3 vTN;')
@@ -272,8 +302,8 @@ export function terrainMaterial() {
   return m;
 }
 
-// Leaf atlas: 2x2 cells of 512 px (tex/trees/leaf_atlas.webp, built offline
-// from CC0 Poly Haven scans with tools/leaf_atlas.py). Cell 0: pine needle
+// Leaf atlas: 2x2 cells of 512 px (tex/trees/crown_atlas.webp, built offline
+// from CC0 Poly Haven scans with tools/leaf_atlas.py and leaf_clusters.py). Cell 0: pine needle
 // sprays, 1: broad leaves, 2: olive leaves, 3: dense upright sprays (cypress,
 // garrigue). Edge colour is extended under the transparent pixels.
 export function leafAtlas() {
@@ -284,18 +314,20 @@ export function leafAtlas() {
 // leaf-card material: alpha-tested, both sides lit with the card's
 // outward (canopy-radial) normal so the crown shades like a soft volume
 let _leaf, _bark;
-// Alpha scale per mip level (measured on tex/trees/leaf_atlas.webp by tools/leaf_atlas.py).
-const MIP_ALPHA = [0.998, 0.65, 0.623, 0.632, 0.643, 0.709, 0.735, 0.893, 0.947];
+export const LEAF_GAIN = 3.1;
+// Alpha scale per mip level (printed by tools/leaf_clusters.py).
+const MIP_ALPHA = [0.988, 0.798, 0.69, 0.649, 0.64, 0.654, 0.718, 0.726, 0.641];
 
 export function leafMaterial() {
   if (_leaf) return _leaf;
   const m = _leaf = new THREE.MeshStandardMaterial({ vertexColors: true, map: leafAtlas(), alphaTest: 0.31, side: THREE.DoubleSide, roughness: 0.8 });
-  m.color.setScalar(2.2);
+  m.color.setScalar(LEAF_GAIN);
   m.onBeforeCompile = (sh) => {
     sway(sh, 0.003);
     sh.uniforms.uMipAlpha = { value: MIP_ALPHA };
+    sh.uniforms.leafSun = { value: SUN.dir }; sh.uniforms.leafSunCol = { value: SUN.col };
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float uMipAlpha[9];`)
+      uniform float uMipAlpha[9]; uniform vec3 leafSun, leafSunCol;`)
       .replace('#include <alphatest_fragment>', `
       // Keep the alpha coverage of the atlas at distance: each mip level gets
       // the scale that restores the share of pixels above the test threshold.
@@ -305,12 +337,14 @@ export function leafMaterial() {
       #include <alphatest_fragment>`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       normal = normalize(vNormal);
-      // Shadowed leaves are lit by the sky, not black: floor the colour at a
-      // dark green and let the sky bounce in.
-      diffuseColor.rgb = max(diffuseColor.rgb, vColor.rgb*.8);`)
+`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-      // light through the leaves: sky bounce plus a small transmitted term
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * (0.5 + 0.15 * max(0.0, dot(normal, vec3(0.0, 1.0, 0.0)))) * irradiance;`);
+      // sky light filtering in, and sunlight coming through the leaves: a crown
+      // glows yellow-green when the sun stands behind it
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.45 * irradiance;
+      { vec3 L = normalize((viewMatrix * vec4(leafSun, 0.0)).xyz);
+        float behind = max(0.0, -dot(normal, L)), through = pow(max(0.0, dot(-geometryViewDir, L)), 3.0);
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.15, 1.2, 0.45) * leafSunCol * (0.10 * behind + 0.22 * through) * 0.6; }`);
   };
   m.customProgramCacheKey = () => 'leaf-cards';
   return m;

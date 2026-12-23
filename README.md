@@ -313,6 +313,21 @@ maps from the original JPGs. Colour maps use ETC1S and data maps use linear UAST
   `src/wreck.js` adds windscreen cracks, broken headlamps, steam and a bent
   wheel's wobble from the stored damage.
 
+## Matching the car and the coast to photographs
+
+- **Shape:** the model was rendered through the same camera position as a side and
+  a front photograph of a 1957 car, its edges were drawn over the photo, and body,
+  screen, lamps, grille, bumpers and trim were moved until the lines met.
+  The remaining differences are a few centimetres at the tail lamps and exhaust.
+- **Surface:** `patchSurround` in `src/finish.js` follows each reflected ray in the
+  car's frame, so sills and bumpers mirror the dark road under the car and the
+  bodywork beside them. Tyres are smooth crossplies with one thin white line.
+- **Light:** sky, asphalt, soil, scrub and pine colours were measured from open
+  street-level photographs of the Esterel, Cap Ferrat, Menton and the Luberon.
+- `tools/leaf_clusters.py` builds the dense leaf clusters in `tex/trees/crown_atlas.webp`.
+
+The photographs were used for measuring only and are not part of this repository.
+
 ## Reference photos
 
 The body proportions (2.40 m wheelbase, short front and long rear overhang,
