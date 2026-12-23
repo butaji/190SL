@@ -124,6 +124,7 @@ export function addOptics(composer, camera) {
   };
   resize();
   return { fxaa, resize, temporal, get history(){return u.previous.value;}, get input(){return scaled||target;}, update(speed, focus, sky) {
+    u.clip.value.set(camera.near,camera.far);
     camera.updateMatrixWorld();
     const sun = u.sun.value.copy(sky.sunDir).transformDirection(camera.matrixWorldInverse);
     if (sun.z < -.35 && sky.sunDir.y>0) {

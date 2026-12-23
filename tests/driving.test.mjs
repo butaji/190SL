@@ -177,6 +177,15 @@ test('automatic quality backs off promptly and recovers only after sustained hea
   assert.equal(m.level,2);
 });
 
+test('automatic quality settles instead of going back and forth', () => {
+  // smooth on level 0, too slow on level 1, as on an older tablet
+  const m=new PerformanceMeter(0);
+  let changes=0;
+  for(let t=0;t<300;) { const dt=1/(m.level?42:60); t+=dt; if(m.sample(dt,false)) changes++; }
+  assert.equal(m.level,0);
+  assert.equal(changes,2);
+});
+
 test('guided Sierra drive crosses the closed loop without leaving its lane', async () => {
   const { World } = await import('../src/world.js');
   const { sierra } = await import('../src/sierra.js');

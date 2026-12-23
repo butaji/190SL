@@ -150,7 +150,7 @@ const head = { x: 0, z: 0, roll: 0, pitch: 0 };
 
 // The reflection cube matches the sky's (256), so the car's shaders fit both.
 const profiles = {
-  Low: { detail: .65, mb: 300, goal: 30, cube: 0, samples: 0, ratio: 1.25, shadow: 1024 },
+  Low: { detail: .65, mb: 300, goal: 30, cube: 0, samples: 0, ratio: 1.25, shadow: 1536 },
   Medium: { detail: .9, mb: 600, goal: 60, cube: 256, samples: 0, ratio: 1.5, shadow: 2048 },
   High: { detail: 1.1, mb: 1024, goal: 60, cube: 256, samples: 4, ratio: 1.5, shadow: 2048 },
   Ultra: { detail: 1.5, mb: 2048, goal: 60, cube: 256, samples: 4, ratio: 2, shadow: 4096 },
@@ -868,6 +868,12 @@ function placeCar(dt) {
   car.body.position.y = vehicle.susp.h-0.045*sag;
   for (const w of car.wheels) w.pivot.position.y = w.restY + vehicle.travel[w.corner];
 }
+// Seen from outside nothing comes close to the lens. A nearer clip plane there
+// wastes depth precision, and distant shutters and walls flicker through each other.
+function setNear(near) {
+  if (camera.near === near) return;
+  camera.near = near; camera.updateProjectionMatrix();
+}
 function updateCamera(dt, snap) {
   const p = car.root.position, f = new THREE.Vector3(Math.sin(vehicle.yaw), 0, Math.cos(vehicle.yaw));
   let want = new THREE.Vector3(), target = new THREE.Vector3();
@@ -1056,7 +1062,7 @@ function frame() {
   if (mode === 'loading') return;
   const elapsed = clock.getDelta();
   if(document.hidden || !started) return;
-  if (photo?.active) { photo.tick(); return; }
+  if (photo?.active) { setNear(0.08); photo.tick(); return; }
   stats.begin(elapsed);
   if (cfg.quality === 'Auto' && meter.sample(elapsed, document.hidden)) { applyTier(); rememberLevel(meter.level); }
   const dt = Math.min(elapsed, 0.05);
@@ -1118,6 +1124,7 @@ function frame() {
     camLook.x += vehicle.x - x0; camLook.z += vehicle.z - z0;
   }
   updateCamera(dt);
+  setNear(mode === 'drive' && (guided || camMode !== 'cockpit') ? 0.3 : 0.08);
   updateFx(dt, lightsOn);
   const detail=profiles[activeTier].detail;
   world.updateGroundCover?.(focus,detail,vehicle,camera.position);

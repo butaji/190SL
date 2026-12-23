@@ -557,7 +557,7 @@ export function buildScenery(world, scene) {
         if(kind==='leaf') m.layers.set(1);
         const batch=batches.get(items);
         batch.bounds.union(m.boundingSphere);
-        batch.parts.push({mesh:m,leaf:kind==='leaf'});
+        batch.parts.push({mesh:m});
         scene.add(m);
       }
     });
@@ -730,11 +730,12 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
     for(const {far,parts,bounds,bush} of groves) {
       const d=Math.min(bounds.distanceToPoint(focus),bounds.distanceToPoint(lead));
       const show=d<(bush?490:960)*q && !behindRidge(world,eye,bounds);
-      const near=d<(bush?95:135)*q;
+      const near=d<(bush?95:Math.max(112,135*q));
       far.visible=show && !near;
-      for(const {mesh,leaf} of parts) {
+      for(const {mesh} of parts) {
         mesh.visible=show && near;
-        mesh.castShadow=!bush && d<145 && (!leaf || d<42*q);
+        // the whole tree casts for as long as it is drawn in full
+        mesh.castShadow=!bush && near;
       }
     }
     for(const mesh of detailMeshes) {
@@ -1127,14 +1128,14 @@ function buildHouses(world, scene, houses, r) {
     mesh.computeBoundingSphere();
     mesh.receiveShadow=true;
     mesh.layers.set(1);
-    mesh.userData.limit=shape===flower?105:145;
+    mesh.userData.limit=shape===flower?170:300;
     scene.add(mesh);
     world.trim.push(mesh);
   }
   for (const parts of blocks.values()) {
     const trim=mk(parts,wood,false);
     trim.geometry.computeBoundingSphere();
-    trim.userData.limit=260;
+    trim.userData.limit=620;
     trim.layers.set(1);
     world.trim.push(trim);
   }

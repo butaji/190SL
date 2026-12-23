@@ -1,9 +1,35 @@
+import * as THREE from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
 
-// Keep one sun shadow on touch devices. On desktop concentrate the first
+// One sun shadow for touch devices. It lies ahead of the camera rather than
+// around the car, moves in whole texels so edges stand still, and thins out
+// towards its border, so shadows ahead arrive softly instead of being cut off.
+function singleShadow(camera, sky) {
+  const HALF = 72, AHEAD = 42, chunk = 'shadowmap_pars_fragment', end = 'return mix( 1.0, shadow, shadowIntensity );';
+  // the first match is the sun's; the second belongs to point lights
+  THREE.ShaderChunk[chunk] = THREE.ShaderChunk[chunk].replace(end, `vec2 rim = abs( shadowCoord.xy - 0.5 ) * 2.0;
+    shadow = mix( shadow, 1.0, smoothstep( 0.72, 0.98, max( rim.x, rim.y ) ) );
+    ${end}`);
+  const { sun } = sky, cam = sun.shadow.camera;
+  cam.left = cam.bottom = -HALF; cam.right = cam.top = HALF; cam.updateProjectionMatrix();
+  sun.shadow.normalBias = 0.026;
+  const to = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3();
+  return () => {
+    const ld = sky.env.lightDir;
+    camera.getWorldDirection(to).setY(0).normalize();
+    at.copy(camera.position).addScaledVector(to, AHEAD);
+    const texel = 2 * HALF / sun.shadow.mapSize.x;
+    right.crossVectors(Y, ld).normalize(); up.crossVectors(ld, right);
+    const x = at.dot(right), y = at.dot(up);
+    at.addScaledVector(right, Math.round(x / texel) * texel - x).addScaledVector(up, Math.round(y / texel) * texel - y);
+    sun.target.position.copy(at); sun.position.copy(at).addScaledVector(ld, 300);
+  };
+}
+
+// Touch devices keep one sun shadow. On desktop concentrate the first
 // cascade on the car and the second on the next section of road.
 export function configureShadows(scene, camera, sky) {
-  if (matchMedia('(pointer: coarse)').matches) return () => {};
+  if (matchMedia('(pointer: coarse)').matches) return singleShadow(camera, sky);
   scene.remove(sky.sun, sky.sun.target);
   const csm = new CSM({
     parent: scene, camera, cascades: 2, maxFar: 135, lightFar: 600,
