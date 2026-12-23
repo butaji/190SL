@@ -30,7 +30,7 @@ export class PerformanceMeter {
     const fps = this.frames/this.seconds;
     this.seconds = this.frames = 0;
     this.good = fps > 56 ? this.good+1 : 0;
-    this.bad = fps < (this.level ? 50 : 28) ? this.bad+1 : 0;
+    this.bad = fps < (this.level ? 54 : 28) ? this.bad+1 : 0;
     if (this.bad >= 2 || fps < 23) {
       // Give up effects before sharpness: a soft image on a retina screen
       // looks worse than a simpler scene at native detail.

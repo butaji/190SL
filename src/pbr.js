@@ -236,7 +236,7 @@ export const FOLIAGE = NOISE + `
   // one random value per unit, for leaves and grit: crisp where value noise is soft
   float grain(vec2 p){ return texture2D(tNoise, p / 256.0).b; }
   float foliage(vec2 q, float leaf){
-    float l = max(log2(length(fwidth(q)) * 1.3 + 1e-5), log2(leaf)), f = floor(l), s = exp2(-f), t = l - f;
+    float l = max(log2(length(fwidth(q)) * 2.2 + 1e-5), log2(leaf)), f = floor(l), s = exp2(-f), t = l - f;
     float fine = mix(grain(q * s), grain(q * s * 0.5 + 13.0), t), broad = pbN(q * s * 0.19 + 26.0);
     return smoothstep(0.22, 0.78, fine * 0.62 + broad * 0.38);
   }

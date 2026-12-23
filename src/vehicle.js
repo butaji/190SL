@@ -279,7 +279,7 @@ export class Vehicle {
     const rough = this.offroad * Math.abs(this.vx) * 0.0015;
     this.rolled = (this.rolled || 0) + Math.abs(this.vx) * dt;
     const o = this.rolled;
-    S.h = (0.5 * Math.sin(o * 1.9) + 0.3 * Math.sin(o * 4.3 + 1) + 0.2 * Math.sin(o * 7.1 + 2)) * rough * 0.5;
+    S.h = (0.5 * Math.sin(o * 0.41) + 0.3 * Math.sin(o * 0.93 + 1) + 0.2 * Math.sin(o * 1.6 + 2)) * rough * 0.5;
   }
 
   autoShift() {

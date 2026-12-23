@@ -906,7 +906,8 @@ function updateCamera(dt, snap) {
     head.roll = lerp(head.roll, clamp(-vehicle.ay * 0.0022, -0.03, 0.03) * M, k);
     head.pitch = lerp(head.pitch, clamp(vehicle.ax * 0.0025, -0.03, 0.02) * M, k);
     const sp = clamp(Math.abs(vehicle.vx) / 30, 0, 1), o = odo;
-    const rough = (0.0009 + vehicle.offroad * 0.006) * sp * M * (Math.sin(o * 7.3) + 0.6 * Math.sin(o * 13.1 + 1) + 0.35 * Math.sin(o * 23.7 + 2));
+    const rough = (0.0009 + vehicle.offroad * 0.006) * sp * M * // waves of 5 to 18 m: anything shorter is faster than the screen can show
+      (Math.sin(o * 0.35) + 0.6 * Math.sin(o * 0.77 + 1) + 0.35 * Math.sin(o * 1.27 + 2));
     // a crash throws the head towards the obstacle, then back into the seat
     const t = shock.t, S = shock.sev * M;
     const fwd = S * (smooth(0, 0.11, t) * Math.exp(-Math.max(0, t - 0.11) * 5) - 0.35 * (t > 0.11 ? Math.sin((t - 0.11) * 13) * Math.exp(-(t - 0.11) * 5) : 0));

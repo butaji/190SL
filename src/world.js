@@ -140,9 +140,9 @@ function roadDetail(mat) {
           // each fading out where it gets finer than a pixel
           vec2 rq = vGIW.xz; float rpx = length(fwidth(rq));
           // grit is as fine as the pixels allow and never blotchy
-          float gl2 = max(log2(rpx * 1.1 + 1e-5), log2(0.011)), gs = exp2(-floor(gl2));
+          float gl2 = max(log2(rpx * 2.0 + 1e-5), log2(0.011)), gs = exp2(-floor(gl2));
           float grit = mix(grain(rq * gs), grain(rq * gs * 0.5 + 13.0), fract(gl2));
-          diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(0.72, 0.2, smoothstep(0.004, 0.12, rpx));
+          diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(0.6, 0.12, smoothstep(0.004, 0.12, rpx));
           // repairs: rectangles of younger, darker asphalt with a tar seam
           float al = vMapUv.y * 64.0, cell = floor(al / 17.0);
           vec4 h = textureLod(tNoise, (vec2(cell, 3.0) + 0.5) / 256.0, 0.0), h2 = textureLod(tNoise, (vec2(cell, 9.0) + 0.5) / 256.0, 0.0);
