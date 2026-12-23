@@ -138,7 +138,7 @@ export function patchGI(material, bundle) {
           reflectedLight.directDiffuse *= mix(1.0, mix(0.2, 1.0, sunVis), far);
           // skylight is blue in shade and open ground is brighter
           vec3 shadeTint = vec3(0.8, 0.9, 1.1);
-          reflectedLight.indirectDiffuse *= mix(shadeTint, vec3(1.0), sv) * mix(0.5, 1.0, sv);
+          reflectedLight.indirectDiffuse *= mix(shadeTint, vec3(1.0), sv) * mix(0.5, 1.0, sv) * 1.3;
           float sunUp = max(giSun.y, 0.0);
           reflectedLight.indirectDiffuse += diffuseColor.rgb * gc.rgb * giSunCol * sunUp * (1.0 - sv) * 0.14 * (0.3 + 0.7 * sunVis);
         }`);

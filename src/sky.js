@@ -216,7 +216,7 @@ export class DaySky {
     this.hemi.color.copy(sample(elev, 'hemiSky'));
     this.hemi.groundColor.copy(sample(elev, 'hemiGround'));
     const amb = sample(elev, 'amb');
-    this.hemi.intensity = 0.5 * amb;
+    this.hemi.intensity = (0.5 + 0.3 * smooth(4, 25, elev)) * amb;
     const fog = sample(elev, 'fog');
     this.scene.fog.density = rain ? 0.0032 : lerp(0.00135, 0.00095, smooth(0, 20, elev));
     this.scene.fog.color.copy(fog);

@@ -136,7 +136,7 @@ export function treeSprite(def) {
   const map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=2;
-  const mat=new THREE.MeshStandardMaterial({map,alphaTest:.35,roughness:1});
+  const mat=new THREE.MeshStandardMaterial({map,alphaTest:.35,alphaToCoverage:true,roughness:1});
   if(cards.length) mat.color.setRGB(LEAF_GAIN*.97,LEAF_GAIN*.98,LEAF_GAIN*1.12);
   mat.onBeforeCompile=sh=>{
     sh.uniforms.tNoise={value:noiseTexture()};

@@ -233,10 +233,12 @@ export const NOISE = `
 export const FOLIAGE = NOISE + `
   #ifndef FOLIAGE_FN
   #define FOLIAGE_FN
+  // one random value per unit, for leaves and grit: crisp where value noise is soft
+  float grain(vec2 p){ return texture2D(tNoise, p / 256.0).b; }
   float foliage(vec2 q, float leaf){
     float l = max(log2(length(fwidth(q)) * 1.3 + 1e-5), log2(leaf)), f = floor(l), s = exp2(-f), t = l - f;
-    float fine = mix(pbN(q * s), pbN(q * s * 0.5 + 13.0), t), broad = pbN(q * s * 0.19 + 26.0);
-    return smoothstep(0.24, 0.76, fine * 0.74 + broad * 0.26);
+    float fine = mix(grain(q * s), grain(q * s * 0.5 + 13.0), t), broad = pbN(q * s * 0.19 + 26.0);
+    return smoothstep(0.22, 0.78, fine * 0.62 + broad * 0.38);
   }
   #endif`;
 
@@ -257,7 +259,7 @@ export function addWorldDetail(mat, name, scale, strength = 1, normal = 1) {
       float wearPattern = pbN(vDW.xz*.18) * .62 + pbN(vDW.xz*1.8)*.38;
 
       float shoulder = smoothstep(.385,.43,abs(vMapUv.x-.5)+.035*(pbN(vDW.xz*4.)-.5));
-      diffuseColor.rgb *= (.76+.46*wearPattern);
+      diffuseColor.rgb *= (.87+.24*wearPattern);
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.33,.25,.145)*(.55+wearPattern),shoulder*.45);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec3 tn = (texture2D(dNor, duv).xyz * 2.0 - 1.0);
@@ -334,13 +336,16 @@ const MIP_ALPHA = [0.988, 0.798, 0.69, 0.649, 0.64, 0.654, 0.718, 0.726, 0.641];
 
 export function leafMaterial() {
   if (_leaf) return _leaf;
-  const m = _leaf = new THREE.MeshStandardMaterial({ vertexColors: true, map: leafAtlas(), alphaTest: 0.31, side: THREE.DoubleSide, roughness: 0.8 });
+  const m = _leaf = new THREE.MeshStandardMaterial({ vertexColors: true, map: leafAtlas(), alphaTest: 0.31, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.8 });
   m.color.setRGB(LEAF_GAIN * 0.97, LEAF_GAIN * 0.98, LEAF_GAIN * 1.12);
   m.onBeforeCompile = (sh) => {
     sway(sh, 0.003);
     sh.uniforms.tNoise = { value: noiseTexture() };
     sh.vertexShader = 'varying vec2 vLeafQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vLeafQ = vec2(dot(position, vec3(0.8, 0.3, 0.52)), dot(position, vec3(-0.35, 0.9, 0.25))) + fract(instanceMatrix[3].xz * 0.137) * 40.0;`);
+      // leaves lie in the plane of their card, so the pattern does too: projected
+      // through the crown it stretched into brush strokes. The card's own shade,
+      // equal at its corners, picks a different piece of the pattern for each.
+      vLeafQ = uv * 1.9 + fract(vec2(color.r * 9173.0, color.g * 6131.0)) * 60.0 + fract(instanceMatrix[3].xz * 0.137) * 40.0;`);
     sh.uniforms.uMipAlpha = { value: MIP_ALPHA };
     sh.uniforms.leafSun = { value: SUN.dir }; sh.uniforms.leafSunCol = { value: SUN.col };
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>

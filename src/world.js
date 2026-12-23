@@ -103,7 +103,7 @@ function terrainDetail(mat, desert) {
           base *= 1.0 - 0.62 * max(low.w, tall.w);
           base = mix(base, vec3(${desert ? '0.13, 0.125, 0.075' : '0.046, 0.053, 0.028'}) * tuft * flank.x, low.z * 0.92);
           base = mix(base, vec3(0.036, 0.044, 0.023) * tuft * flank.y, tall.z * 0.92);
-          base *= 0.86;
+          base *= 0.80;
           vec2 dome = low.xy + tall.xy;
           normal = normalize(normal + (viewMatrix * vec4(dome.x, 0.0, dome.y, 0.0)).xyz * 0.3 * smoothstep(0.1, 0.6, leaves));
           diffuseColor.rgb = base;
@@ -125,7 +125,7 @@ function roadDetail(mat) {
       .replace('#include <common>', '#include <common>\nattribute float aLat; varying float vLat;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n vLat = aLat;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vLat;\n' + BREAKUP_GLSL)
+      .replace('#include <common>', '#include <common>\nvarying float vLat;\n' + BREAKUP_GLSL + FOLIAGE)
       .replace('#include <lights_physical_fragment>', `
         {
           float tracks = exp(-pow((abs(vLat) - 1.2) / 0.35, 2.0)) + exp(-pow((abs(vLat) - 2.6) / 0.35, 2.0));
@@ -135,19 +135,31 @@ function roadDetail(mat) {
           diffuseColor.rgb *= tone * (1.0 - 0.06 * tracks) * (1.0 - 0.1 * patchMask);
           // the outer strip is gravel and rolled earth
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 1.03, 0.88), edge * 0.7);
-          diffuseColor.rgb = min(diffuseColor.rgb * mix(vec3(1.36, 1.345, 1.29), vec3(0.9, 0.9, 0.93), edge), vec3(0.72));
+          diffuseColor.rgb = min(diffuseColor.rgb * mix(vec3(1.27, 1.294, 1.213), vec3(0.9, 0.9, 0.93), edge), vec3(0.72));
           // pale chippings in dark binder, then hairline cracks and tar seams,
           // each fading out where it gets finer than a pixel
           vec2 rq = vGIW.xz; float rpx = length(fwidth(rq));
-          float grit = bkNoise(rq * 72.0) * 0.6 + bkNoise(rq.yx * 131.0) * 0.4;
-          diffuseColor.rgb *= 1.0 + (grit - 0.5) * 1.7 * (1.0 - smoothstep(0.01, 0.05, rpx));
-          vec2 cq = rq + 0.5 * vec2(bkNoise(rq * 1.3), bkNoise(rq.yx * 1.3 + 9.0));
-          float cw = 0.010 + rpx * 0.55;
+          // grit is as fine as the pixels allow and never blotchy
+          float gl2 = max(log2(rpx * 1.1 + 1e-5), log2(0.011)), gs = exp2(-floor(gl2));
+          float grit = mix(grain(rq * gs), grain(rq * gs * 0.5 + 13.0), fract(gl2));
+          diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(0.72, 0.2, smoothstep(0.004, 0.12, rpx));
+          // repairs: rectangles of younger, darker asphalt with a tar seam
+          float al = vMapUv.y * 64.0, cell = floor(al / 17.0);
+          vec4 h = textureLod(tNoise, (vec2(cell, 3.0) + 0.5) / 256.0, 0.0), h2 = textureLod(tNoise, (vec2(cell, 9.0) + 0.5) / 256.0, 0.0);
+          vec2 pc = vec2((cell + 0.35 + 0.3 * h.b) * 17.0, (h.a > 0.5 ? 1.0 : -1.0) * (1.75 + 0.5 * h2.a));
+          vec2 pd = abs(vec2(al, vLat) - pc) - vec2(0.7 + 4.0 * h2.b * h2.b, 0.45 + 0.75 * h2.a);
+          float rd = max(pd.x, pd.y) + 0.05 * (bkNoise(rq * 5.0) - 0.5), has = step(fract(h.b * 7.0), 0.46);
+          float mend = has * (1.0 - smoothstep(-0.02 - rpx, 0.02 + rpx, rd));
+          float seam = has * (1.0 - smoothstep(0.012, 0.035 + rpx, abs(rd))) * min(1.0, 0.05 / (rpx + 0.03));
+          diffuseColor.rgb *= (1.0 - 0.24 * mend) * (1.0 - 0.5 * seam);
+          vec2 cq = rq + 0.5 * vec2(bkNoise(rq * 1.3), bkNoise(rq.yx * 1.3 + 9.0))
+            + 0.22 * vec2(bkNoise(rq * 5.3 + 3.0), bkNoise(rq.yx * 5.3 + 17.0)) + 0.07 * vec2(bkNoise(rq * 17.0), bkNoise(rq.yx * 17.0 + 5.0));
+          float cw = 0.013 + rpx * 0.6;
           float cr = 1.0 - smoothstep(0.0, cw, abs(bkNoise(cq * 0.62) - 0.5));
           float cr2 = 1.0 - smoothstep(0.0, cw * 1.6, abs(bkNoise(cq * 1.9 + 40.0) - 0.5));
           float tired = smoothstep(0.46, 0.62, bkFbm(rq / 31.0 + 7.0));
-          float cracks = max(cr * (0.25 + 0.75 * tired), cr2 * tired * 0.8) * 0.010 / cw * (1.0 - edge);
-          diffuseColor.rgb *= 1.0 - 0.72 * clamp(cracks, 0.0, 1.0);
+          float cracks = max(cr * (0.25 + 0.75 * tired), cr2 * tired * 0.8) * 0.012 / cw * (1.0 - edge) * (1.0 - mend);
+          diffuseColor.rgb *= 1.0 - 0.82 * clamp(cracks, 0.0, 1.0);
           // the verge: no clean ribbon, but weeds and leaf litter creeping in
           float ragged = smoothstep(0.40, 0.56, bkFbm(rq / 2.3) + 0.34 * smoothstep(3.7, 4.5, abs(vLat)) - 0.08) * edge;
           float stones = bkNoise(rq * 17.0) * 0.6 + bkNoise(rq * 41.0) * 0.4;

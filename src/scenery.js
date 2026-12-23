@@ -213,7 +213,7 @@ function treeGeoms() {
   // garrigue scrub
   {
     const s = lumpy(new THREE.IcosahedronGeometry(0.9, 1).scale(1, 0.6, 1).translate(0, 0.35, 0), 0.3, 1.8, 1);
-    T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x63703a), 0, 0.8), 0.5, 0.5)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x595d3d, 17)]], mats: ['core', 'leaf'], r: 0 };
+    T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x434b29), 0, 0.8), 0.5, 0.5)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x595d3d, 17)]], mats: ['core', 'leaf'], r: 0 };
     T.shrub = T.bush;
   }
   // Canary palm
@@ -1294,6 +1294,76 @@ function buildRoadside(world, scene, r, lights) {
     world.addObstacle({ x, z, r: 0.3 });
   }
   scene.add(new THREE.Mesh(mergeGeometries(bornes.concat(tops)), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })));
+  // The telephone line that follows every road of the period: creosoted poles
+  // with porcelain insulators, and wires sagging between them.
+  {
+    const wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+    // Wires are ribbons facing the camera, never thinner than a pixel: farther
+    // away they fade instead of breaking up into dots.
+    const thread = new THREE.MeshBasicMaterial({ color: 0x1b1a19, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    thread.onBeforeCompile = sh => {
+      sh.uniforms.uTall = { get value() { return innerHeight; } };
+      sh.vertexShader = 'uniform float uTall; attribute vec4 along; varying float vThin;\n' + sh.vertexShader.replace('#include <project_vertex>', `
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        float px = -mvPosition.z * 2.0 / (projectionMatrix[1][1] * uTall), w = max(0.012, px * 1.5);
+        vThin = clamp(0.03 / w, 0.24, 0.9);
+        vec3 across = cross(normalize(mvPosition.xyz), (modelViewMatrix * vec4(along.xyz, 0.0)).xyz);
+        mvPosition.xyz += across / max(length(across), 0.05) * along.w * w * 0.5;
+        gl_Position = projectionMatrix * mvPosition;`);
+      sh.fragmentShader = 'varying float vThin;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vThin;');
+    };
+    const ribbon = pts => {
+      const pos = [], along = [], idx = [];
+      for (let i = 0; i < pts.length; i += 2) {
+        const a = pts[i], b = pts[i + 1], d = b.clone().sub(a).normalize(), n = pos.length / 3;
+        for (const [p, s] of [[a, -1], [a, 1], [b, -1], [b, 1]]) { pos.push(p.x, p.y, p.z); along.push(d.x, d.y, d.z, s); }
+        idx.push(n, n + 1, n + 2, n + 2, n + 1, n + 3);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('along', new THREE.Float32BufferAttribute(along, 4));
+      g.setIndex(idx); g.computeBoundingSphere();
+      return g;
+    };
+    let prev = null, poles = [], span = [];
+    const flush = () => {
+      if (poles.length) {
+        const m = new THREE.Mesh(mergeGeometries(poles), wood); m.castShadow = m.receiveShadow = true; m.userData.limit = 420; world.trim.push(m); scene.add(m);
+      }
+      if (span.length) {
+        const l = new THREE.Mesh(ribbon(span), thread); l.userData.limit = 260; world.trim.push(l); scene.add(l);
+      }
+      poles = []; span = [];
+    };
+    for (let i = 8, n = 0; i < R.length - 8; i += 21) {
+      const p = R[i], inland = world.heightRaw(p.x + p.nx * 30, p.z + p.nz * 30) > world.heightRaw(p.x - p.nx * 30, p.z - p.nz * 30) ? 1 : -1;
+      const side = prev && Math.abs(prev.i - i) === 21 && prev.streak < 9 ? prev.side : inland;
+      let at = null;
+      for (const d of [ROAD_W + 3.0, ROAD_W + 4.2, ROAD_W + 5.6]) {
+        const x = p.x + p.nx * d * side, z = p.z + p.nz * d * side;
+        if (world.collide(x, z, 0.9) || world.roadQuery(x, z).d < ROAD_W + 2.4) continue;
+        at = { x, z, y: world.heightRaw(x, z), i, side, yaw: Math.atan2(p.tx, p.tz) }; break;
+      }
+      if (!at || Math.abs(at.y - p.y) > 5) { prev = null; continue; }
+      at.streak = prev && prev.side === side ? prev.streak + 1 : 0;
+      const lean = 0.035 * Math.sin(i * 7.1), H = 7.2;
+      const place = g => clean(g).rotateX(lean).rotateY(at.yaw).translate(at.x, at.y - 0.3, at.z);
+      poles.push(place(colorize(new THREE.CylinderGeometry(0.085, 0.13, H, 9).translate(0, H / 2, 0), 0x4a3c30)));
+      poles.push(place(colorize(new THREE.BoxGeometry(1.5, 0.09, 0.08).translate(0, H - 0.45, 0.1), 0x54463a)));
+      at.tops = [-0.65, -0.3, 0.3, 0.65].map(o => {
+        poles.push(place(colorize(new THREE.CylinderGeometry(0.028, 0.04, 0.12, 7).translate(o, H - 0.33, 0.1), 0xe8e6de)));
+        return new THREE.Vector3(o, H - 0.27, 0.1).applyEuler(new THREE.Euler(lean, 0, 0)).applyAxisAngle(new THREE.Vector3(0, 1, 0), at.yaw).add(new THREE.Vector3(at.x, at.y - 0.3, at.z));
+      });
+      world.addObstacle({ x: at.x, z: at.z, r: 0.16 });
+      if (prev && i - prev.i === 21) at.tops.forEach((b, k) => {
+        const a = prev.tops[k];
+        for (let s = 0; s < 8; s++) for (const t of [s / 8, (s + 1) / 8]) { const q = a.clone().lerp(b, t); q.y -= 0.75 * 4 * t * (1 - t); span.push(q); }
+      });
+      prev = at;
+      if (++n % 6 === 0) flush();
+    }
+    flush();
+  }
   // town signs at entries
   for (const place of PLACES) {
     let bi = 0, bd = 1e9;

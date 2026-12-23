@@ -137,7 +137,7 @@ export class LensPass extends Pass {
           vec3 c = clamp(sRGBTransferOETF(vec4(ACESFilmicToneMapping(col), 1.0)).rgb, 0.0, 1.0);
           // a photograph's curve: deep shade, bright sun. Measured against street
           // photographs, the bare film curve left both ends grey.
-          float y0 = dot(c, vec3(0.2126, 0.7152, 0.0722)), y1 = clamp(y0 * y0 / (y0 + 0.06 * punch + 1e-4) / (1.0 - 0.15 * punch), 0.0, 1.0);
+          float y0 = dot(c, vec3(0.2126, 0.7152, 0.0722)), y1 = clamp(y0 * y0 / (y0 + 0.078 * punch + 1e-4) / (1.0 - 0.18 * punch), 0.0, 1.0);
           y1 = mix(y1, y1 * y1 * (3.0 - 2.0 * y1), 0.56 * punch);
           // on brightness alone: per channel it would push the greens and blues too far
           c = clamp(mix(vec3(y1), c * (y1 / max(y0, 0.001)), 1.0 - 0.14 * punch), 0.0, 1.0);
