@@ -895,7 +895,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
     const a=th+(bladeRandom()-.5)*2.4, y=(.16+.36*bladeRandom()**1.4)*(1-out*.9), lean=(.12+.75*bladeRandom()**1.6)*y, f=bladeRandom()*6.283;
     const w=.0032+.0026*bladeRandom(), ex=-Math.sin(f)*w, ez=Math.cos(f)*w, pale=.75+.5*bladeRandom(), ear=bladeRandom()<.2;
     const at=t=>[x+Math.cos(a)*lean*t*t, y*(t-.18*t*t*lean/y), z+Math.sin(a)*lean*t*t];
-    const col=t=>[lerp(.34,1.20,t**.8)*pale, lerp(.28,1.10,t**.8)*pale, lerp(.16,.66,t**.8)*pale];
+    const col=t=>[lerp(.13,1.16,t**.9)*pale, lerp(.115,1.08,t**.9)*pale, lerp(.07,.68,t**.9)*pale];
     const put=(t,side,k)=>{ blades.push(...at(t)); edges.push(ex*side*k,ez*side*k); shades.push(...col(t)); };
     for (let j=0;j<rows;j++) {
       const t0=j/rows, t1=(j+1)/rows, k=t=>ear?(t<.7?.55:1.7*(t<1)):1-t**2.2;

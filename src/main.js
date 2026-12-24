@@ -15,6 +15,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { Collection, tours } from './souvenirs.js';
 import { badges } from './badges.js';
 import { TyreEffects } from './tyres.js';
+import { Feel, AMOUNT } from './feel.js';
 import { Rain } from './rain.js';
 import { carFrame } from './finish.js';
 import { CarReflections } from './reflections.js';
@@ -135,7 +136,7 @@ const stats=profiler(renderer,composer,()=>{
 
 // ------------------------------------------------------------------ state
 const saved = (() => { try { return JSON.parse(localStorage.getItem('190sl-config') || '{}'); } catch { return {}; } })();
-const cfg = Object.assign({ handling: 'touring', volume: 70, engineVolume: 50, musicOn: true, weather: 'clear', paint: 'DB 040', leather: 'Red', top: 'Beige canvas', hard: 'Body colour', whitewall: true, roof: 'open', passenger: true, start: 17, day: 12 }, saved);
+const cfg = Object.assign({ handling: 'touring', motion: 'natural', volume: 70, engineVolume: 50, musicOn: true, weather: 'clear', paint: 'DB 040', leather: 'Red', top: 'Beige canvas', hard: 'Body colour', whitewall: true, roof: 'open', passenger: true, start: 17, day: 12 }, saved);
 const save = () => { try { localStorage.setItem('190sl-config', JSON.stringify(cfg)); } catch {} };
 // crash damage persists between drives and visits
 const DKEY = '190sl-damage';
@@ -146,7 +147,7 @@ let marks;
 // the last hard knock, for the camera, the screen and the ears
 const shock = { t: 99, sev: 0, dx: 0, dz: 0, chase: 0 };
 const motionScale = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.2 : 1;
-const head = { x: 0, z: 0, roll: 0, pitch: 0 };
+const head = { x: 0, z: 0, roll: 0, pitch: 0 }, feel = new Feel();
 
 // The reflection cube matches the sky's (256), so the car's shaders fit both.
 const profiles = {
@@ -189,7 +190,7 @@ function applyTier() {
     shadow.map?.dispose();
     shadow.map = null;
   }
-  $('#quality-status').textContent = cfg.quality === 'Auto' ? 'Auto · ' + name : 'render quality';
+  $('#v-picture').textContent = cfg.quality === 'Auto' ? 'Auto · ' + name : name;
   resize();
   document.querySelectorAll('[data-quality]').forEach(b => {
     b.classList.toggle('on', b.dataset.quality === cfg.quality);
@@ -442,7 +443,7 @@ function buildGarageUI() {
   $('#leathers').innerHTML = sw(LEATHERS, 'leather', 'name', (l) => `${l.name}<small>leather ${l.code}</small>`);
   $('#tops').innerHTML = sw(SOFTTOPS, 'top', 'name', (t) => t.name);
   $('#hards').innerHTML = sw(HARDTOPS, 'hard', 'name', (h) => h.name);
-  $('#presets').innerHTML = PRESETS.map((p, i) => `<button class="preset key" data-i="${i}" style="--c:${PAINTS.find((x) => x.code === p.paint).hex};--l:${LEATHERS.find((x) => x.name === p.leather).hex}"><i></i>${p.name}</button>`).join('');
+  $('#presets').innerHTML = PRESETS.map((p, i) => `<button class="preset" data-i="${i}" style="--c:${PAINTS.find((x) => x.code === p.paint).hex};--l:${LEATHERS.find((x) => x.name === p.leather).hex}"><i></i>${p.name}</button>`).join('');
   syncControls();
 }
 function showPostcard(el, trail, i) {
@@ -463,11 +464,11 @@ function routeMenu() {
     button.setAttribute('aria-pressed', String(selected));
   }
   const trail = trails?.[route];
-  $('#route-info').textContent = world.desert ? 'Sierra · Drive the 190 SL solo through 11 km of desert and mountain bends. Tap Ride along for the cinematic drive.' : trail
-    ? trail.tour.title + ' & champagne · ' + trail.total + ' / ' + trail.tour.count + ' · Complete a set of six for a postcard. Take them in order for a star and a magnet.'
-    : 'Explore the Riviera freely without collectibles.';
+  $('#route-info').textContent = world.desert ? '11 km of desert and mountain bends, alone.' : trail
+    ? trail.tour.title + ' & champagne to collect on the way · ' + trail.total + ' of ' + trail.tour.count
+    : 'The whole Riviera, nothing to collect.';
   $('#album').hidden = true;
-  $('#passport').hidden = !trail;
+  $('#passport').hidden = !trail || !(trail.total || trail.cards.size);
   if (trail) {
     if (trail.cards.size) showPostcard($('#album'),trail,[...trail.cards].at(-1));
     $('#passport').style.setProperty('--enamel',trail.tour.enamel);
@@ -484,7 +485,8 @@ function routeMenu() {
       return mark;
     }));
   }
-  const action = world.desert ? 'START SIERRA' : !trail ? 'EN ROUTE' : trail.complete ? 'PLAY AGAIN' : trail.total ? 'RESUME' : 'BON VOYAGE';
+  const action = world.desert ? 'DRIVE' : !trail ? 'DRIVE' : trail.complete ? 'DRIVE AGAIN' : trail.total ? 'RESUME' : 'DRIVE';
+  $('#go').classList.toggle('stop', !!car.damage.disabled);
   $('#go').innerHTML = (car.damage.disabled ? 'REPAIR CAR' : action) + ' <span>ENTER</span>';
 }
 $('#routes').addEventListener('click', e => {
@@ -504,6 +506,10 @@ function syncControls() {
     b.classList.toggle('on', cfg.handling === b.dataset.handling);
     b.setAttribute('aria-pressed', String(cfg.handling === b.dataset.handling));
   });
+  document.querySelectorAll('[data-motion]').forEach(b => {
+    b.classList.toggle('on', cfg.motion === b.dataset.motion);
+    b.setAttribute('aria-pressed', String(cfg.motion === b.dataset.motion));
+  });
   $('#k-rain').classList.toggle('on', cfg.weather === 'rain');
   document.querySelectorAll('[data-weather]').forEach(b => {
     b.classList.toggle('on', b.dataset.weather === cfg.weather);
@@ -515,12 +521,21 @@ function syncControls() {
   $('#passenger').checked = !!cfg.passenger;
   const start = world.desert ? sky.time : cfg.start;
   $('#start').value = start;
-  $('#start-out').textContent = fmtTime(start);
   document.querySelectorAll('[data-day]').forEach((b) => b.classList.toggle('on', +b.dataset.day === cfg.day));
   if (cluster) syncRotary();
   const p = PAINTS.find((x) => x.code === cfg.paint);
-  $('#paint-name').textContent = `${p.name} · ${p.de} · ${p.code}`;
-  $('#hards').closest('section').style.opacity = 1;
+  $('#v-paint').title = `${p.de} · ${p.code}`;
+  const look = PRESETS.find((x) => x.paint === cfg.paint && x.leather === cfg.leather && x.top === cfg.top);
+  const words = {
+    paint: p.name, leather: cfg.leather, top: cfg.top, hard: cfg.hard, look: look ? look.name : 'Your own',
+    roof: { open: 'Open', soft: 'Soft top', hard: 'Hardtop' }[car.target.roof],
+    ww: cfg.whitewall ? 'On' : 'Off', passenger: cfg.passenger ? 'On' : 'Off',
+    time: fmtTime(start), day: cfg.day ? cfg.day + ' min' : 'Stopped',
+    weather: { clear: 'Clear', rain: 'Rain', wet: 'After rain' }[cfg.weather],
+    steer: cfg.handling === 'sport' ? 'Direct' : 'Assisted', motion: { calm: 'Low', natural: 'Normal', strong: 'High' }[cfg.motion],
+    keys: 'Show', credits: 'Show',
+  };
+  for (const key in words) setText('#v-' + key, words[key]);
 }
 document.addEventListener('click', (e) => {
   const c = e.target.closest('.chip');
@@ -529,6 +544,10 @@ document.addEventListener('click', (e) => {
   if (p) { const pr = PRESETS[+p.dataset.i]; cfg.paint = pr.paint; cfg.leather = pr.leather; cfg.top = pr.top; applyConfig(); syncControls(); return; }
   if (e.target.dataset.handling) {
     cfg.handling = e.target.dataset.handling;
+    save(); syncControls(); return;
+  }
+  if (e.target.dataset.motion) {
+    cfg.motion = e.target.dataset.motion;
     save(); syncControls(); return;
   }
   if (e.target.dataset.weather) {
@@ -545,9 +564,24 @@ $('#passenger').addEventListener('change', (e) => { cfg.passenger = e.target.che
 $('#ww').addEventListener('change', (e) => { cfg.whitewall = e.target.checked; applyConfig(); });
 $('#start').addEventListener('input', (e) => { cfg.start = +e.target.value; sky.time = cfg.start; save(); syncControls(); });
 $('#go').addEventListener('click', () => startDriving());
+// Every cell shows its setting; pressing one opens the choices under its row,
+// and only one is ever open.
+const cells = [...document.querySelectorAll('.cell[data-cell]')];
+function openCell(cell) {
+  for (const c of cells) {
+    const open = c === cell && c.getAttribute('aria-expanded') !== 'true', choice = $('#c-' + c.dataset.cell);
+    c.setAttribute('aria-expanded', String(open));
+    choice.hidden = !open;
+    if (!open) continue;
+    const row = [...c.parentNode.querySelectorAll('.cell')], i = row.indexOf(c);
+    (row[i | 1] || c).after(choice);
+    choice.scrollIntoView({ block: 'nearest' });
+  }
+}
+cells.forEach((c) => c.addEventListener('click', () => openCell(c)));
 $('#atelier-btn').addEventListener('click', () => openGarage());
 $('#rnext').addEventListener('click', () => audio.next());
-document.querySelectorAll('.keysrow button, .seg button').forEach((b) => b.classList.add('key'));
+document.querySelectorAll('.keysrow button').forEach((b) => b.classList.add('key'));
 $('#k-roof').addEventListener('click', () => setRoof(car.cycleRoof()));
 $('#k-cam').addEventListener('click', () => cycleCam());
 $('#k-photo').addEventListener('click', () => photo?.toggle());
@@ -639,7 +673,7 @@ function openGarage() {
 }
 function setVolume(key, percent) {
   cfg[key] = percent;
-  $('#' + key + '-out').textContent = percent + '%';
+  $('#v-' + { volume: 'radio', engineVolume: 'engine' }[key]).textContent = percent ? percent + '%' : 'Off';
   audio[key] = percent / 100;
   audio.updateVolume();
 }
@@ -676,6 +710,8 @@ function toast(t) {
 const fmtTime = (t) => { const h = Math.floor(t) % 24, m = Math.floor((t % 1) * 60); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
 
 // ------------------------------------------------------------------ input
+let tabbed = false;
+addEventListener('pointerdown', () => { tabbed = false; });
 addEventListener('keydown', (e) => {
   if (mode === 'garage' && e.target.type === 'range' && e.key.startsWith('Arrow')) return;
   if(e.key==='F3') {
@@ -684,6 +720,9 @@ addEventListener('keydown', (e) => {
     return;
   }
   const k = e.key.toLowerCase();
+  if (k === 'tab') tabbed = true;
+  // a control reached with Tab answers to Space and Enter itself
+  if (mode === 'garage' && (k === ' ' || k === 'enter') && tabbed && e.target.id !== 'go' && e.target.matches?.('#garage :is(button, input, a)')) return;
   keys.add(k);
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
   if (mode === 'loading') return;
@@ -749,6 +788,8 @@ document.querySelectorAll('[data-touch]').forEach(b => {
 });
 if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
 // look around with the mouse
+let reach = 0;
+for (const type of ['pointermove', 'pointerdown']) addEventListener(type, (e) => { if (!e.target.closest?.('.touchpad')) reach = performance.now(); });
 let drag = null, look = { yaw: 0, pitch: 0 };
 renderer.domElement.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, yaw: look.yaw, pitch: look.pitch }; });
 addEventListener('pointerup', () => { drag = null; });
@@ -768,7 +809,7 @@ function readInput() {
     throttle: k('w', 'arrowup', 'z') ? 1 : Math.max(touch.gas, gamepad?.buttons[7]?.value || 0),
     brake: k('s', 'arrowdown') ? 1 : Math.max(touch.brake, gamepad?.buttons[6]?.value || 0),
     steer: clamp((k('a', 'q', 'arrowleft') ? 1 : 0) - (k('d', 'arrowright') ? 1 : 0) + touch.left - touch.right + analog, -1, 1),
-    hand: k(' ') || gamepad?.buttons[0]?.pressed,
+    hand: k(' ') || gamepad?.buttons[0]?.pressed, pad: gamepad,
   };
 }
 
@@ -839,7 +880,7 @@ function repairCar() {
   car.repair();
   vehicle.rpm = 820;
   saveDamage(); syncRepair(); routeMenu();
-  toast('Carrosserie restored — like new from Sindelfingen');
+  toast('Repaired, like new from Sindelfingen');
 }
 function syncRepair() {
   vehicle.damage = car.damage;
@@ -900,11 +941,11 @@ function updateCamera(dt, snap) {
     car.driver.visible = false;
     // The head is a mass on the neck: it swings out in bends, nods under
     // braking, and the road comes up through the seat.
-    const k = 1 - Math.exp(-dt * 6), M = motionScale;
-    head.x = lerp(head.x, clamp(-vehicle.ay * 0.0042, -0.05, 0.05) * M, k);
-    head.z = lerp(head.z, clamp(-vehicle.ax * 0.0035, -0.025, 0.04) * M, k);
-    head.roll = lerp(head.roll, clamp(-vehicle.ay * 0.0022, -0.03, 0.03) * M, k);
-    head.pitch = lerp(head.pitch, clamp(vehicle.ax * 0.0025, -0.03, 0.02) * M, k);
+    const M = motionScale, F = feel.amount || 0, lat = feel.a.x, lon = feel.b.x;
+    head.x = clamp(-lat * 0.0068 * F, -0.085, 0.085) + feel.sx * 0.0022;
+    head.z = clamp(-lon * 0.0062 * F, -0.035, 0.075);
+    head.roll = clamp(-lat * 0.0036 * F, -0.055, 0.055) + feel.sr * 0.002;
+    head.pitch = clamp(lon * 0.0038 * F, -0.045, 0.025) + feel.sy * 0.002;
     const sp = clamp(Math.abs(vehicle.vx) / 30, 0, 1), o = odo;
     const rough = (0.0009 + vehicle.offroad * 0.006) * sp * M * // waves of 5 to 18 m: anything shorter is faster than the screen can show
       (Math.sin(o * 0.35) + 0.6 * Math.sin(o * 0.77 + 1) + 0.35 * Math.sin(o * 1.27 + 2));
@@ -915,7 +956,8 @@ function updateCamera(dt, snap) {
     const nod = head.pitch + rough * 0.6 + shock.dz * fwd * 0.35;
     const roll = head.roll + rough * 0.4 - shock.dx * fwd * 0.25;
     want.set(0.33 + ex, 1.19 + rough - Math.abs(fwd) * 0.04, -0.57 + ez).applyMatrix4(m);
-    target.set(0.33 + ex + Math.sin(look.yaw) * 10, 1.05 - (look.pitch + nod) * 10 + rough, -0.57 + ez + 10 * Math.cos(look.yaw)).applyMatrix4(m);
+    const eyes = look.yaw + feel.turn * Math.min(1, F); // the eyes go to where the bend leads
+    target.set(0.33 + ex + Math.sin(eyes) * 10, 1.05 - (look.pitch + nod) * 10 + rough, -0.57 + ez + 10 * Math.cos(eyes)).applyMatrix4(m);
     camera.up.set(Math.sin(roll), Math.cos(roll), 0).transformDirection(m);
     camera.position.copy(want); camera.lookAt(target);
     camera.up.set(0, 1, 0);
@@ -974,6 +1016,7 @@ function updateCamera(dt, snap) {
     camera.position.x += sh * Math.sin(tt * 47); camera.position.y += sh * 0.6 * Math.sin(tt * 53 + 1); camera.position.z += sh * Math.sin(tt * 41 + 2);
   }
   camera.lookAt(camLook);
+  if (mode === 'drive') feel.chase(camera, Math.cos(camYaw + look.yaw - vehicle.yaw) * (reversing ? -1 : 1));
   camera.fov = lerp(camera.fov, fov, snap ? 1 : 1 - Math.exp(-dt * 5)); camera.updateProjectionMatrix();
   if (!drag && mode !== 'garage') { look.yaw *= Math.exp(-dt * 1.5); look.pitch *= Math.exp(-dt * 1.5); }
 }
@@ -997,6 +1040,8 @@ function updateHeader() {
   $('#k-roof').classList.toggle('on', car.target.roof !== 'open');
   $('#k-lights').classList.toggle('on', lightsMode === 'on');
   $('#k-cam').classList.toggle('on', camMode === 'cockpit');
+  // on the move the secondary controls step back until the hand reaches for them
+  document.body.classList.toggle('quiet', Math.abs(vehicle.vx) > 6 && performance.now() - reach > 5000);
 }
 const textCache = new Map();
 function setText(sel, v) { if (textCache.get(sel) !== v) { textCache.set(sel, v); $(sel).textContent = v; } }
@@ -1090,6 +1135,8 @@ function frame() {
       shotDistance = (q.i+q.t)*2;
     }
     odo += Math.abs(vehicle.vx) * dt;
+    feel.update(dt, vehicle, AMOUNT[cfg.motion] * motionScale);
+    if (cfg.motion !== 'calm') feel.rumble(input.pad, dt, shock.sev * Math.exp(-shock.t * 5));
   }
   else vehicle.updateSuspension(dt);
   if (memoryTime>0 && (memoryTime-=dt)<=0) $('#memory').hidden = true;
@@ -1125,7 +1172,7 @@ function frame() {
 
   tyres.update(dt, vehicle, world.wetness.value, sky.night, renderer.domElement.height);
   const lightsOn = lightsMode === 'on' || (lightsMode === 'auto' && (raining || sky.env.elev < 5));
-  car.update(dt, { distant: camera.position.distanceToSquared(focus)>24**2, wind: wind.value, lateral: vehicle.vy, yaw: vehicle.yaw, rain: raining, clock: sky.time, speed: vehicle.vx, steer: vehicle.steer, rpm: vehicle.rpm, lights: lightsOn ? 1 : 0, brake: (vehicle.gear === 0 && vehicle.auto ? vehicle.throttle : vehicle.brake) > 0.1 ? 1 : 0 });
+  car.update(dt, { distant: camera.position.distanceToSquared(focus)>24**2, wind: wind.value, lateral: vehicle.vy, yaw: vehicle.yaw, rain: raining, clock: sky.time, speed: vehicle.vx, steer: vehicle.steer + feel.kick, rpm: vehicle.rpm, lights: lightsOn ? 1 : 0, brake: (vehicle.gear === 0 && vehicle.auto ? vehicle.throttle : vehicle.brake) > 0.1 ? 1 : 0 });
   placeCar(dt);
   car.root.updateMatrixWorld(true);
   scen.traffic?.update(mode === 'drive' ? dt : 0, vehicle, sky.night);

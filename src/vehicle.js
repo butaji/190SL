@@ -18,6 +18,7 @@ export class Vehicle {
     this.steer = 0; this.throttle = 0; this.brake = 0; this.hand = 0;
     this.pitch = 0; this.roll = 0; this.ax = 0; this.ay = 0;
     this.slip = 0; this.offroad = 0; this.bump = 0; this.shiftT = 0;
+    this.load = 0; this.shiftG = 0; // load: share of the tyres' grip in use; shiftG: weight moved to the rear, m/s2
     this.impacts = []; this.pull = 0; // pull: steering knocked off-centre by crash damage
     this.travel = new Float32Array(4);
     this.susp = { pitch: 0, roll: 0, vp: 0, vr: 0, h: 0, vh: 0 };
@@ -30,7 +31,7 @@ export class Vehicle {
     this.vx = this.vy = this.r = 0; this.gear = 1;
     this.y = this.world.heightAt(this.x, this.z);
     this.throttle = this.brake = this.inputSteer = this.steer = this.shiftT = 0;
-    this.ax = this.ay = this.bump = this.offroad = this.slip = 0;
+    this.ax = this.ay = this.bump = this.offroad = this.slip = this.load = this.shiftG = 0;
     this.impacts.length = 0;
     this.rpm = IDLE;
     for (const key in this.susp) this.susp[key] = 0;
@@ -164,8 +165,16 @@ export class Vehicle {
     // lateral tyre forces
     const delta = this.steer * 0.55;
     const speed = Math.abs(this.vx);
-    const FzF = Fz * B / L, FzR = Fz * A / L;
-    const muR = mu * (this.hand ? 0.45 : 1);
+    // Braking puts weight on the front tyres, power on the rear ones, and
+    // each axle grips by what it carries: lift off in a bend and the nose
+    // tucks in, stand on the throttle and it runs wide. Touring softens it.
+    const firm = this.touring ? 0.3 : 0.6;
+    this.shiftG = lerp(this.shiftG, clamp((Fdrive - Math.min(Fbrake, mu * Fz * 0.8) * vsign) / MASS, -8, 4), 1 - Math.exp(-dt * 7));
+    const moved = MASS * this.shiftG * 0.21 * firm;
+    const FzF = Fz * B / L - moved, FzR = Fz * A / L + moved;
+    // rubber busy driving the car has less left to hold it sideways
+    const pull = clamp(Math.abs(Fdrive) / (mu * FzR), 0, 0.85) * firm;
+    const muR = mu * (this.hand ? 0.45 : Math.sqrt(1 - pull * pull));
     let Fyf = 0, Fyr = 0;
     if (speed > 0.5) {
       const af = Math.atan2(this.vy + A * this.r, speed) - delta * Math.sign(this.vx);
@@ -193,6 +202,7 @@ export class Vehicle {
     const rDyn = this.r + ((A * Fyf * Math.cos(delta) - B * Fyr) / IZ) * dt;
     this.r = lerp(rKin, rDyn, dyn);
     this.ay = ay;
+    this.load = Math.hypot(ay, this.ax * 0.6) / (mu * G);
 
     this.yaw += this.r * dt;
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
@@ -273,10 +283,10 @@ export class Vehicle {
     this.pitch = gp; this.roll = gr;
     // body motion: squat / dive and lean on springs
     const S = this.susp;
-    const tp = clamp(-this.ax * 0.0045, -0.05, 0.05), tr = clamp(this.ay * 0.0065, -0.06, 0.06);
+    const tp = clamp(-this.ax * 0.006, -0.045, 0.055), tr = clamp(this.ay * 0.0088, -0.076, 0.076);
     S.vp += ((tp - S.pitch) * 90 - S.vp * 11) * dt; S.pitch += S.vp * dt;
     S.vr += ((tr - S.roll) * 80 - S.vr * 10) * dt; S.roll += S.vr * dt;
-    const rough = this.offroad * Math.abs(this.vx) * 0.0015;
+    const rough = this.offroad * Math.abs(this.vx) * 0.0015 + Math.min(30, Math.abs(this.vx)) * 0.00028; // even good tarmac breathes
     this.rolled = (this.rolled || 0) + Math.abs(this.vx) * dt;
     const o = this.rolled;
     S.h = (0.5 * Math.sin(o * 0.41) + 0.3 * Math.sin(o * 0.93 + 1) + 0.2 * Math.sin(o * 1.6 + 2)) * rough * 0.5;

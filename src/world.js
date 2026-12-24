@@ -89,17 +89,23 @@ function terrainDetail(mat, desert) {
           vec2 sq = q + vec2(0.37, 0.61) * vGIW.y * 0.6;
           float leaves = foliage(sq, 0.07);
           base *= mix(1.0, 0.62 + 0.76 * leaves, 0.75 * (1.0 - ws) * smoothstep(6.0, 30.0, eye));
+          // between the tufts lie last year's leaves and shadow
+          base *= 1.0 - ${desert ? '0.0' : '0.5'} * smoothstep(0.46, 0.26, leaves) * open * (1.0 - smoothstep(30.0, 90.0, eye));
           // painted shrubs only where they can be seen: far beyond the real ones
           vec4 low = vec4(0.0), tall = vec4(0.0);
-          if (eye > ${desert ? '78.0' : '320.0'}) {
-            low = scrub(sq, 2.6, thick * ${desert ? '0.35' : '1.0'}, giSun, leaves) * smoothstep(${desert ? '80.0, 170.0' : '330.0, 700.0'}, eye) * (1.0 - ${desert ? '0.8' : '0.15'} * smoothstep(0.12, 0.35, slope));
-            tall = scrub(sq + 71.0, 7.5, (0.45 + 0.55 * maquis) * open * ${desert ? '0.0' : '0.8'}, giSun, leaves) * smoothstep(${desert ? '130.0, 260.0' : '420.0, 800.0'}, eye);
+          if (eye > ${desert ? '78.0' : '95.0'}) {
+            low = scrub(sq, 2.6, thick * ${desert ? '0.35' : '1.0'}, giSun, leaves) * smoothstep(${desert ? '80.0, 170.0' : '100.0, 260.0'}, eye) * (1.0 - ${desert ? '0.8' : '0.15'} * smoothstep(0.12, 0.35, slope));
+            tall = scrub(sq + 71.0, 7.5, (0.45 + 0.55 * maquis) * open * ${desert ? '0.0' : '0.8'}, giSun, leaves) * smoothstep(${desert ? '130.0, 260.0' : '190.0, 420.0'}, eye);
           }
           vec3 tuft = vec3(0.3 + 1.4 * leaves);
           // each shrub has a lit and a shaded flank
           vec2 toSun = normalize(giSun.xz + 1e-4);
           vec2 flank = 0.68 + 0.62 * smoothstep(-0.55, 0.65, vec2(dot(low.xy, toSun), dot(tall.xy, toSun)));
           base *= 1.0 - 0.28 * thick * smoothstep(60.0, 160.0, eye);
+          ${desert ? '' : `// garrigue: knee-high thyme, broom and kermes oak close over the soil,
+          // and from across a valley a hillside reads as green, not as earth
+          float low3 = thick * smoothstep(45.0, 130.0, eye) * smoothstep(0.30, 0.52, 0.55 * leaves + 0.5 * bkNoise(sq / 5.0));
+          base = mix(base, mix(vec3(0.052, 0.066, 0.030), vec3(0.118, 0.122, 0.056), bkNoise(sq / 7.0 + 19.0)) * (0.1 + 1.85 * leaves), 0.78 * low3);`}
           base *= 1.0 - 0.34 * max(low.w, tall.w);
           // holm oak, rosemary, broom, heather: no two bushes the same green
           float kind = bkNoise(sq / 3.4) * 0.6 + bkNoise(sq / 11.0) * 0.4;
@@ -141,13 +147,13 @@ function roadDetail(mat) {
           diffuseColor.rgb *= tone * (1.0 - 0.06 * tracks) * (1.0 - 0.1 * patchMask);
           // the outer strip is gravel and rolled earth
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 1.03, 0.88), edge * 0.7);
-          diffuseColor.rgb = min(diffuseColor.rgb * mix(vec3(1.60, 1.56, 1.43), vec3(0.9, 0.9, 0.93), edge), vec3(0.72));
+          diffuseColor.rgb = min(diffuseColor.rgb * mix(vec3(1.36, 1.31, 1.18), vec3(0.9, 0.9, 0.93), edge), vec3(0.62));
           // pale chippings in dark binder, then hairline cracks and tar seams,
           // each fading out where it gets finer than a pixel
           vec2 rq = vGIW.xz; float rpx = length(fwidth(rq));
           // grit is as fine as the pixels allow and never blotchy
           float chips = clamp(gritOn(vec2(vLat, vMapUv.y * 64.0), 0.006), -0.6, 0.6);
-          diffuseColor.rgb *= 1.0 + chips * mix(0.95, 0.72, smoothstep(0.02, 0.4, rpx));
+          diffuseColor.rgb *= 1.0 + chips * mix(1.05, 0.9, smoothstep(0.02, 0.4, rpx));
           // repairs: rectangles of younger, darker asphalt with a tar seam
           float al = vMapUv.y * 64.0, cell = floor(al / 17.0);
           vec4 h = textureLod(tNoise, (vec2(cell, 3.0) + 0.5) / 256.0, 0.0), h2 = textureLod(tNoise, (vec2(cell, 9.0) + 0.5) / 256.0, 0.0);
@@ -172,7 +178,7 @@ function roadDetail(mat) {
           // fine tan grit swept off the road, then the first lying straw
           // the painted line stays on top, chipped where the grit has worn it
           float paint = smoothstep(0.23, 0.36, sampledDiffuseColor.b) * smoothstep(0.12, 0.36, stones);
-          vec3 grit3 = vec3(0.40, 0.325, 0.235) * (0.87 + 0.9 * chips + 0.26 * stones);
+          vec3 grit3 = vec3(0.355, 0.285, 0.205) * (0.87 + 0.9 * chips + 0.26 * stones);
           diffuseColor.rgb = mix(diffuseColor.rgb, grit3, 0.8 * edge * (1.0 - paint));
           diffuseColor.rgb = mix(diffuseColor.rgb, straw(rq) * 1.15, max(ragged * 0.9, smoothstep(4.0, 4.7, abs(vLat) + 0.5 * (bkNoise(rq * 3.0) - 0.5))) * edge * (1.0 - paint));
           roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.8, tracks * (1.0 - edge));

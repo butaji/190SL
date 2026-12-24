@@ -33,7 +33,7 @@ Any static host works too (GitHub Pages, Netlify…).
 | R | Roof: open → soft top → hardtop |
 | C | Camera: chase / cockpit / cinema / far |
 | L | Headlights |
-| V on the Riviera or PLUIE | Toggle rain |
+| V on the Riviera or RAIN | Toggle rain |
 | E or Shift / F or Ctrl | Gear up / down (manual) |
 | X | Automatic / manual gearbox |
 | [ ] | Time −/+ 1 hour |
@@ -42,7 +42,7 @@ Any static host works too (GitHub Pages, Netlify…).
 | B or tap the map | Back on the road |
 | Y or tap the count | Find a missing souvenir or replay a finished tour |
 | V or Ride along | Start or stop the guided Sierra drive |
-| G or Esc | Atelier (colour garage) |
+| G or Esc | Menu (car, journey, settings) |
 | H | Hide the interface |
 | F3 | Toggle the performance dashboard |
 
@@ -173,8 +173,10 @@ Every element copies the 190 SL's own dashboard, measured from photos of origina
 - a clock with a black face and gold hands in the glovebox lid;
 - a chrome valve radio with a black dial glass, two big knobs and piano keys;
 - black bakelite pull knobs with chrome collars;
-- the Atelier is finished in the ivory of the steering wheel with chrome rings, and its start
-  button is the black horn pad;
+- the menu follows the FAA guidance for flight deck displays (AC 25-11B): every setting and
+  its value on one page, one choice open at a time, green for selected and go, amber only for
+  a damaged car, and a tick beside the colour. At speed the radio and knobs fade out until the
+  mouse moves or the picture is tapped
 - the same dial faces are used as textures on the 3D dashboard of the car.
 
 The map is the only instrument the real car does not have; it is drawn as one more of its gauges.
@@ -186,6 +188,11 @@ Stop the car, then press **P** or the PHOTO button in the drive HUD. The game pa
 Limitation: the environment map supplies most of the ambient light and cannot be occluded per sample, so the sky-occlusion term adds only a small part of the contact darkening.
 
 ## Camera and road effects
+
+- **Weight and grip** (`src/feel.js`): the camera hangs on a loose spring, so it swings wide in a
+  bend, dips under braking and settles late. From about half of the available grip a fine tremble,
+  tyre scrub and a rising squeal say how much is left. On a steady straight all of it is silent.
+  **Camera shake** in the menu sets the strength; a gamepad rumbles with it.
 
 - **Lens:** flares are added to the HDR image before tone mapping, from the sun by day and from the lighthouse, village lamps and the car's own lamps at night. Each flare has a glow, a horizontal streak that reaches further in red, a six-blade aperture star and colour-fringed ghosts. The depth buffer hides a flare behind trees, walls or the windscreen frame.
 - **Windscreen:** seen from the cockpit into a low sun, the dusty windscreen and its wiper arcs light up.
@@ -245,7 +252,7 @@ licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 These tracks were loudness normalized and re-encoded as stereo MP3s for streaming.
 Playback loads one track at a time from the game host.
 
-Set radio and engine levels under **Son** in the Atelier. While driving, scroll over
+Set radio and engine levels under **Settings** in the menu. While driving, scroll over
 the left radio knob to change volume, press **M** to mute or resume, and **N** to skip.
 
 ## Code

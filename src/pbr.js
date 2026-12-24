@@ -493,7 +493,7 @@ export function leafMaterial() {
       { float lv = max(mipLod - 0.4, -1.0), l0 = floor(lv); vec2 q = vMapUv * 1024.0 + fract(vLeafQ.yx * 0.37) * 7.0;
         float h0 = leafHash(floor(q / exp2(l0))), h1 = leafHash(floor(q / exp2(l0 + 1.0)));
         float h = mix(h0, h1, lv - l0); speck = fract(h0 * 7.31 + h1 * 3.17);
-        if (diffuseColor.a < mix(0.35, 0.15 + 0.83 * h, smoothstep(-0.5, 1.0, mipLod))) discard; }
+        if (diffuseColor.a < mix(0.35, 0.13 + 0.66 * h, smoothstep(-0.5, 1.0, mipLod))) discard; }
       diffuseColor.a = 1.0;
       // and what is left keeps the light and dark of needles over gaps, which
       // averaging had smoothed into cloth

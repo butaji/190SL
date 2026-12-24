@@ -1,5 +1,5 @@
 // Locally hosted recordings by Kevin MacLeod (CC BY 4.0). See README for credits.
-import { rng, clamp } from './util.js';
+import { rng, clamp, smooth } from './util.js';
 
 export const TRACKS = [
   { file: 'bossa', title: 'Bossa Antigua', style: 'Bossa nova' },
@@ -167,6 +167,11 @@ export class Audio {
     this.gravelLP = C.createBiquadFilter(); this.gravelLP.type = 'lowpass'; this.gravelLP.frequency.value = 900;
     this.gravelG = C.createGain(); this.gravelG.gain.value = 0;
     gr.connect(this.gravelLP).connect(this.gravelG).connect(this.master); gr.start();
+    // the road itself: coarse chippings humming under the tyres, and the scrub of
+    // tread blocks being dragged sideways, heard well before anything slides
+    const loop = (type, f, Q) => { const n = C.createBufferSource(); n.buffer = this.noiseBuf; n.loop = true; const b = C.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = Q; const g = C.createGain(); g.gain.value = 0; n.connect(b).connect(g).connect(this.master); n.start(0, Math.random()); return [b, g]; };
+    [this.roadLP, this.roadG] = loop('lowpass', 220, 0.8);
+    [this.scrubBP, this.scrubG] = loop('bandpass', 380, 1.6);
     // cicadas in the daytime
     const ci = C.createBufferSource(); ci.buffer = this.noiseBuf; ci.loop = true;
     const cbp = C.createBiquadFilter(); cbp.type = 'bandpass'; cbp.frequency.value = 6200; cbp.Q.value = 6;
@@ -191,14 +196,30 @@ export class Audio {
     const sp = Math.abs(v.vx);
     this.windBP.frequency.setTargetAtTime(300 + sp * 30, t, k);
     this.windG.gain.setTargetAtTime(Math.min(0.23, sp * sp * 0.00011) * (open ? 1.4 : 0.45), t, 0.1);
-    const sq = clamp((v.slip - 0.08) * 4, 0, 1) * clamp(sp / 8, 0, 1) * (1 - v.offroad);
-    this.squealG.gain.setTargetAtTime(sq * 0.12, t, 0.05);
-    this.squealBP.frequency.setTargetAtTime(900 + sp * 8, t, 0.1);
+    const tar = 1 - v.offroad, roll = clamp(sp / 8, 0, 1), near = cockpit ? 1.25 : 1;
+    this.roadLP.frequency.setTargetAtTime(150 + sp * 11, t, 0.1);
+    this.roadG.gain.setTargetAtTime(Math.min(0.24, sp * 0.0075) * tar * near, t, 0.1);
+    const work = smooth(0.42, 0.95, v.load) * roll * tar;
+    this.scrubBP.frequency.setTargetAtTime(300 + sp * 7 + work * 160, t, 0.08);
+    this.scrubG.gain.setTargetAtTime(work * 0.2 * near, t, 0.06);
+    // the note rises to the limit, then sags and roughens once the tyre lets go
+    const slide = clamp((v.slip - 0.13) * 4, 0, 1), sq = Math.max(0.5 * smooth(0.78, 1, v.load), slide) * roll * tar;
+    this.squealG.gain.setTargetAtTime(sq * 0.14, t, 0.05);
+    this.squealBP.frequency.setTargetAtTime(860 + sp * 7 + 170 * smooth(0.75, 1, v.load) - 240 * slide, t, 0.07);
+    if (v.shiftT > (this._shift || 0) + 0.05 && sp > 1) this.knock();
+    this._shift = v.shiftT;
     this.gravelG.gain.setTargetAtTime(v.offroad * clamp(sp / 15, 0, 1) * 0.25, t, 0.1);
     this.engBus.gain.setTargetAtTime(v.damage?.disabled ? 0 : this.engineVolume * (cockpit ? 0.92 : 0.78), t, 0.2);
     this.cicadaG.gain.setTargetAtTime(day * 0.02 * (open ? 1 : 0.4), t, 0.5);
     if (v.bump > 0.45 && !this._bumped) { this._bumped = true; this.thud(v.lastHit || 0.5); }
     if (v.bump < 0.1) this._bumped = false;
+  }
+  // the lever going home: a small dull knock through the floor
+  knock() {
+    const C = this.ctx, t = C.currentTime, o = C.createOscillator(), g = C.createGain();
+    o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.06);
+    g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    o.connect(g).connect(this.engBus); o.start(t); o.stop(t + 0.1);
   }
   // Bodywork meeting something hard: a low thump, a burst of torn noise,
   // ringing steel panels and, on the big ones, glass and trim falling.

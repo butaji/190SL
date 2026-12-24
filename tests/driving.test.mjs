@@ -317,3 +317,37 @@ test('all GPU textures have complete mip chains and the correct transfer functio
     assert.equal(ktx.dataFormatDescriptor[0].transferFunction,linear?1:2,name);
   }
 });
+
+test('the car speaks through its weight: lifting off tucks the nose in, and Touring never spins', () => {
+  const bend = (touring, throttle, brake, steer, seconds = 5) => {
+    const car = new Vehicle(straight());
+    car.world.roadQuery = () => ({ d: 0, side: 0, tx: 0, tz: 1, i: 0, t: 0 }); // an endless tarmac square
+    car.touring = touring; car.vx = 22; car.gear = 3;
+    let turned = 0, worst = 0, peak = 0;
+    for (let i = 0; i < 60 * seconds; i++) {
+      const easy = i < 60;
+      car.update(1/60, { steer, throttle: easy ? 0.4 : throttle, brake: easy ? 0 : brake });
+      if (i === 60) turned = car.yaw;
+      worst = Math.max(worst, Math.abs(car.vy) / Math.max(4, Math.abs(car.vx)));
+      peak = Math.max(peak, car.load);
+    }
+    return { car, turned: car.yaw - turned, worst, peak };
+  };
+  for (const [throttle, brake] of [[1,0],[0,0],[0,0.5],[0,1]]) assert.ok(bend(true, throttle, brake, 1).worst < 0.35, 'touring '+throttle+' '+brake);
+  for (const [throttle, brake] of [[1,0],[0,0]]) assert.ok(bend(false, throttle, brake, 0.8).worst < 0.6, 'sport '+throttle+' '+brake);
+  const on = bend(false,1,0,0.8,2), off = bend(false,0,0,0.8,2);
+  assert.ok(off.turned / off.car.vx > on.turned / on.car.vx);
+  assert.ok(on.peak > 0.6);
+});
+
+test('the camera is still on a steady straight, leans out of bends and settles after them', async () => {
+  const { Feel } = await import('../src/feel.js');
+  const feel = new Feel(), v = { vx: 25, ax: 0, ay: 0, r: 0, load: 0.02, offroad: 0 };
+  const run = (seconds) => { let most = 0; for (let i = 0; i < seconds*60; i++) { feel.update(1/60, v, 1); most = Math.max(most, Math.abs(feel.sx)); } return most; };
+  assert.ok(run(3) < 1e-6 && Math.abs(feel.a.x) < 1e-6);
+  Object.assign(v, { ay: 8, r: 0.32, load: 0.82 });
+  assert.ok(run(2) > 0.2 && Math.abs(feel.a.x - 8) < 0.3);
+  Object.assign(v, { ay: 0, r: 0, load: 0 });
+  run(3);
+  assert.ok(Math.abs(feel.a.x) < 0.01 && Math.abs(feel.sx) < 0.001);
+});
