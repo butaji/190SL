@@ -370,8 +370,11 @@ export class Car {
     add(browGeometry(), m.paint).castShadow = false; // lies within the shadow of the shell
     // thin bright strip along the lower edge of each eyebrow
     for (const br of BROWS) for (const s of [1, -1]) {
-      const edge = br.P.filter((p) => p.r > 0.006).map((p) => new THREE.Vector3(s * (p.x - 0.003 + 0.86 * p.r), p.y - 0.51 * p.r / 1.8, p.z));
-      add(sweep(edge, rrect(0.007, 0.009, 8)), m.chrome, undefined, false);
+      const edge = br.P.filter((p) => p.r > 0.0025).map((p) => new THREE.Vector3(s * (p.x - 0.003 + 0.86 * p.r), p.y - 0.51 * p.r / 1.8, p.z));
+      const strip = sweep(edge, rrect(0.007, 0.009, 8)), q = strip.attributes.position;
+      // drawn out to nothing at both ends, like the blade itself
+      for (let i = 0; i < q.count; i++) { const n = i >> 3, c = edge[n], k = 0.1 + 0.9 * smooth(0, 9, Math.min(n, edge.length - 1 - n)); q.setXYZ(i, lerp(c.x, q.getX(i), k), lerp(c.y, q.getY(i), k), lerp(c.z, q.getZ(i), k)); }
+      add(strip, m.chrome, undefined, false);
     }
     addPaintAttributes(shell.geometry);
 
@@ -637,7 +640,7 @@ export class Car {
 
     // ---------- shut lines ----------
     // a gap swallows light: no gloss on it, and no thickness to catch a highlight
-    const gapMat = new THREE.MeshStandardMaterial({ color: 0x030303, roughness: 1, envMapIntensity: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -30 });
+    const gapMat = new THREE.MeshStandardMaterial({ color: 0x030303, roughness: 1, envMapIntensity: 0, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -30 });
     // From afar the gap is thinner than a pixel and would break up into dots:
     // keep it a pixel wide and let it fade by the same measure instead.
     gapMat.customProgramCacheKey = () => 'gap';
@@ -683,11 +686,11 @@ export class Car {
       const dp = dense(roundPoly([[0.6, 0.875], [0.655, 0.85], [0.724, 0.785], [0.756, 0.6], [0.758, 0.345], [-0.235, 0.345], [-0.335, 0.6], [-0.35, 0.86]], 0.1, false), false, 0.025);
       line(dp.filter(([z, y]) => { const x = xS(y, z); return x !== 0.86 && x > 0.6; }).map(([z, y]) => V(s * (xS(y, z) + 0.002), y, z)));
       // and on over the shoulder to the cockpit
-      for (const z of [0.61, -0.35]) {
+      for (const z of [0.6, -0.35]) {
         const over = [];
         for (let k = 0; k <= 16; k++) {
           const t = 0.1 + k / 16 * 1.3, h = hitN(V(s * (0.64 + Math.cos(t) * 2), 0.75 + Math.sin(t) * 2, z), V(-s * Math.cos(t), -Math.sin(t), 0));
-          if (h && h.p.y > (z > 0 ? 0.862 : 0.79) && Math.abs(h.p.x) > 0.64) over.push(h.p.clone().addScaledVector(h.n, 0.002));
+          if (h && h.p.y > (z > 0 ? 0.872 : 0.79) && Math.abs(h.p.x) > 0.64) over.push(h.p.clone().addScaledVector(h.n, 0.002));
         }
         if (over.length > 3) line(over);
       }
@@ -1322,7 +1325,10 @@ export class Car {
     const D = 0.006 + (end ? 0.53 : 0.265)*sev*sev;
     const MAXD = end ? 0.61 : 0.3;
     // crease spacing: more, finer folds on a harder blow
-    const PLEAT = 4.5 + 4*sev;
+    const PLEAT = 3 + 2.2*sev;
+    // a sheet can fold but not pass through itself: how far the ridges may lag
+    // behind the hollows depends on how close together they stand
+    const fold = Math.min(0.5, 0.33 / (D*PLEAT + 1e-3));
     const v = new THREE.Vector3(), w = new THREE.Vector3(), dl = new THREE.Vector3();
     for (const t of this.damageTargets()) {
       if (t.c.distanceTo(cp) > t.r + Math.max(R,depth)*1.5) continue;
@@ -1343,14 +1349,14 @@ export class Car {
         // Folded sheet metal: the panel buckles along straight creases
         // across the blow. The triangle wave has sharp kinks at each crease,
         // so the normals break into ridges instead of a smooth crater.
-        const pl = along*PLEAT + across*0.05, tri = Math.abs(2*(pl-Math.floor(pl+0.5)));
-        const crease = 0.5 + 0.5*tri;
+        const pl = along*PLEAT + across*1.1 + 0.28*Math.sin(across*6.3+dy*4.1) + 0.16*Math.sin(across*14.7-dy*9.3+1.7), tri = Math.abs(2*(pl-Math.floor(pl+0.5)));
+        const crease = 1 - fold*(1 - tri);
         // paint only breaks on the crease lines themselves (kinks at tri 0 and 1)
         const cl = Math.max(1-smooth(0,0.2,tri), smooth(0.8,1,tri));
         const buckle = Math.sin(13*along+5*across)*0.5+0.5;
         w.copy(dir).multiplyScalar(D*f*crease*(1+0.08*buckle));
         const ridge = smooth(0.08,0.38,along)*smooth(0.02,0.19,dy);
-        w.y = D*f*crease*(-0.12 + (end ? 1.28 : 0.4)*ridge) + D*f*0.19*(tri-0.5);
+        w.y = D*f*crease*(-0.12 + (end ? 1.28 : 0.4)*ridge) + Math.min(0.035, D*0.19)*f*(tri-0.5);
         const spread = D*f*across/R*0.36;
         w.x += dir.z*spread;
         w.z -= dir.x*spread;

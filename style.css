@@ -202,7 +202,8 @@ body.photo #garage, body.photo #hud, body.photo #toast, body.photo #help { opaci
 .radio b { font: 500 16px/1.2 var(--cond); letter-spacing: 0.05em; color: #f3e7c4; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 8px rgba(255, 210, 140, 0.35); }
 .radio em { font: italic 400 12.5px var(--font); color: #a99f84; }
 .keysrow { display: flex; gap: 5px; margin-top: 10px; padding: 3px; border-radius: 3px; background: #0d0d0e; }
-.keysrow button { flex: 1 1 0; height: 30px; padding: 0 4px; }
+.radio .scale { font-size: 9px; letter-spacing: 0; }
+.keysrow button { flex: 1 1 auto; min-width: 0; height: 30px; padding: 0 4px; letter-spacing: 0.06em; text-indent: 0; }
 
 #toast { position: fixed; z-index: 30; left: 50%; top: 92px; translate: -50% -10px; padding: 8px 22px; border-radius: 3px; color: var(--num);
   background: linear-gradient(#1b1c1e, #08090a); font: 500 16px var(--cond); letter-spacing: 0.16em; text-transform: uppercase;

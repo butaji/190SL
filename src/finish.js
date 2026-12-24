@@ -106,7 +106,7 @@ export function patchPaint(mat, axles) {
         // orange peel: a few millimetres of waviness in the coat only
         float peel = vnoise(vDP * 160.0) * 0.6 + vnoise(vDP * 60.0) * 0.4;
         float peelFade = 1.0 - smoothstep(0.004, 0.012, px);
-        clearcoatNormal = peelNormal(-vViewPosition, clearcoatNormal, peel, 0.8e-4 * peelFade);`)
+        clearcoatNormal = peelNormal(-vViewPosition, clearcoatNormal, peel, 0.15e-4 * peelFade);`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
         // slight edge darkening of the lacquer on surfaces turning away
