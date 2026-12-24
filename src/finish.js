@@ -74,7 +74,7 @@ export function patchPaint(mat, axles) {
           // the cabin side of the same shell: plain leather door panels,
           // carpet on the floor, the kick panels and the toe board
           float cabin = step(ax, 0.7) * step(0.32, vDP.y) * step(vDP.y, 0.85) * step(-1.01, vDP.z) * step(vDP.z, 0.7) * step(0.44, r);
-          float rug = max(step(vDP.y, 0.45), step(0.24, vDP.z));
+          float rug = max(step(vDP.y, 0.45), step(ax > 0.55 ? 0.5 : 0.24, vDP.z)); // the doors are trimmed up to the dash
           vec3 lining = mix(uTrim, uRug * (0.75 + 0.5 * fhash(floor(vDP * 260.0))), rug);
           diffuseColor.rgb = mix(diffuseColor.rgb, lining, cabin * (1.0 - cavity));
           metalnessCabin = 1.0 - cabin; cavity = max(cavity, cabin); }

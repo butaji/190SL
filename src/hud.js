@@ -11,7 +11,7 @@ const TAU = Math.PI * 2;
 export const FONT = '"Barlow", "Helvetica Neue", Arial, sans-serif';
 const FONTC = '"Barlow Condensed", "Arial Narrow", sans-serif';
 const DAYS = ['DIMANCHE', 'LUNDI', 'MARDI', 'MERCREDI', 'JEUDI', 'VENDREDI', 'SAMEDI'];
-const NUM = '#f1eee4', NEEDLE = '#ece2c4', FACE = '#141516';
+const NUM = '#dcd7c8', NEEDLE = '#ded5bb', FACE = '#24282c';
 
 export const theme = { leather: '#8e1c1c', paint: '#0a0b0d', ivory: '#ece3c8' };
 const listeners = [];
@@ -58,13 +58,13 @@ function bezel(x, R) {
 function face(x, R) {
   const f = R * 0.89;
   const g = x.createRadialGradient(0, -R * 0.3, R * 0.05, 0, 0, f);
-  g.addColorStop(0, '#26292b'); g.addColorStop(1, FACE);
+  g.addColorStop(0, '#3a4046'); g.addColorStop(1, FACE);
   x.fillStyle = g; x.beginPath(); x.arc(0, 0, f, 0, TAU); x.fill();
   x.strokeStyle = 'rgba(255,255,255,0.025)'; x.lineWidth = Math.max(1, R * 0.004);
   for (let r = R * 0.15; r < f; r += R * 0.022) { x.beginPath(); x.arc(0, 0, r, 0, TAU); x.stroke(); }
 }
 function innerRing(x, R, k = 0.5) {
-  x.strokeStyle = 'rgba(210,210,205,0.55)'; x.lineWidth = Math.max(1, R * 0.012);
+  x.strokeStyle = 'rgba(214,214,206,0.8)'; x.lineWidth = Math.max(1, R * 0.011);
   x.beginPath(); x.arc(0, 0, R * k, 0, TAU); x.stroke();
 }
 function scale(x, R, o) {
@@ -77,13 +77,14 @@ function scale(x, R, o) {
   for (let v = o.min; v <= o.max + 1e-6; v += o.minor) {
     const major = Math.abs((v - o.min) / o.major - Math.round((v - o.min) / o.major)) < 1e-6;
     const mid = o.mid && Math.abs(v / o.mid - Math.round(v / o.mid)) < 1e-6;
-    const a = A(v), r0 = R * 0.86, r1 = R * (major ? 0.72 : mid ? 0.77 : 0.8);
-    x.lineWidth = R * (major ? 0.022 : 0.011);
+    const a = A(v), r0 = R * 0.86, r1 = R * (major ? 0.765 : mid ? 0.79 : 0.81);
+    x.lineWidth = R * (major ? 0.03 : 0.014);
     const [ax, ay] = pol(a, r0), [bx, by] = pol(a, r1);
     x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by); x.stroke();
   }
   x.font = `500 ${Math.round(R * o.size)}px ${FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle';
-  for (const v of o.labels) { const [lx, ly] = pol(A(v), R * o.lr); x.fillText(String(v), lx, ly); }
+  for (const [i, v] of o.labels.entries()) { const [lx, ly] = pol(A(v), R * o.lr); x.fillText(o.names ? o.names[i] : String(v), lx, ly); }
+  x.lineWidth = R * 0.012; x.beginPath(); x.arc(0, 0, R * 0.855, A(o.min) - Math.PI / 2, A(o.max) - Math.PI / 2); x.stroke();
   return A;
 }
 export function needle(x, R, a, len = 0.82, w = 0.035) {
@@ -116,10 +117,11 @@ function drums(x, cx, cy, h, digits, lastWhite) {
   }
 }
 
-export const TACH = { min: 0, max: 70, a0: -Math.PI * 0.8, sweep: Math.PI * 1.6, major: 10, mid: 5, minor: 2.5, labels: [5, 10, 20, 30, 40, 50, 60, 70], lr: 0.6, size: 0.15, red: [58, 63] };
-export const SPEED = { min: 0, max: 210, a0: -Math.PI * 0.77, sweep: Math.PI * 1.54, major: 30, mid: 10, minor: 5, labels: [0, 30, 60, 90, 120, 150, 180, 210], lr: 0.6, size: 0.14 };
+export const TACH = { min: 0, max: 70, a0: -Math.PI * 0.8, sweep: Math.PI * 1.6, major: 10, mid: 5, minor: 2.5, labels: [5, 10, 20, 30, 40, 50, 60, 70], lr: 0.655, size: 0.155, red: [58, 63] };
+export const SPEED = { min: 0, max: 210, a0: -Math.PI * 0.77, sweep: Math.PI * 1.54, major: 30, mid: 10, minor: 5, labels: [0, 30, 60, 90, 120, 150, 180, 210], lr: 0.655, size: 0.15 };
 const OIL = { min: 0, max: 6, a0: -Math.PI * 0.6, sweep: Math.PI * 1.2, major: 1, minor: 0.5, labels: [0, 3, 6], lr: 0.55, size: 0.24 };
 const WATER = { min: 40, max: 120, a0: -Math.PI * 0.6, sweep: Math.PI * 1.2, major: 20, minor: 10, labels: [40, 80, 120], lr: 0.55, size: 0.22, red: [110, 120] };
+const FUEL = { min: 0, max: 1, a0: -Math.PI * 0.36, sweep: Math.PI * 0.72, major: 0.5, minor: 0.25, labels: [0, 0.5, 1], names: ['R', '½', 'F'], lr: 0.6, size: 0.24 };
 
 // Static dial faces (also used as textures for the 3D dashboard).
 export function drawTachFace(x, R) {
@@ -139,10 +141,10 @@ export function drawSpeedFace(x, R) {
 }
 export function drawSmallFace(x, R, kind) {
   bezel(x, R); face(x, R);
-  const A = scale(x, R, kind === 'oil' ? OIL : WATER);
+  const A = scale(x, R, kind === 'oil' ? OIL : kind === 'fuel' ? FUEL : WATER);
   x.fillStyle = NUM; x.textAlign = 'center'; x.font = `600 ${Math.round(R * 0.17)}px ${FONT}`;
-  x.fillText(kind === 'oil' ? 'ÖL' : 'WASSER', 0, R * 0.42);
-  x.font = `500 ${Math.round(R * 0.12)}px ${FONT}`; x.fillText(kind === 'oil' ? 'kg/cm²' : '°C', 0, R * 0.62);
+  x.fillText(kind === 'oil' ? 'ÖL' : kind === 'fuel' ? 'FUEL' : 'WASSER', 0, R * 0.42);
+  x.font = `500 ${Math.round(R * 0.12)}px ${FONT}`; if (kind !== 'fuel') x.fillText(kind === 'oil' ? 'kg/cm²' : '°C', 0, R * 0.62);
   return A;
 }
 export function drawClockFace(x, R) {
@@ -366,10 +368,11 @@ export function drawLoading(c, p) {
 export function faceCanvas(kind, size = 512) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   const x = c.getContext('2d'); x.translate(size / 2, size / 2);
+  x.scale(1.13, 1.13); // the modelled bezel hides the drawn one
   const R = size / 2;
   if (kind === 'rpm') drawTachFace(x, R);
   else if (kind === 'speed') { drawSpeedFace(x, R); drums(x, 0, -R * 0.25, R * 0.12, '032276', false); drums(x, 0, R * 0.28, R * 0.11, '0000', true); }
-  else if (kind === 'oil' || kind === 'water') drawSmallFace(x, R, kind);
+  else if (kind === 'oil' || kind === 'water' || kind === 'fuel') drawSmallFace(x, R, kind);
   else if (kind === 'clock') drawClockFace(x, R);
   return c;
 }

@@ -13,6 +13,7 @@ import { modelOf, has } from './models.js';
 import { bodyGeometry, browGeometry, BROWS, sdf, mouthPoint, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
 import { headBeams } from './fx.js';
 import { patchPaint, patchLamp, patchChrome, patchLeather, patchSurround, makeTyreMaterial } from './finish.js';
+import { buildDash, buildWheel } from './dash.js';
 import { Wreck } from './wreck.js';
 import { starGeometry, ringStar, ringGeometry, scriptGeometry, enamelBadge } from './emblems.js';
 
@@ -118,6 +119,8 @@ function lampTexture(kind) {
       x.save(); x.translate(px, py); x.scale(rx * 1.5, rx); x.fillStyle = g; x.fillRect(-1, -1, 2, 2); x.restore();
     }
     { const g = x.createLinearGradient(0, w * 0.2, 0, w * 0.9); g.addColorStop(0, 'rgba(50,60,64,0)'); g.addColorStop(0.35, 'rgba(50,60,64,.42)'); g.addColorStop(0.5, 'rgba(50,60,64,.1)'); g.addColorStop(0.68, 'rgba(255,255,250,.55)'); g.addColorStop(1, 'rgba(255,255,250,0)'); x.fillStyle = g; x.fillRect(w * 0.1, 0, w * 0.8, w); }
+    // the bulb and its shield, seen as rings through the glass
+    for (const [R, a, k] of [[0.36, 0.14, '40,50,54'], [0.27, 0.28, '255,255,250'], [0.2, 0.26, '44,54,58'], [0.1, 0.4, '250,250,244']]) { const g = x.createRadialGradient(c, c * 1.02, c * R * 0.45, c, c * 1.02, c * R); g.addColorStop(0, `rgba(${k},${a})`); g.addColorStop(0.7, `rgba(${k},${a * 0.8})`); g.addColorStop(1, `rgba(${k},0)`); x.fillStyle = g; x.beginPath(); x.arc(c, c * 1.02, c * R, 0, 7); x.fill(); }
     flutes((q, y0, p, h, k) => {
       x.fillStyle = `rgba(30,42,48,${0.42 * k})`; x.fillRect(q, y0, p * 0.3, h);
       x.fillStyle = `rgba(255,255,255,${0.5 * k})`; x.fillRect(q + p * 0.42, y0, p * 0.26, h);
@@ -161,27 +164,6 @@ function gaugeTexture(kind) {
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
-// valve radio fascia: chrome, black dial glass with a scale, two knobs, piano keys
-function radioTexture() {
-  const c = canvasTex(512, 160, (x, w, h) => {
-    const g = x.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#fff'); g.addColorStop(0.3, '#9aa0a6'); g.addColorStop(0.5, '#eef0f2'); g.addColorStop(0.72, '#5d6268'); g.addColorStop(1, '#d9dde0');
-    x.fillStyle = g; x.fillRect(0, 0, w, h);
-    x.fillStyle = '#0b0c0d'; x.fillRect(96, 14, 320, 70);
-    x.strokeStyle = '#d8ccaa'; x.fillStyle = '#d8ccaa'; x.font = '500 17px Arial'; x.textAlign = 'center';
-    ['52', '60', '70', '80', '100', '120', '160'].forEach((t, i) => x.fillText(t, 118 + i * 46, 40));
-    for (let i = 0; i < 44; i++) { x.fillRect(110 + i * 6.9, 60, 1.5, i % 5 ? 8 : 14); }
-    x.fillStyle = '#e0301e'; x.fillRect(250, 20, 4, 58);
-    for (const cx of [48, 464]) {
-      x.fillStyle = '#111'; x.beginPath(); x.arc(cx, 52, 34, 0, Math.PI * 2); x.fill();
-      x.fillStyle = '#6c7075'; x.beginPath(); x.arc(cx, 52, 8, 0, Math.PI * 2); x.fill();
-    }
-    x.fillStyle = '#0d0d0e'; x.fillRect(96, 100, 320, 48);
-    for (let i = 0; i < 5; i++) { x.fillStyle = g; x.fillRect(102 + i * 63, 104, 57, 40); x.strokeStyle = 'rgba(0,0,0,0.5)'; x.strokeRect(102 + i * 63, 104, 57, 40); }
-  });
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
-
 function canvasWeave(windowRect) {
   const c = canvasTex(512, 512, (x, w, h) => {
     x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h);
@@ -316,7 +298,7 @@ export class Car {
       carpet: new THREE.MeshStandardMaterial({ color: 0x3a3a38, roughness: 1 }),
       ivory: new THREE.MeshPhysicalMaterial({ color: 0xede3c8, roughness: 0.25, clearcoat: 0.6 }),
       glass: new THREE.MeshPhysicalMaterial({ color: 0x9fb5b8, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
-      head: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1, metalness: 0.88, map: lampTexture('head'), normalMap: fluteNormals(), normalScale: new THREE.Vector2(0.9, 0.9), emissive: 0xfff1d0, emissiveIntensity: 0 }),
+      head: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.14, metalness: 0.62, map: lampTexture('head'), normalMap: fluteNormals(), normalScale: new THREE.Vector2(0.9, 0.9), emissive: 0xfff1d0, emissiveIntensity: 0 }),
       turn: new THREE.MeshStandardMaterial({ color: 0xd4d6d2, roughness: 0.16, metalness: 0.1, map: lampTexture('turn'), emissive: 0xffe2b0, emissiveIntensity: 0 }),
       clearLens: new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.12, metalness: 0.4, map: ribTexture(), emissive: 0xffe2b0, emissiveIntensity: 0 }),
       amber: new THREE.MeshStandardMaterial({ color: 0xf3d9a8, roughness: 0.15, metalness: 0.6, emissive: 0xffb040, emissiveIntensity: 0 }),
@@ -520,11 +502,11 @@ export class Car {
       lens.userData.lens = true;
       const { position, uv } = lens.geometry.attributes;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, position.getX(i) / (2 * R) + 0.5, position.getZ(i) / (2 * R) + 0.5);
-      const seal = add(new THREE.TorusGeometry(small ? R - 0.001 : R - 0.005, small ? 0.0024 : 0.003, 6, 48), small ? m.chrome : m.rubber, g, false);
+      const seal = add(new THREE.TorusGeometry(small ? R - 0.001 : R - 0.0135, small ? 0.0024 : 0.0018, 6, 48), small ? m.chrome : m.rubber, g, false);
       seal.position.z = -0.005;
       lens.rotation.x = Math.PI / 2; lens.position.z = D - SR - 0.006; lens.renderOrder = 3;
       if (R > 0.06) { // broad polished rim, falling back towards the wing
-        const rim = [[R - 0.003, 0.004], [R + 0.004, 0.013], [R + 0.012, 0.012], [R + 0.02, 0.002], [R + 0.025, -0.016], [R + 0.026, -0.04]].map(([a, z]) => new THREE.Vector2(a, z));
+        const rim = [[R - 0.0125, -0.0065], [R - 0.0095, -0.001], [R - 0.0075, 0.0005], [R - 0.0055, 0.0005], [R - 0.004, 0.0035], [R + 0.004, 0.013], [R + 0.012, 0.012], [R + 0.02, 0.002], [R + 0.025, -0.016], [R + 0.026, -0.04]].map(([a, z]) => new THREE.Vector2(a, z));
         const ring = new THREE.LatheGeometry(rim.reverse(), 64); ring.rotateX(Math.PI / 2);
         add(ring, m.chrome, g);
       } else { // the indicator sits in a black rubber ring
@@ -546,7 +528,7 @@ export class Car {
       { const h = mount(tg, 0.657 * s, 0.56, false), n = h.n.clone(); n.x *= 0.35; tg.lookAt(h.p.clone().add(n)); }
       // one tall glass, narrower and rounded at the top, moulded red, clear
       // and red, in a chrome frame on a rubber seal
-      const half = (y) => (0.0405 - 0.045 * Math.max(0, y + 0.02) - 0.004 * smooth(-0.07, -0.098, y)) * Math.sqrt(1 - 0.86 * clamp((y - 0.03) / 0.074, 0, 1) ** 2.4);
+      const half = (y) => (0.0405 - 0.045 * Math.max(0, y + 0.02) - 0.004 * smooth(-0.07, -0.098, y)) * Math.sqrt(1 - 0.96 * clamp((y - 0.035) / 0.069, 0, 1) ** 2.6);
       const slab = (y0, y1, grow, depth, bevel, mat, z, cast = false) => {
         const sh = new THREE.Shape(), K = 30;
         for (let i = 0; i <= K; i++) { const y = lerp(y0, y1, Math.sin(i / K * Math.PI / 2)); sh[i ? 'lineTo' : 'moveTo'](half(y) + grow, y); }
@@ -571,22 +553,24 @@ export class Car {
     }
 
     // ---------- bumpers ----------
-    // Overrider: a narrow upright face that flares into a wide foot on the
-    // blade, waisted in the middle, its top leaning forward.
+    // Overrider: a flat upright blade with crisp edges, widest where it crosses
+    // the bumper and drawn in towards a cut-off top that leans outwards.
     const overrider = (dir) => {
-      // a blade: widest where it crosses the bumper, drawn in towards a rounded
-      // top that leans outwards, its back hollowed to clear the blade behind
-      const g = new RoundedBoxGeometry(0.052, 0.262, 0.086, 7, 0.022), p = g.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const v = p.getY(i) / 0.131, up = Math.max(0, v);
-        const w = 1 - 0.3 * up ** 1.5 - 0.12 * Math.max(0, -v) ** 2, face = 0.5 + p.getZ(i) / 0.086;
-        const lean = 0.02 * up * up - 0.012 * v * v * (v < 0 ? 1 : 0);
-        p.setXYZ(i, p.getX(i) * w * (1.08 - 0.24 * face), p.getY(i), (p.getZ(i) * (1 - 0.3 * up) + lean) * dir);
+      const pos = [], idx = [], N = 30, H = 0.127;
+      for (let j = 0; j <= N; j++) {
+        const v = clamp(-Math.cos(j / N * Math.PI) * 1.02, -1, 1), up = Math.max(0, v), dn = Math.max(0, -v);
+        const end = smooth(0.94, 1, Math.abs(v)), tip = j === 0 || j === N ? 1 : 0;
+        const w = 0.0265 - 0.0085 * up ** 1.4 - 0.003 * dn - 0.004 * end, f = 0.041 + 0.012 * up * up - 0.006 * dn * dn - 0.011 * end;
+        const half = [[0, f + 0.0012], [w * 0.5, f + 0.0009], [w - 0.0075, f], [w - 0.0042, f - 0.0006], [w - 0.0012, f - 0.0034], [w, f - 0.008], [w * 1.03, f - 0.024], [w * 1.08, -0.03]];
+        for (const [x, z] of [...half.slice(1).reverse().map(([x, z]) => [-x, z]), ...half]) pos.push(x * (1 - 0.3 * tip), v * H, (tip ? Math.min(z, 0.012) : z) * dir);
       }
-      g.deleteAttribute('uv'); g.deleteAttribute('normal');
-      const out = mergeVertices(g), q = out.index;
-      if (dir < 0) for (let i = 0; i < q.count; i += 3) { const t = q.getX(i); q.setX(i, q.getX(i + 1)); q.setX(i + 1, t); }
-      out.computeVertexNormals(); return out;
+      const W = 15;
+      // close both ends down the middle
+      for (const j of [N, 0]) for (let i = 0; i < W; i++) { const a = (j * W + i) * 3; pos.push(0, pos[a + 1], pos[a + 2]); }
+      const strip = (p, q) => { for (let i = 0; i < W - 1; i++) { const a = p * W + i, c = q * W + i; idx.push(...(dir > 0 ? [a, a + 1, c, a + 1, c + 1, c] : [a, c, a + 1, a + 1, c, c + 1])); } };
+      strip(N, N + 1); strip(N + 2, 0);
+      for (let j = 0; j < N; j++) for (let i = 0; i < W - 1; i++) { const a = j * W + i, c = a + W; idx.push(...(dir > 0 ? [a, a + 1, c, a + 1, c + 1, c] : [a, c, a + 1, a + 1, c, c + 1])); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
     };
     const bumper = (front) => {
       const first = b.children.length;
@@ -613,7 +597,10 @@ export class Car {
         // overriders: about 0.25 m tall, from below the bumper to grille height
         const x = (front ? 0.555 : 0.385) * s, zb = front ? 2.172 : -1.957, yc = front ? 0.4 : 0.46;
         const o = add(overrider(front ? 1 : -1), m.chrome);
-        o.position.set(x, yc, zb); o.scale.x = 1.12; this.variant(o, (h) => h.overriders);
+        o.position.set(x, yc, zb);
+        const foot = add(new RoundedBoxGeometry(0.066, front ? 0.1 : 0.116, 0.074, 3, 0.012), m.chrome, b, false); // the flange it is bolted through
+        foot.position.set(x, y, front ? 2.158 : -1.9335); this.variant(foot, (h) => h.overriders);
+        this.variant(o, (h) => h.overriders);
         if (front) { // slim bands where the blade is bolted through
           const band = add(new RoundedBoxGeometry(0.018, 0.096, 0.064, 2, 0.006), m.chrome, b, false);
           band.scale.y = 0.84; band.position.set(0.235 * s, y - 0.012, 2.183);
@@ -747,10 +734,10 @@ export class Car {
       this.variant(dish, (q) => q.recessed); this.variant(th, (q) => !q.recessed);
     }
     const filler = new THREE.Group();
-    { const h = mount(filler, -0.505, 0.548, false); filler.lookAt(h.p.clone().add(V(0, 0.4, -1))); filler.translateZ(0.016); }
+    { const h = mount(filler, -0.505, 0.548, false); filler.lookAt(h.p.clone().add(V(0, 0.28, -1))); filler.translateZ(0.014); }
     // a flat milled cap standing off the panel on a folded rubber neck
     const turned = (pts, mat, seg = 40) => add(new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(r, z)).reverse(), seg).rotateX(Math.PI / 2), mat, filler, false);
-    turned([[0.05, -0.05], [0.05, -0.008], [0.044, 0], [0.048, 0.008], [0.042, 0.016], [0.044, 0.028]], m.rubber);
+    turned([[0.041, -0.05], [0.041, 0], [0.038, 0.005], [0.041, 0.011], [0.037, 0.017], [0.039, 0.028]], m.rubber);
     const milled = turned([[0.0385, 0.026], [0.0395, 0.03], [0.0395, 0.045], [0.036, 0.049], [0.02, 0.051], [0.018, 0.054], [0, 0.0555]], m.chrome, 96);
     { const p = milled.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const r = Math.hypot(p.getX(i), p.getY(i)); if (r > 0.037 && Math.round(Math.atan2(p.getY(i), p.getX(i)) / Math.PI * 48) & 1) { p.setX(i, p.getX(i) * 0.96); p.setY(i, p.getY(i) * 0.96); } } milled.geometry.computeVertexNormals(); }
     // boot lid: chrome star roundel and the '190 SL' script above the plate
@@ -928,14 +915,15 @@ export class Car {
     }
     // rear view mirror
     // on a chrome foot in the middle of the dash, steadied by a thin rod from the frame
-    const rv = add(new RoundedBoxGeometry(0.17, 0.052, 0.022, 3, 0.01), m.chrome, b, false);
-    rv.position.set(0, 1.025, 0.15);
-    const mirror = add(new THREE.PlaneGeometry(0.158, 0.041), new THREE.MeshBasicMaterial({ color: 0xdde6e6 }), b, false);
-    mirror.position.copy(rv.position); mirror.position.z -= 0.012;
+    const barrel = (g, w) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * (1 - 0.22 * (p.getX(i) / w) ** 2)); g.computeVertexNormals(); return g; };
+    const rv = add(barrel(new RoundedBoxGeometry(0.168, 0.066, 0.026, 5, 0.009), 0.084), m.chrome, b, false);
+    rv.position.set(0, 1.05, 0.15);
+    const mirror = add(barrel(new THREE.PlaneGeometry(0.154, 0.054, 20, 1), 0.077), new THREE.MeshBasicMaterial({ color: 0xdde6e6 }), b, false);
+    mirror.position.copy(rv.position); mirror.position.z -= 0.0136;
     mirror.rotation.y = Math.PI;
     mirror.visible = false;
     this.mirror = mirror;
-    add(sweep([V(0, 0.955, 0.225), V(0, 0.985, 0.205), V(0, 1.04, 0.165)], circle(0.009, 10)), m.chrome, b, false);
+    add(sweep([V(0, 0.948, 0.236), V(0, 0.98, 0.224), V(0, 1.01, 0.2), V(0, 1.045, 0.165)], circle(0.0068, 12)), m.chrome, b, false);
     add(new RoundedBoxGeometry(0.05, 0.012, 0.07, 3, 0.005), m.chrome, b, false).position.set(0, 0.958, 0.225);
     add(sweep([V(0, 0.965, 0.235), V(0, 1.13, 0.145), V(0, 1.3, 0.008)], circle(0.0025, 6)), m.chrome, b, false);
     for (const o of b.children.slice(screenFrom)) this.variant(o, (h) => !h.aero);
@@ -958,11 +946,11 @@ export class Car {
     const floor = add(new THREE.BoxGeometry(1.4, 0.02, 1.2), m.carpet, b, false);
     floor.position.set(0, 0.345, -0.36);
     for (const s of [-1, 1]) {
-      const dp = add(new RoundedBoxGeometry(0.04, 0.5, 0.78, 2, 0.015), m.leather, b, false);
-      dp.position.set(s * 0.72, 0.66, -0.34);
+      const dp = add(new RoundedBoxGeometry(0.04, 0.5, 0.92, 2, 0.015), m.leather, b, false);
+      dp.position.set(s * 0.72, 0.66, -0.27);
       // padded top, a welt round the panel, and the chrome that is touched
-      const cap = add(sweep([V(s * 0.69, 0.885, 0.04), V(s * 0.692, 0.888, -0.3), V(s * 0.688, 0.89, -0.72)], rrect(0.05, 0.03, 12)), m.leather, b, false); cap.receiveShadow = true;
-      const welt = roundPoly([[0.0, 0.46], [0.0, 0.86], [-0.69, 0.865], [-0.69, 0.46]], 0.05, true);
+      const cap = add(sweep([V(s * 0.69, 0.87, 0.16), V(s * 0.69, 0.885, 0.04), V(s * 0.692, 0.888, -0.3), V(s * 0.688, 0.89, -0.72)], rrect(0.05, 0.03, 12)), m.leather, b, false); cap.receiveShadow = true;
+      const welt = roundPoly([[0.13, 0.46], [0.13, 0.845], [-0.69, 0.865], [-0.69, 0.46]], 0.05, true);
       add(sweep(welt.map(([z, y]) => V(s * 0.699, y, z)), circle(0.003, 6), true), m.leatherDark, b, false);
       const plate = (y, z, r) => { const o = add(new THREE.CylinderGeometry(r, r * 1.15, 0.008, 24), m.chrome, b, false); o.rotation.z = Math.PI / 2; o.position.set(s * 0.695, y, z); };
       plate(0.8, -0.06, 0.02); plate(0.655, -0.13, 0.021); plate(0.8, -0.2, 0.014);
@@ -971,28 +959,37 @@ export class Car {
       const turn = add(new THREE.CylinderGeometry(0.008, 0.01, 0.03, 14), m.ivory, b, false); turn.rotation.z = Math.PI / 2; turn.position.set(s * 0.645, 0.562, -0.161);
       const arm = add(new RoundedBoxGeometry(0.06, 0.05, 0.3, 2, 0.02), m.leather, b, false);
       arm.position.set(s * 0.7, 0.75, -0.5);
+      add(sweep([V(s * 0.69, 0.752, -0.34), V(s * 0.668, 0.752, -0.36), V(s * 0.667, 0.752, -0.64)], rrect(0.004, 0.009, 8)), m.chrome, b, false);
     }
     // seats with pleats
     this.seats = [];
+    // One surface over the padding: seven soft rolls divided by sewn valleys,
+    // following a side profile of [z, y] points.
+    const pleats = (w, profile, flip) => {
+      const curve = new THREE.CatmullRomCurve3(profile.map(([z, y]) => V(0, y, z))).getPoints(22), n = 7, per = 8, pos = [], idx = [], W = n * per;
+      for (let j = 0; j < curve.length; j++) {
+        const t = V().subVectors(curve[Math.min(curve.length - 1, j + 1)], curve[Math.max(0, j - 1)]).normalize(), out = flip ? V(0, t.z, -t.y) : V(0, -t.z, t.y);
+        for (let i = 0; i <= W; i++) {
+          const u = i / W * 2 - 1, f = Math.abs(((i % per) / per) * 2 - 1), h = 0.007 * (1 - f ** 5) - 0.012 * u * u - 0.03 * u ** 12;
+          pos.push(u * w / 2, curve[j].y + out.y * h, curve[j].z + out.z * h);
+          if (i && j) { const c = j * (W + 1) + i, a = c - W - 1; idx.push(...(flip ? [a - 1, c - 1, a, a, c - 1, c] : [a - 1, a, c - 1, a, c, c - 1])); }
+        }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+    };
     for (const s of [-1, 1]) {
       const seat = new THREE.Group();
       seat.position.set(s * 0.33, 0.32, -0.45); seat.scale.y = 0.92;
       b.add(seat);
       const cush = add(new RoundedBoxGeometry(0.5, 0.14, 0.5, 3, 0.05), m.leather, seat);
-      cush.position.set(0, 0.1, 0);
-      for (let i = -2.5; i <= 2.5; i++) {   // broad flat pleats with a sewn seam between
-        const p = add(new RoundedBoxGeometry(0.0665, 0.03, 0.42, 3, 0.006), m.leather, seat, false);
-        p.position.set(i * 0.0668, 0.1615 - 0.0008 * i * i, 0.01);
-      }
+      cush.position.set(0, 0.09, 0);
+      add(pleats(0.44, [[-0.21, 0.15], [-0.1, 0.163], [0.05, 0.172], [0.15, 0.17], [0.2, 0.16], [0.236, 0.137], [0.252, 0.1], [0.254, 0.05]], true), m.leather, seat, false);
       const backrest = new THREE.Group();
       backrest.position.set(0, 0.14, -0.24); backrest.rotation.x = -0.22;
       seat.add(backrest);
       const br = add(new RoundedBoxGeometry(0.5, 0.58, 0.12, 3, 0.05), m.leather, backrest);
       br.position.set(0, 0.29, 0);
-      for (let i = -2.5; i <= 2.5; i++) {
-        const p = add(new RoundedBoxGeometry(0.0665, 0.46, 0.03, 3, 0.006), m.leather, backrest, false);
-        p.position.set(i * 0.0668, 0.29, 0.0515 - 0.0008 * i * i);
-      }
+      add(pleats(0.44, [[0.055, 0.03], [0.067, 0.1], [0.072, 0.2], [0.071, 0.36], [0.066, 0.46], [0.052, 0.535], [0.026, 0.578], [-0.01, 0.592]], false), m.leather, backrest, false);
       const piping = roundPoly([[-0.235, 0.02], [0.235, 0.02], [0.235, 0.565], [-0.235, 0.565]], 0.048, true);
       for (const z of [-0.05, 0.05]) {
         add(sweep(piping.map(([x, y]) => V(x, y, z)), circle(0.004, 6), true), m.leatherDark, backrest, false);
@@ -1004,109 +1001,21 @@ export class Car {
     tun.position.set(0, 0.4, -0.2);
     const shelf = add(new RoundedBoxGeometry(0.82, 0.22, 0.3, 3, 0.05), m.leather, b, false);
     shelf.position.set(0, 0.5, -0.95);
-    // dashboard (painted, like the real car) with padded top roll
-    // it follows the scuttle, its ends curving back to the doors
-    const along = (y, z, half = 0.715, N = 28) => Array.from({ length: N + 1 }, (_, i) => { const x = lerp(half, -half, i / N); return V(x, y, z - 0.055 * smooth(0.6, 0.72, Math.abs(x))); });
-    add(sweep(along(0.8, 0.26), rrect(0.14, 0.235, 24)), m.paintPlain, b, false);
-    // the padded top and the roll along the lower edge, in the seat leather
-    const pad = [[0.085, -0.012], [0.09, 0.012], [0.05, 0.03], [-0.02, 0.034], [-0.062, 0.024], [-0.078, 0.004], [-0.072, -0.016], [-0.045, -0.022]].map(([a, c]) => [-a, c]);
-    add(sweep(along(0.918, 0.235, 0.635), pad), m.leather, b, false);
-    add(sweep(along(0.683, 0.202, 0.66), circle(0.013, 12)), m.leather, b, false);
-    // hood over the two large dials
-    const hood = new THREE.CatmullRomCurve3([[0.548, 0.775], [0.541, 0.845], [0.506, 0.905], [0.43, 0.937], [0.33, 0.946], [0.23, 0.937], [0.154, 0.905], [0.119, 0.845], [0.112, 0.775]].map(([x, y]) => V(x, y, 0.178))).getPoints(40);
-    add(sweep(hood, rrect(0.075, 0.02, 14)), m.leather, b, false);
-    // chrome air vents at both ends
-    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) add(new RoundedBoxGeometry(0.082, 0.0065, 0.018, 2, 0.003), m.chrome, b, false).position.set(s * 0.605, 0.79 + i * 0.0125, 0.181);
-    // instruments as on the real car: rev counter left, speedometer right in
-    // front of the driver, oil and water gauges below, clock in the glovebox lid
-    this.needles = {};
-    const needleMat = new THREE.MeshStandardMaterial({ color: 0xece2c4, roughness: 0.4 });
-    const gauge = (x, y, r, kind) => {
-      const g = new THREE.Group();
-      g.position.set(x, y, 0.188); g.rotation.x = 0.12; b.add(g);
-      add(new THREE.TorusGeometry(r * 1.02, r * 0.09, 10, 40), m.chrome, g, false);
-      const face = add(new THREE.CircleGeometry(r, 40), new THREE.MeshStandardMaterial({ map: gaugeTexture(kind), roughness: 0.35, emissive: 0xffe0a0, emissiveIntensity: 0, emissiveMap: null }), g, false);
-      face.rotation.y = Math.PI;
-      const needle = new THREE.Group(); needle.position.z = -0.004; g.add(needle);
-      if (kind === 'clock') {
-        const gold = new THREE.MeshStandardMaterial({ color: 0xd8994a, metalness: 0.8, roughness: 0.3 });
-        const hh = new THREE.Group(), mh = new THREE.Group(); needle.add(hh, mh);
-        add(new THREE.BoxGeometry(r * 0.09, r * 0.5, 0.0015), gold, hh, false).position.y = r * 0.2;
-        add(new THREE.BoxGeometry(r * 0.06, r * 0.75, 0.0015), gold, mh, false).position.set(0, r * 0.32, -0.001);
-        this.clockHands = [hh, mh];
-      } else {
-        add(new THREE.BoxGeometry(r * 0.06, r * 0.88, 0.002), needleMat, needle, false).position.y = r * 0.34;
-        const cap = add(new THREE.SphereGeometry(r * 0.12, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), m.chrome, needle, false);
-        cap.rotation.x = -Math.PI / 2;
-      }
-      this.needles[kind] = needle;
-      this.gaugeFaces = this.gaugeFaces || []; this.gaugeFaces.push(face.material);
-      return g;
-    };
-    gauge(0.425, 0.83, 0.058, 'rpm');
-    gauge(0.235, 0.83, 0.058, 'speed');
-    gauge(0.365, 0.748, 0.022, 'oil');
-    gauge(0.295, 0.748, 0.022, 'water');
-    gauge(-0.235, 0.8, 0.032, 'clock');
-    // red charge lamp between the big dials
-    const chg = add(new THREE.SphereGeometry(0.008, 10, 8), new THREE.MeshStandardMaterial({ color: 0x8a1a10, emissive: 0xff2010, emissiveIntensity: 0 }), b, false);
-    chg.position.set(0.33, 0.88, 0.183); this.chargeLamp = chg.material;
-    // glovebox lid line and chrome handle
-    const gloveLid = roundPoly([[-0.552,0.731],[-0.181,0.731],[-0.181,0.884],[-0.552,0.884]],0.022,true);
-    add(sweep(gloveLid.map(([x,y]) => V(x,y,0.189)),circle(0.0016,6),true),m.black,b,false);
-    const gh = add(new THREE.CapsuleGeometry(0.008, 0.07, 4, 8), m.chrome, b, false);
-    gh.rotation.z = Math.PI / 2; gh.position.set(-0.39, 0.853, 0.18); gh.scale.set(1.25, 1, 1.25);
-    const ghp = add(new THREE.SphereGeometry(1, 20, 10), m.chrome, b, false); ghp.scale.set(0.03, 0.013, 0.004); ghp.position.set(-0.39, 0.853, 0.188);
-    // black bakelite pull knobs along the lower edge
-    for (const kx of [0.585, 0.53, 0.075, 0.025, -0.025, -0.075]) {
-      const bezel = add(new THREE.TorusGeometry(0.014,0.0025,6,20),m.chrome,b,false);
-      bezel.position.set(kx,0.725,0.187);
-      const k = add(new THREE.CylinderGeometry(0.011, 0.013, 0.025, 14), m.black, b, false);
-      k.rotation.x = Math.PI / 2; k.position.set(kx, 0.725, 0.178);
-    }
-    // valve radio in the centre of the dash
-    const radio = add(new RoundedBoxGeometry(0.24, 0.075, 0.02, 2, 0.006), m.chrome, b, false);
-    radio.position.set(0.0, 0.8, 0.19);
-    const dial = add(new THREE.PlaneGeometry(0.235, 0.0734), new THREE.MeshStandardMaterial({ map: radioTexture(), roughness: 0.25, metalness: 0.4, emissive: 0xffc070, emissiveIntensity: 0.0 }), b, false);
-    dial.position.set(0.0, 0.8, 0.1795); dial.rotation.y = Math.PI;
-    this.radioDial = dial.material;
-    for (const sign of [-1,1]) {
-      const knob = add(new THREE.CylinderGeometry(0.015,0.016,0.019,24),m.black,b,false);
-      knob.rotation.x = Math.PI/2;
-      knob.position.set(sign*0.095,0.813,0.17);
-      const bezel = add(new THREE.TorusGeometry(0.015,0.0012,6,24),m.chrome,b,false);
-      bezel.position.set(sign*0.095,0.813,0.161);
-      const button = add(new THREE.SphereGeometry(0.004,12,8),m.brushed,b,false);
-      button.position.set(sign*0.095,0.813,0.16);
-    }
-    for (let i=-2; i<=2; i++) {
-      const key = add(new RoundedBoxGeometry(0.025,0.016,0.016,2,0.002),m.ivory,b,false);
-      key.position.set(i*0.029,0.78,0.173);
-    }
+    buildDash(this, { add, b, m, sweep, circle, rrect, roundPoly, gaugeTexture });
     // steering wheel (ivory, thin rim, chrome horn ring)
     const sw = new THREE.Group();
     sw.position.set(0.33, 0.87, 0.0);
     sw.rotation.x = 0.5;
     b.add(sw);
     const sws = new THREE.Group(); sw.add(sws); this.wheelSteer = sws;
-    const rim = add(new THREE.TorusGeometry(0.205, 0.012, 10, 56), m.ivory, sws); rim.rotation.x = 0;
-    for (const a of [-0.25, Math.PI + 0.25]) {
-      const sp = add(new THREE.CylinderGeometry(0.0115, 0.023, 0.2, 18), m.ivory, sws, false);
-      sp.rotation.z = a - Math.PI / 2; sp.scale.z = 0.5; sp.position.set(Math.cos(a) * 0.1, Math.sin(a) * 0.1, 0);
-      const edge = add(new THREE.CylinderGeometry(0.002, 0.004, 0.15, 8), m.chrome, sws, false);
-      edge.rotation.z = a - Math.PI / 2; edge.position.set(Math.cos(a) * 0.118, Math.sin(a) * 0.118, -0.0095);
-    }
-    const horn = add(new THREE.TorusGeometry(0.15, 0.0045, 6, 48, Math.PI * 1.15), m.chrome, sws, false); horn.position.z = -0.025; horn.rotation.z = Math.PI * 0.925;
-    const hub = add(new THREE.CylinderGeometry(0.04, 0.05, 0.05, 20), m.ivory, sws, false); hub.rotation.x = Math.PI / 2; hub.position.z = -0.01;
-    for (const r of [0.026,0.039]) {
-      const ring = add(new THREE.TorusGeometry(r,0.0017,6,44),m.chrome,sws,false);
-      ring.position.z = -0.036;
-    }
-    const hs = add(starGeometry(0.0225, 0.004, 0.16), m.chrome, sws, false); hs.position.z = -0.036; hs.rotation.y = Math.PI;
+    buildWheel({ add, m, sweep, circle }, sws, starGeometry(0.0195, 0.0008, 0.13));
     const col = add(new THREE.CylinderGeometry(0.025, 0.03, 0.5), m.black, sw, false); col.rotation.x = Math.PI / 2; col.position.z = 0.25;
-    // gear lever
-    const gl = add(new THREE.CylinderGeometry(0.006, 0.008, 0.36), m.chrome, b, false); gl.position.set(0, 0.6, 0.0); gl.rotation.x = -0.35;
-    const knob = add(new THREE.SphereGeometry(0.025, 16, 12), m.ivory, b, false); knob.position.set(0, 0.77, -0.06);
+    // gear lever: a slim chrome rod with a flattened ivory knob on a chrome collar
+    const lever = [V(0, 0.45, 0.075), V(0, 0.62, 0.025), V(0, 0.745, -0.035)];
+    add(sweep(lever, circle(0.0052, 10)), m.chrome, b, false);
+    const collar = add(new THREE.CylinderGeometry(0.0085, 0.006, 0.014, 16), m.chrome, b, false); collar.position.copy(lever[2]); collar.rotation.x = -0.42;
+    const knob = add(new THREE.SphereGeometry(0.0195, 20, 14), m.ivory, b, false); knob.scale.y = 0.78; knob.rotation.x = -0.42; knob.position.set(0, 0.765, -0.044);
+    const boot = add(new THREE.CylinderGeometry(0.02, 0.05, 0.05, 20), m.rubber, b, false); boot.position.set(0, 0.485, 0.062); boot.rotation.x = -0.3;
 
     // ---------- driver ----------
     this.driver = this.buildDriver();
@@ -1579,6 +1488,7 @@ export class Car {
     this.needles.speed.rotation.z = A(SPEED, Math.abs(d.speed) * 3.6);
     this.needles.rpm.rotation.z = A(TACH, d.rpm / 100);
     this.needles.oil.rotation.z = -Math.PI * 0.6 + Math.PI * 1.2 * (d.rpm < 300 ? 0 : Math.min(0.9, (1.5 + d.rpm / 1400) / 6));
+    this.needles.fuel.rotation.z = Math.PI * 0.2;
     this.needles.water.rotation.z = Math.PI * 0.12;
     this.chargeLamp.emissiveIntensity = d.rpm < 700 ? 2 : 0;
     if (d.clock !== undefined) { this.clockHands[0].rotation.z = ((d.clock % 12) / 12) * Math.PI * 2; this.clockHands[1].rotation.z = (d.clock % 1) * Math.PI * 2; }
@@ -1589,7 +1499,7 @@ export class Car {
     this.mats.amber.emissiveIntensity = L * 1.2;
     this.mats.clearLens.emissiveIntensity = this.mats.turn.emissiveIntensity = L * 0.9;
     this.mats.tail.emissiveIntensity = L * 0.8 + d.brake * 3;
-    for (const g of this.gaugeFaces) g.emissiveIntensity = L * 0.12;
+    for (const g of this.gaugeFaces) g.emissiveIntensity = L * 0.42;
     this.radioDial.emissiveIntensity = L * 0.15;
     this.beams.forEach((beam,i) => {
       beam.intensity = this.damage.detached.includes('front'+(i ? 1 : -1)) ? 0 : L*590;
