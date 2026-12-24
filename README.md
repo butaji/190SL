@@ -189,6 +189,12 @@ Limitation: the environment map supplies most of the ambient light and cannot be
 
 ## Camera and road effects
 
+- **Drawing less** (`src/batch.js`, `Roster` in `src/stream.js`): parts of the car that move together
+  and share a material are drawn as one piece, and taken apart again for a crash. Leaf shadows use
+  part of the leaves, solid surfaces are drawn before leaves so they can hide them, and the scene
+  lists only the plants in range.
+- **Emblems** (`src/emblems.js`): ridged star in its drum, enamel bonnet badge, ring and raised
+  "190 SL" script on the boot, modelled after photographs of the cars.
 - **Weight and grip** (`src/feel.js`): the camera hangs on a loose spring, so it swings wide in a
   bend, dips under braking and settles late. From about half of the available grip a fine tremble,
   tyre scrub and a rising squeal say how much is left. On a steady straight all of it is silent.

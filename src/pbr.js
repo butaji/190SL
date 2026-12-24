@@ -106,14 +106,14 @@ export function textureStream(renderer,scene) {
     const old=TEX[key];
     TEX[key]=t;
     const seen=new Set();
-    scene.traverse(o=>{
+    scene.userData.whole(()=>scene.traverse(o=>{
       if(!o.material || seen.has(o.material)) return;
       seen.add(o.material);
       for(const mat of [o.material].flat()) {
         if(mat.map===old) mat.map=t;
         if(mat.normalMap===old) mat.normalMap=t;
       }
-    });
+    }));
     old.dispose();
   };
   async function read(file) {

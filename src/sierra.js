@@ -105,7 +105,12 @@ export function scrubland(world, scene) {
     scene.add(mesh);
   }
   world.updateGroundCover=(focus,q=1)=>{
-    for(const m of nearby) m.visible=m.boundingSphere.distanceToPoint(focus)<m.userData.limit*q;
+    let changed=false;
+    for(const m of nearby) {
+      const show=m.boundingSphere.distanceToPoint(focus)<m.userData.limit*q;
+      if(show!==m.visible) {m.visible=show; changed=true;}
+    }
+    if(changed) world.roster?.update();
   };
   // An abandoned lookout on the flats, visible against the morning sky.
   const tower = new THREE.Group();

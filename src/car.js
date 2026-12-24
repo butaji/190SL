@@ -13,6 +13,7 @@ import { bodyGeometry, browGeometry, BROWS, sdf, LAMP, AXLE_F, AXLE_R, COWL_Z } 
 import { headBeams } from './fx.js';
 import { patchPaint, patchLamp, patchChrome, patchLeather, patchSurround, makeTyreMaterial } from './finish.js';
 import { Wreck } from './wreck.js';
+import { starGeometry, ringStar, ringGeometry, scriptGeometry, enamelBadge } from './emblems.js';
 
 // The body is modelled around its own origin; physics wants the centre of
 // mass (1.17 m behind the front axle) at the origin, so the body is shifted.
@@ -123,25 +124,6 @@ function ribTexture() {
   return _ribs;
 }
 
-function starShape(R) {
-  const s = new THREE.Shape();
-  for (let i = 0; i < 6; i++) {
-    const a = Math.PI / 2 + (i * Math.PI) / 3;
-    const r = i % 2 === 0 ? R : R * 0.16;
-    const x = Math.cos(a) * r, y = Math.sin(a) * r;
-    if (i === 0) s.moveTo(x, y); else s.lineTo(x, y);
-  }
-  s.closePath();
-  return s;
-}
-function starMesh(R, mat, depth = 0.01) {
-  const g = new THREE.ExtrudeGeometry(starShape(R), { depth, bevelEnabled: true, bevelThickness: depth * 0.5, bevelSize: R * 0.04, bevelSegments: 2 });
-  const grp = new THREE.Group();
-  grp.add(new THREE.Mesh(g, mat));
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 1.02, R * 0.07, 8, 48), mat);
-  grp.add(ring);
-  return grp;
-}
 
 function plateTexture(text) {
   const c = canvasTex(512, 112, (x, w, h) => {
@@ -378,13 +360,14 @@ export class Car {
     };
     // a slightly coarser grid on phones and tablets: about half the work and memory
     const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-    const shell = add(bodyGeometry(coarse ? 0.02 : 0.014), m.paint);
+    const shell = add(bodyGeometry(coarse ? 0.027 : 0.014), m.paint);
     this.shell = shell;
     // The shadow needs the outline, not 130,000 triangles: a coarse copy casts it.
     shell.castShadow = false;
-    const caster = add(bodyGeometry(0.06), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    const caster = add(bodyGeometry(0.06), unseen);
     caster.receiveShadow = false; caster.userData.caster = true;
-    add(browGeometry(), m.paint);
+    add(browGeometry(), m.paint).castShadow = false; // lies within the shadow of the shell
     // thin bright strip along the lower edge of each eyebrow
     for (const br of BROWS) for (const s of [1, -1]) {
       const edge = br.P.filter((p) => p.r > 0.006).map((p) => new THREE.Vector3(s * (p.x - 0.003 + 0.86 * p.r), p.y - 0.51 * p.r / 1.8, p.z));
@@ -434,7 +417,7 @@ export class Car {
 
     // ---------- grille ----------
     const G = LAMP.grille;
-    const se = (a, k = 1) => { const c = Math.cos(a), s2 = Math.sin(a); return [Math.sign(c) * Math.sqrt(Math.abs(c)) * G.a * k, G.y + Math.sign(s2) * Math.sqrt(Math.abs(s2)) * G.b * k]; };
+    const se = (a, k = 1) => { const c = Math.cos(a), s2 = Math.sin(a), r = (c ** 4 + s2 ** 4) ** -0.25; return [c * r * G.a * k, G.y + s2 * r * G.b * k]; };
     const grim = [];
     // steps of equal length: equal angles leave a visible kink at each end
     const round = [0];
@@ -448,11 +431,11 @@ export class Car {
       grim.push(V(x * 1.015, G.y + (y - G.y) * 1.03, Math.max(...zs) + 0.001));
     }
     add(sweep(grim, rrect(0.017, 0.024, 10), true, true), m.chrome);
-    const GZ = (x) => G.z - G.k * x * x;
+    const GZ = (x) => G.z - G.k * x * x, DEEP = G.deep - 0.008;
     // the mesh behind follows the nose round in plan
     const pos = [], uv = [], idx = [], RINGS = 8, AROUND = 64;
     for (let k = 0; k <= RINGS; k++) for (let i = 0; i <= AROUND; i++) {
-      const [x, y] = se((i / AROUND) * Math.PI * 2, k / RINGS); pos.push(x, y - G.y, GZ(x) + 0.003); uv.push(x, y);
+      const [x, y] = se((i / AROUND) * Math.PI * 2, k / RINGS); pos.push(x, y - G.y, GZ(x) + 0.003 - DEEP); uv.push(x, y);
       if (k && i) { const c = k * (AROUND + 1) + i, d = c - AROUND - 1; idx.push(d - 1, c - 1, c, d - 1, c, d); }
     }
     const bgg = new THREE.BufferGeometry();
@@ -466,16 +449,32 @@ export class Car {
     mesh.colorSpace = THREE.SRGBColorSpace; mesh.wrapS = mesh.wrapT = THREE.RepeatWrapping; mesh.repeat.set(1 / 0.011, 1 / 0.016); mesh.anisotropy = 4;
     const bg = add(bgg, new THREE.MeshStandardMaterial({ map: mesh, roughness: 0.5, metalness: 0.2, envMapIntensity: 1 }), b, false);
     bg.position.set(0, G.y, 0);
-    // centre bar carrying the big star
-    const hbar = [];
-    // it runs a little past the surround on both sides and thins towards its tips
+    // black duct from the mouth back to the mesh
+    const duct = [], di = [];
+    for (let i = 0; i <= 96; i++) { const [x, y] = se(i / 96 * Math.PI * 2, 0.965); duct.push(x, y, GZ(x) - 0.004, x, y, GZ(x) - DEEP); if (i) { const a = i * 2; di.push(a - 2, a, a - 1, a, a + 1, a - 1); } }
+    const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(duct, 3)); dg.setIndex(di); dg.computeVertexNormals();
+    add(dg, new THREE.MeshStandardMaterial({ color: 0x070707, roughness: 0.9, side: THREE.DoubleSide }), b, false).receiveShadow = false;
+    // The star stands in the mouth of a deep round drum; the bars end at it.
+    // They run a little past the surround and thin towards their tips.
+    const RING = 0.106, hbar = [];
     for (let i = 0; i <= 24; i++) { const x = (i / 24 - 0.5) * 2 * G.a * 1.085; hbar.push(V(x, G.y, Math.max(GZ(x), zF(x, G.y) - 0.004) + 0.01)); }
-    const barGeo = sweep(hbar, rrect(0.044, 0.026, 10));
-    { const p = barGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, G.y + (p.getY(i) - G.y) * (1 - 0.6 * Math.abs(p.getX(i)) / (G.a * 1.085))); }
-    add(barGeo, m.chrome);
-    const star = starMesh(0.105, m.chrome, 0.012);
-    star.position.set(0, G.y, hbar[12].z + 0.018);
-    b.add(star);
+    const front = hbar[12].z + 0.03;
+    for (const s of [-1, 1]) {
+      const run = [];
+      for (let i = 0; i <= 14; i++) { const x = s * lerp(RING * 0.9, G.a * 1.085, i / 14); run.push(V(x, G.y, Math.max(GZ(x), zF(x, G.y) - 0.004) + 0.01)); }
+      // a blade: two bright faces meeting in a ridge, its flat top going back
+      const barGeo = sweep(run, [[0.015, -0.02], [0.016, 0.002], [0.004, 0.017], [-0.004, 0.017], [-0.016, 0.002], [-0.015, -0.02]].flatMap(([y, z]) => [[-y, z], [-y, z]]), false, true);
+      const p = barGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, G.y + (p.getY(i) - G.y) * (1 - 0.6 * Math.abs(p.getX(i)) / (G.a * 1.085)));
+      barGeo.computeVertexNormals();
+      add(barGeo, m.chrome);
+    }
+    const w = 0.0145, r = RING - w, H = front - G.z + DEEP;
+    const star = add(mergeGeometries([starGeometry(r + w * 0.4, 0.021, 0.165).translate(0, 0, -0.012),
+      ringGeometry([[r, -0.02], [r, -0.002], [r + 0.003, 0.003], [r + 0.008, 0.005], [RING - 0.001, 0.001], [RING, -0.004], [RING, -0.016], [RING - 0.004, -0.018]].reverse(), 80)
+        .deleteAttribute('uv').toNonIndexed()]), m.chrome, b);
+    star.position.set(0, G.y, front);
+    const drum = add(new THREE.CylinderGeometry(r + 0.004, r + 0.004, H, 64, 1, true).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2b2d2f, roughness: 0.55, metalness: 0.1, side: THREE.DoubleSide }), b, false);
+    drum.position.set(0, G.y, front - 0.012 - H / 2);
 
     // ---------- lamps ----------
     // vertical flutes: a soft sawtooth ramp per flute, as on the period lens
@@ -683,16 +682,15 @@ export class Car {
     // blue enamel roundel on the nose of the bonnet bulge
     {
       const h = hitN(V(0, 5, 1.93), V(0, -1, 0)), badge = new THREE.Group();
-      const disc = add(new THREE.CylinderGeometry(0.028, 0.029, 0.004, 32), new THREE.MeshPhysicalMaterial({ color: 0x0d1a44, roughness: 0.25, clearcoat: 1 }), badge, false);
-      disc.rotation.x = Math.PI / 2;
-      const st = starMesh(0.018, m.chrome, 0.002); st.position.z = 0.003; badge.add(st);
+      const disc = add(new THREE.CylinderGeometry(0.028, 0.029, 0.004, 40).rotateY(Math.PI / 2).rotateX(Math.PI / 2), new THREE.MeshPhysicalMaterial({ map: enamelBadge(), roughness: 0.3, metalness: 0.25, clearcoat: 1 }), badge, false);
+      add(starGeometry(0.0158, 0.0028, 0.2), m.chrome, badge, false).position.z = 0.0021;
       add(new THREE.TorusGeometry(0.028, 0.0018, 6, 32), m.chrome, badge, false).position.z = 0.002;
       badge.position.copy(h.p).addScaledVector(h.n, 0.002); badge.lookAt(h.p.clone().add(h.n)); b.add(badge);
       (this.parts.bonnet ||= []).push(badge);
     }
     // trunk handle + badge
     const th = add(new RoundedBoxGeometry(0.035, 0.032, 0.068, 3, 0.012), m.chrome, b, false);
-    th.rotation.x = -0.49; th.position.set(0, yT(0, -1.79) + 0.012, -1.79);
+    th.rotation.x = -0.49; th.position.set(0, yT(0, -1.812) + 0.012, -1.812);
     for (const s of [-1, 1]) {
       const pl = add(new RoundedBoxGeometry(0.03, 0.116, 0.035, 3, 0.012), m.chrome, b, false);
       pl.position.copy(pr.position); pl.position.x = s * 0.242; pl.rotation.copy(pr.rotation);
@@ -703,25 +701,17 @@ export class Car {
     const lid = add(new THREE.SphereGeometry(0.043, 32, 16), m.chrome, filler, false);
     lid.scale.z = 0.34; lid.position.z = 0.019;
     // boot lid: chrome star roundel and the '190 SL' script above the plate
-    const decal = (tex, w, h, z, x = 0) => {
-      const hh = hitN(V(x, 5, z), V(0, -1, 0));
-      const d = add(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, transparent: true, metalness: 0.55, roughness: 0.25, emissive: 0x333333, emissiveMap: tex, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), b, false);
-      d.position.copy(hh.p).addScaledVector(hh.n, 0.011);
-      // text runs across the car, its top towards the cockpit (read from behind)
+    const onLid = (g, z, up) => {
+      const hh = hitN(V(0, 5, z), V(0, -1, 0)), d = add(g, m.chrome, b, false);
+      d.position.copy(hh.p).addScaledVector(hh.n, up);
+      // read from behind: across the car, its top towards the cockpit
       const zx = hh.n.clone().normalize(), xx = V(-1, 0, 0), yy = zx.clone().cross(xx).normalize();
       xx.copy(yy).cross(zx).normalize();
       d.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xx, yy, zx));
       return d;
     };
-    decal(new THREE.CanvasTexture(canvasTex(512, 128, (x, w, h) => {
-      const g = x.createLinearGradient(0, 20, 0, 110); g.addColorStop(0, '#fff'); g.addColorStop(0.5, '#9aa0a8'); g.addColorStop(1, '#f4f6f8');
-      x.fillStyle = g; x.font = 'italic 700 92px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('190 SL', w / 2, h / 2 + 4);
-    })), 0.24, 0.058, -1.735);
-    const rs = starMesh(0.034, m.chrome, 0.004);
-    const rh = hitN(V(0, 5, -1.655), V(0, -1, 0));
-    rs.position.copy(rh.p).addScaledVector(rh.n, 0.009); rs.lookAt(rh.p.clone().add(rh.n)); b.add(rs);
-    const ring = add(new THREE.TorusGeometry(0.037, 0.0035, 6, 32), m.chrome, b, false);
-    ring.position.copy(rs.position); ring.quaternion.copy(rs.quaternion);
+    onLid(scriptGeometry(0.285), -1.752, 0.004);
+    onLid(ringStar(0.066, 0.0062, 0.009), -1.652, 0.0015);
     // chrome frame round the front plate (from July 1957)
     const pz = 2.222;
     for (const [w, h, x, y] of [[0.48, 0.012, 0, 0.416], [0.48, 0.012, 0, 0.304], [0.012, 0.12, 0.236, 0.36], [0.012, 0.12, -0.236, 0.36]]) {
@@ -1041,7 +1031,7 @@ export class Car {
       const ring = add(new THREE.TorusGeometry(r,0.0017,6,44),m.chrome,sws,false);
       ring.position.z = -0.036;
     }
-    const hs = starMesh(0.022, m.chrome, 0.004); hs.position.z = -0.04; hs.rotation.y = Math.PI; sws.add(hs);
+    const hs = add(starGeometry(0.0225, 0.004, 0.16), m.chrome, sws, false); hs.position.z = -0.036; hs.rotation.y = Math.PI;
     const col = add(new THREE.CylinderGeometry(0.025, 0.03, 0.5), m.black, sw, false); col.rotation.x = Math.PI / 2; col.position.z = 0.25;
     // gear lever
     const gl = add(new THREE.CylinderGeometry(0.006, 0.008, 0.36), m.chrome, b, false); gl.position.set(0, 0.6, 0.0); gl.rotation.x = -0.35;
@@ -1062,7 +1052,10 @@ export class Car {
       this.root.add(pivot);
       const spin = new THREE.Group(); pivot.add(spin);
       const s = Math.sign(x);
-      for (const [g, mat] of wheel) { const mesh = add(g, mat, spin); mesh.scale.x = s; }
+      for (const [g, mat] of wheel) { const mesh = add(g, mat, spin); mesh.scale.x = s; mesh.castShadow = false; }
+      // a wheel's shadow is that of a plain drum
+      const drum = add(new THREE.CylinderGeometry(DIM.wheelR, DIM.wheelR, 0.15, 20).rotateZ(Math.PI / 2), unseen, spin);
+      drum.receiveShadow = false; drum.userData.caster = true;
       const corner = (front ? 0 : 2) + (x < 0 ? 1 : 0);
       this.parts['wheel'+corner] = [pivot];
       this.wheels.push({ pivot, spin, front, x, corner, restY: pivot.position.y });
@@ -1188,8 +1181,7 @@ export class Car {
     // painted dome hubcap with a chrome lip (as delivered, body colour)
     const cap = lathe([[0.0, 0.118], [0.05, 0.116], [0.1, 0.108], [0.132, 0.096]].reverse(), 80);
     const lip = lathe([[0.13, 0.097], [0.14, 0.092], [0.149, 0.08], [0.152, 0.07]].reverse(), 80);
-    const st = new THREE.ExtrudeGeometry(starShape(0.056), { depth: 0.006, bevelEnabled: false });
-    st.rotateY(Math.PI / 2); st.translate(0.118, 0, 0);
+    const st = starGeometry(0.056, 0.007).rotateY(Math.PI / 2).translate(0.118, 0, 0);
     const ringStar = new THREE.TorusGeometry(0.057, 0.003, 6, 32); ringStar.rotateY(Math.PI / 2); ringStar.translate(0.121, 0, 0);
     this.wallMat = m.white.clone();
     return [[mergeGeometries([tire, ...beads]), m.tyre], [wall, this.wallMat], [rim, m.rubber], [trim, m.chrome], [cap, m.paintPlain], [lip, m.chrome], [st, m.chrome], [ringStar, m.chrome]];
@@ -1208,8 +1200,8 @@ export class Car {
   setPaint(p) {
     for (const mat of [this.mats.paint, this.mats.paintPlain]) {
       mat.color.set(p.hex);
-      mat.metalness = p.metal ? 0.38 : 0;
-      mat.roughness = p.metal ? 0.3 : p.hex === '#0a0b0d' ? 0.12 : 0.2;
+      mat.metalness = p.metal ? 0.5 : 0;
+      mat.roughness = p.metal ? 0.46 : p.hex === '#0a0b0d' ? 0.12 : 0.2;
     }
     this.paint = p;
     this.setHardtop(this.hardSpec);
@@ -1227,8 +1219,8 @@ export class Car {
     this.hardSpec = h || { hex: null };
     const src = this.hardSpec.hex ? this.hardSpec : this.paint || { hex: '#0a0b0d' };
     this.mats.hard.color.set(src.hex);
-    this.mats.hard.metalness = src.metal ? 0.55 : 0;
-    this.mats.hard.roughness = src.metal ? 0.34 : 0.2;
+    this.mats.hard.metalness = src.metal ? 0.5 : 0;
+    this.mats.hard.roughness = src.metal ? 0.46 : 0.2;
   }
   setWhitewall(on) { this.wallMat.color.set(on ? 0xd9d4c8 : 0x2b2724); this.wallMat.roughness = on ? 0.75 : 0.92; }
   setRoof(mode) { this.target.roof = mode; }
@@ -1306,6 +1298,7 @@ export class Car {
 
   // p, dir in frame coordinates (dir points into the car); sev 0..1
   dent(p, dir, sev, batch = false, width = 1.4) {
+    this.batch?.split();
     dir = dir.clone().setY(0).normalize();
     // A grille aperture or a wheel arch can let a ray reach the opposite
     // skin. Anchor such blows at the actual bumper or sill instead.
@@ -1378,6 +1371,7 @@ export class Car {
 
   // paint only: a slide along a wall
   scrape(p, dir, amt) {
+    this.batch?.split();
     dir = dir.clone().setY(0).normalize();
     const h = this._hitN(p.clone().addScaledVector(dir, -1.5), dir);
     const cp = h && h.p.distanceTo(p)<0.4 ? h.p : p, R = 0.65, v = new THREE.Vector3();
@@ -1416,6 +1410,7 @@ export class Car {
 
   // hits: [[x, y, z, dx, dz, sev], ...] in frame coordinates
   applyHits(hits) {
+    this.batch?.split();
     for (const [x, y, z, dx, dz, sv, sc, width] of hits) {
       if (sc) this.scrape(new THREE.Vector3(x, y, z), new THREE.Vector3(dx, 0, dz), sc);
       else this.dent(new THREE.Vector3(x, y, z), new THREE.Vector3(dx, 0, dz), sv, true, width);
@@ -1424,6 +1419,7 @@ export class Car {
   }
 
   repair() {
+    this.batch?.split();
     for (const t of this.damageTargets()) {
       const g = t.g, ud = g.userData;
       // Paint-only scrapes do not allocate a rest-position buffer.
@@ -1438,6 +1434,7 @@ export class Car {
     this.damage = intact();
     this.wreck?.reset();
     this.syncParts();
+    this.batch?.join();
   }
 
   syncParts() {
@@ -1507,5 +1504,6 @@ export class Car {
       this.fabricTime=0;
     }
     this.wreck?.update(dt, d);
+    this.batch?.update(dt);
   }
 }

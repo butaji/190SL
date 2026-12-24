@@ -69,7 +69,7 @@ export function patchPaint(mat, axles) {
           float f = length(vDP.zy - vec2(${axles.front.toFixed(4)}, 0.327)), r = length(vDP.zy - vec2(${axles.rear.toFixed(4)}, 0.327));
           cavity = max(step(ax, 0.762) * step(f, 0.402) * step(vDP.y, 0.66), step(ax, 0.785) * step(r, 0.392) * step(vDP.y, 0.60));
           vec2 m = vec2(ax / ${axles.mouthA}, abs(vDP.y - ${axles.mouthY}) / ${axles.mouthB}); m *= m;
-          cavity = max(cavity, step(dot(m, m), 0.94) * step(vDP.z, ${(axles.mouth + 0.012).toFixed(4)} - 0.5 * ax * ax) * step(1.0, vDP.z));
+          cavity = max(cavity, step(dot(m, m), vDP.z < ${(axles.mouth - 0.006).toFixed(4)} - 0.5 * ax * ax ? 1.12 : 0.94) * step(vDP.z, ${(axles.mouth + 0.012).toFixed(4)} - 0.5 * ax * ax) * step(1.0, vDP.z));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.006), cavity);
           // the cabin side of the same shell: plain leather door panels,
           // carpet on the floor, the kick panels and the toe board
@@ -113,6 +113,9 @@ export function patchPaint(mat, axles) {
         material.diffuseColor *= 1.0 - 0.12 * pow(1.0 - ndv, 3.0);
         material.clearcoat *= 1.0 - cavity; material.clearcoatF0 = vec3(0.062); // many polished coats, a little denser than plain varnish
         material.roughness = mix(material.roughness, 1.0, cavity); material.specularColor *= 1.0 - cavity;
+        // pigment under lacquer has no surface of its own to shine: only the coat
+        // mirrors. A second mirror below it is what makes enamel look like metal.
+        material.specularColor *= mix(0.2, 1.0, smoothstep(0.0, 0.3, metalness));
         material.clearcoat *= (1.0 - clamp(vDmg * 1.5, 0.0, 1.0)) * (1.0 - primer);`);
   });
 }

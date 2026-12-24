@@ -63,6 +63,24 @@ export function terrainTiles(world) {
   };
 }
 
+// Ten thousand batches of plants and stones stand on the land and a few hundred
+// are near enough to draw. A hidden object still costs a visit in every pass of
+// every frame, so the scene lists only what is shown; the rest waits here.
+export class Roster {
+  constructor(land) {
+    this.land = land;
+    this.fixed = land.children.filter((o) => o.isInstancedMesh && !o.matrixAutoUpdate);
+    this.known = new Set(this.fixed);
+    for (const o of this.fixed) o.updateMatrixWorld(true);
+  }
+  update() {
+    const rest = this.land.children.filter((o) => !this.known.has(o));
+    for (const o of this.fixed) if (o.visible) rest.push(o);
+    this.land.children = rest;
+  }
+  restore() { this.land.children = this.land.children.filter((o) => !this.known.has(o)).concat(this.fixed); }
+}
+
 // A ridge hides a batch only if an entire cross-section of the view cone
 // clears its highest point. Include four cells for coarse terrain triangles.
 export function behindRidge(world,eye,sphere) {

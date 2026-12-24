@@ -16,6 +16,7 @@ import { Collection, tours } from './souvenirs.js';
 import { badges } from './badges.js';
 import { TyreEffects } from './tyres.js';
 import { Feel, AMOUNT } from './feel.js';
+import { CarBatch } from './batch.js';
 import { Rain } from './rain.js';
 import { carFrame } from './finish.js';
 import { CarReflections } from './reflections.js';
@@ -29,7 +30,7 @@ import { Vehicle } from './vehicle.js';
 import { Audio, TRACKS } from './audio.js';
 import { PAINTS, LEATHERS, SOFTTOPS, HARDTOPS, PRESETS } from './palette.js';
 import { clamp, lerp, smooth } from './util.js';
-import { terrainTiles } from './stream.js';
+import { terrainTiles, Roster } from './stream.js';
 import { loadTextures, textureStream, TEX } from './pbr.js';
 import { Cluster, GloveClock, RoundMap, setTheme } from './hud.js';
 import { PhotoMode } from './photo.js';
@@ -99,10 +100,18 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has('debug');
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.55;
+// Solid things first, then leaves and grass with holes in them, nearest first.
+// A tablet's chip skips hidden solid surfaces for free, but a surface that may
+// have holes has to be shaded to find out, so let the solid ones hide it.
+renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder ||
+  (a.material.alphaTest > 0) - (b.material.alphaTest > 0) ||
+  (a.material.alphaTest > 0 ? a.z - b.z : a.material.id - b.material.id || a.z - b.z) || a.id - b.id);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('#stage').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
+// Run something over the whole scene, out of range plants included.
+scene.userData.whole = (fn) => { world.roster?.restore(); fn(); world.roster?.update(); };
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.08, 40000);
 
 camera.layers.enable(1);
@@ -231,6 +240,7 @@ function landscape(desert) {
   }
   for (const [key,r] of regions) if(key!==desert) {
     scene.remove(r.land);
+    r.map.roster?.restore();
     const assets=new Set();
     r.land.traverse(o=>{
       if(o.isInstancedMesh) assets.add(o);
@@ -301,7 +311,7 @@ function drawables() {
     if (o.material) (shown && (!o.frustumCulled || o.isSprite || view.intersectsObject(o)) ? seen : rest).push(o);
     for (const c of o.children) walk(c, shown);
   };
-  walk(scene, true);
+  scene.userData.whole(() => walk(scene, true));
   return { seen, rest };
 }
 // While the menu is open, prepare the shaders of everything out of sight, a
@@ -343,6 +353,7 @@ async function init() {
   applyConfig();
   car.state.fold = cfg.roof === 'soft' ? 0 : 1; car.state.hard = cfg.roof === 'hard' ? 0 : 1; car.state.win = cfg.roof === 'open' ? 0 : 1;
   car.setRoof(cfg.roof); car.applyRoof();
+  car.batch = new CarBatch(car);
   vehicle = new Vehicle(world);
   debris = new Debris(scene,world);
   const savedDamage = loadDamage();
@@ -352,6 +363,7 @@ async function init() {
     Object.assign(car.damage,savedDamage);
     car.syncParts();
   }
+  car.batch.join();
   syncRepair();
   vehicle.placeOnRoad(trails[0].start);
   if (car.damage.disabled) vehicle.rpm = 0;
@@ -1187,6 +1199,7 @@ function frame() {
   setNear(mode === 'drive' && (guided || camMode !== 'cockpit') ? 0.3 : 0.08);
   updateFx(dt, lightsOn);
   const detail=profiles[activeTier].detail;
+  if (!world.roster) (world.roster = new Roster(regions.get(world.desert).land)).update();
   world.updateGroundCover?.(focus,detail,vehicle,camera.position);
   world.updateTerrain(camera.position,detail);
   rain.update(dt, camera.position, raining, sky.night, detail);

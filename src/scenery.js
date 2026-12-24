@@ -109,6 +109,16 @@ function cards(blobs, per, size, cell, color, seed, jitter = 1, upright = false)
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return g;
 }
+// Six vertices to a card; returns how many draw enough of it for a shadow.
+function shuffleCards(g) {
+  const n = g.attributes.position.count / 6, r = rng(77), order = Array.from({ length: n }, (_, i) => i);
+  for (let i = n - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  for (const a of Object.values(g.attributes)) {
+    const from = a.array.slice(), w = a.itemSize * 6;
+    order.forEach((k, i) => a.array.set(from.subarray(k * w, k * w + w), i * w));
+  }
+  return Math.ceil(n * (lite ? 0.45 : 0.7)) * 6;
+}
 // Tapered trunk with radial segments, a root flare and a slight lean.
 function trunkGeo(rTop, rBot, h, seg, flare = 0.3, lean = 0) {
   const g = new THREE.CylinderGeometry(rTop, rBot, h, seg, 8, false).translate(0, h / 2, 0);
@@ -506,7 +516,7 @@ transformed.xy *= mix(0.15, 1.0, smoothstep(22.0, 32.0, distance(cameraPosition,
       });
       m.receiveShadow = true;
       m.computeBoundingSphere();
-      scene.add(m);
+      scene.add(m); (world.lavenderFields ||= []).push(m);
       const near = new Map();
       list.forEach((row, i) => { const k = Math.floor(row[0] / 16) + ',' + Math.floor(row[2] / 16); near.has(k) || near.set(k, []); near.get(k).push(i); });
       for (const ids of near.values()) {
@@ -667,7 +677,7 @@ transformed.xy *= mix(0.15, 1.0, smoothstep(22.0, 32.0, distance(cameraPosition,
   const groves = [];
   for (const [type, list] of Object.entries(inst)) {
     const def = T[type];
-    const byChunk = new Map(), chunk = type === 'shrub' || type === 'bush' ? 95 : 165;
+    const byChunk = new Map(), chunk = type === 'shrub' || type === 'bush' ? 95 : lite ? 90 : 165;
     for (const it of list) {
       const k = Math.floor(it[0] / chunk) + ',' + Math.floor(it[2] / chunk);
       if (!byChunk.has(k)) byChunk.set(k, []);
@@ -678,6 +688,9 @@ transformed.xy *= mix(0.15, 1.0, smoothstep(22.0, 32.0, distance(cameraPosition,
     def.parts.forEach((geos, pi) => {
       const g = geos.length > 1 ? mergeGeometries(geos) : geos[0];
       const kind = def.mats[pi];
+      // Leaf cards in shuffled order: any first part of them is the whole crown,
+      // only thinner. The shadow needs its outline and dapple, not every leaf.
+      const thin = kind === 'leaf' && shuffleCards(g);
       const mat = kind === 'core' ? foliageMaterial() : kind === 'leaf' ? leafMaterial() : kind === 'bark' ? barkMaterial(type === 'plane') : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: def.double ? THREE.DoubleSide : THREE.FrontSide });
       for (const items of byChunk.values()) {
         const m = new THREE.InstancedMesh(g, mat, items.length);
@@ -693,6 +706,10 @@ transformed.xy *= mix(0.15, 1.0, smoothstep(22.0, 32.0, distance(cameraPosition,
         // hard shadow edges cut a crown into plates: leaves take their shade
         // from the shape of the whole crown instead (see leafMaterial)
         m.receiveShadow = kind !== 'leaf';
+        if (thin) {
+          m.onBeforeShadow = () => g.setDrawRange(0, thin);
+          m.onAfterShadow = () => g.setDrawRange(0, Infinity);
+        }
         m.computeBoundingSphere();
         if (!pi) {
           const far=new THREE.InstancedMesh(sprite.geo,sprite.mat,items.length);
@@ -1009,6 +1026,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
         mesh.castShadow=!bush && near;
       }
     }
+    for(const m of world.lavenderFields||[]) m.visible=m.boundingSphere.distanceToPoint(focus)<1300*q && !behindRidge(world,eye,m.boundingSphere);
     for(const mesh of detailMeshes) {
       const bounds=mesh.boundingSphere||mesh.geometry.boundingSphere;
       mesh.visible=Math.min(bounds.distanceToPoint(focus),bounds.distanceToPoint(lead))<mesh.userData.limit*q;
@@ -1043,6 +1061,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
       strip.mesh.count=sparse ? Math.ceil(data.length/12) : data.length/6;
 
     }
+    world.roster?.update();
   };
   // limestone rocks: on steep ground and scattered in the garrigue
   const rocks = [];

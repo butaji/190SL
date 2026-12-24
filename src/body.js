@@ -76,7 +76,7 @@ const F_END = 2.11, F_CAP = 0.2;    // front pod nose (headlamp face)
 export const R_END = -1.953; const R_CAP = 0.3;   // rear pod tail (tail lamp)
 const F_START = -0.2, R_START = -0.25;
 
-export const LAMP = { head: { x: 0.64, y: 0.64, r: 0.106 }, turn: { x: 0.64, y: 0.472, r: 0.039 }, grille: { y: 0.52, a: 0.44, b: 0.115, z: 2.13, k: 0.5 } };
+export const LAMP = { head: { x: 0.64, y: 0.64, r: 0.106 }, turn: { x: 0.64, y: 0.472, r: 0.039 }, grille: { y: 0.52, a: 0.44, b: 0.115, z: 2.13, k: 0.5, deep: 0.085 } };
 
 function pod(x, y, z, xc, yc, rx, ry, zEnd, cap, zStart, front) {
   // elongated superellipse tube with blunt rounded ends
@@ -189,7 +189,7 @@ export function sdf(x, y, z) {
     const g = LAMP.grille;
     const n = Math.pow(Math.pow(ax / g.a, 4) + Math.pow(Math.abs(y - g.y) / g.b, 4), 0.25);
     // the grille face follows the nose round in plan
-    const cut = smax((n - 1) * g.b, g.z - g.k * ax * ax - z, 0.02);
+    const cut = smax((n - 1) * g.b, g.z - g.deep - g.k * ax * ax - z, 0.02);
     d = smax(d, -cut, 0.024);
   }
   return d;
