@@ -658,11 +658,11 @@ export class Car {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vThin;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           { float px = -(modelViewMatrix * vec4(position, 1.0)).z * 0.0032 / projectionMatrix[1][1];
-            float wide = max(0.0036, px); vThin = min(1.0, 0.0036 / wide); transformed += normal * (wide - 0.0036); }`);
+            float wide = max(0.0027, px); vThin = min(1.0, 0.0027 / wide); transformed += normal * (wide - 0.0027); }`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vThin;')
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vThin;');
     };
-    const line = (pts, closed = false) => add(sweep(pts, circle(0.0036, 7), closed), gapMat, b, false);
+    const line = (pts, closed = false) => add(sweep(pts, circle(0.0027, 7), closed), gapMat, b, false);
     // polygon with rounded corners (quadratic fillets), in any 2D frame
     const roundPoly = (P, r, closed, n = 8) => {
       const out = [], N = P.length;
@@ -690,7 +690,7 @@ export class Car {
     // bonnet and boot lid outlines from the drawing's top view (x, z)
     const onTop = (P) => P.map(([x, z]) => V(x, yT(x, z) + 0.002, z));
     line(onTop(dense(roundPoly([[-0.57, 0.66], [0.57, 0.66], [0.49, 1.65], [0.43, 1.935], [0.2, 2.06], [-0.2, 2.06], [-0.43, 1.935], [-0.49, 1.65]], 0.075, true), true)), true);
-    line(onTop(dense(roundPoly([[-0.575, -1.03], [0.575, -1.03], [0.485, -1.795], [-0.485, -1.795]], 0.12, true), true)), true);
+    line(onTop(dense(roundPoly([[-0.575, -1.03], [0.575, -1.03], [0.5, -1.655], [0.4, -1.735], [0.2, -1.785], [-0.2, -1.785], [-0.4, -1.735], [-0.5, -1.655]], 0.1, true), true)), true);
     for (const s of [-1, 1]) {
       // door: front and rear edges with a rounded bottom (side view, z / y)
       const dp = dense(roundPoly([[0.61, 0.86], [0.7, 0.785], [0.752, 0.6], [0.758, 0.345], [-0.235, 0.345], [-0.335, 0.6], [-0.35, 0.86]], 0.1, false), false, 0.025);
@@ -747,10 +747,10 @@ export class Car {
       this.variant(dish, (q) => q.recessed); this.variant(th, (q) => !q.recessed);
     }
     const filler = new THREE.Group();
-    { const h = mount(filler, -0.505, 0.548, false); filler.lookAt(h.p.clone().add(V(0, 0.55, -1))); }
+    { const h = mount(filler, -0.505, 0.548, false); filler.lookAt(h.p.clone().add(V(0, 0.4, -1))); filler.translateZ(0.016); }
     // a flat milled cap standing off the panel on a folded rubber neck
     const turned = (pts, mat, seg = 40) => add(new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(r, z)).reverse(), seg).rotateX(Math.PI / 2), mat, filler, false);
-    turned([[0.047, -0.03], [0.048, 0.004], [0.043, 0.01], [0.046, 0.017], [0.041, 0.023], [0.041, 0.03]], m.rubber);
+    turned([[0.05, -0.05], [0.05, -0.008], [0.044, 0], [0.048, 0.008], [0.042, 0.016], [0.044, 0.028]], m.rubber);
     const milled = turned([[0.0385, 0.026], [0.0395, 0.03], [0.0395, 0.045], [0.036, 0.049], [0.02, 0.051], [0.018, 0.054], [0, 0.0555]], m.chrome, 96);
     { const p = milled.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const r = Math.hypot(p.getX(i), p.getY(i)); if (r > 0.037 && Math.round(Math.atan2(p.getY(i), p.getX(i)) / Math.PI * 48) & 1) { p.setX(i, p.getX(i) * 0.96); p.setY(i, p.getY(i) * 0.96); } } milled.geometry.computeVertexNormals(); }
     // boot lid: chrome star roundel and the '190 SL' script above the plate
