@@ -475,7 +475,8 @@ export function leafMaterial() {
       float leaves = foliage(vLeafQ, 0.05);
       // scale leaves pressed flat, as on a cypress, hold far less light and
       // shade than loose needles or broad leaves
-      float calm = 1.0 - 0.65 * vPressed;
+      float needles = vMapUv.x < 0.5 && vMapUv.y > 0.5 ? 1.0 : 0.0;
+      float calm = 1.0 - 0.65 * vPressed - 0.5 * needles * (1.0 - close); // far needles melt together
       if (calm < 0.99) diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vColor.rgb * texture2D(map, vMapUv, 5.0).rgb, 0.75 * (1.0 - calm));
       // a card seen edge-on is a smear, not a leaf: let it go
       vec3 cardN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
@@ -499,7 +500,7 @@ export function leafMaterial() {
       diffuseColor.a = 1.0;
       // and what is left keeps the light and dark of needles over gaps, which
       // averaging had smoothed into cloth
-      { diffuseColor.rgb *= mix(1.0, 0.36 + 1.28 * speck, 0.34 * calm * (vMapUv.x < 0.5 && vMapUv.y > 0.5 ? 0.3 : 1.0) * /* needles blend finer than leaves */ smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.35 * smoothstep(3.0, 6.0, mipLod))); }
+      { diffuseColor.rgb *= mix(1.0, 0.36 + 1.28 * speck, 0.34 * calm * (1.0 - 0.6 * needles) * smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.35 * smoothstep(3.0, 6.0, mipLod))); }
       // the sheet's palest leaves would burn out in the sun
       { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb *= min(1.0, (0.13 + 0.5 * lum) / max(lum, 1e-3)); }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
@@ -589,7 +590,7 @@ export function barkMaterial(plane = false) {
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * other, ${plane ? '0.45' : '0.12'});
         ${plane ? '' : '// seen across a road the plates run together; drawn at full strength they looked like a net\n        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * texture2D(map, vMapUv, 6.0).rgb, 0.48 + 0.27 * smoothstep(5.0, 20.0, length(vViewPosition)));'}
         // the branches: thin scaly bark, without the trunk's plates wrapped round them in rings
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vec3(0.40, 0.34, 0.285) * (0.6 + 0.8 * pbN(vBarkQ * vec2(14.0, 11.0))), vLimb);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vec3(0.235, 0.206, 0.182) * (0.6 + 0.8 * pbN(vBarkQ * vec2(14.0, 11.0))), vLimb);
         float g = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
         ${lite ? '' : `// within a few metres: the flakes and splits of each plate
         float nearBark = 1.0 - smoothstep(4.0, 15.0, length(vViewPosition));

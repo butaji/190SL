@@ -34,6 +34,15 @@ export const PLACES = [
 const BREAKUP_GLSL = NOISE + /* glsl */`
   float bkNoise(vec2 p){ return pbN(p + 17.3); }
   float bkFbm(vec2 p){ return pbFbm(p); }
+  // one stone to a cell, set off its centre: its shade and tint, dark between
+  vec3 pebbles(vec2 p){
+    vec2 i = floor(p - 0.5); float near = 9.0, id = 0.0;
+    for (int k = 0; k < 4; k++) {
+      vec2 c = i + vec2(k & 1, k >> 1); vec3 h = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973)); h += dot(h, h.yzx + 33.33); h = fract((h.xxy + h.yzz) * h.zyx);
+      vec2 q = p - c - 0.5 - (h.xy - 0.5) * 0.9; float d = length(q * mix(vec2(0.85, 1.25), vec2(1.25, 0.85), h.z)) / (0.72 + 0.5 * h.x);
+      if (d < near) { near = d; id = h.y; } }
+    float lit = 0.62 + 0.92 * id * id;
+    return mix(vec3(0.40), lit * mix(vec3(1.10, 0.99, 0.88), vec3(0.98, 1.0, 1.05), fract(id * 7.3)), 1.0 - smoothstep(0.34, 0.62, near)) * 1.12; }
 `;
 // Garrigue on the hills: one dome-shaped shrub per cell, with its own lit and
 // shaded side and a cast shadow, at no geometry cost. Real bushes stand near
@@ -178,9 +187,15 @@ function roadDetail(mat) {
           // fine tan grit swept off the road, then the first lying straw
           // the painted line stays on top, chipped where the grit has worn it
           float paint = smoothstep(0.23, 0.36, sampledDiffuseColor.b) * smoothstep(0.12, 0.36, stones);
-          vec3 grit3 = vec3(0.355, 0.285, 0.205) * (0.87 + 0.9 * chips + 0.26 * stones);
-          diffuseColor.rgb = mix(diffuseColor.rgb, grit3, 0.8 * edge * (1.0 - paint));
-          diffuseColor.rgb = mix(diffuseColor.rgb, straw(rq) * 1.15, max(ragged * 0.9, smoothstep(4.0, 4.7, abs(vLat) + 0.5 * (bkNoise(rq * 3.0) - 0.5))) * edge * (1.0 - paint));
+          vec3 grit3 = vec3(0.214, 0.177, 0.137) * (0.87 + 0.6 * chips + 0.26 * stones), peb = vec3(1.0);
+          if (edge > 0.01) { // loose stones, two sizes, each with its own shade
+            float big = 1.0 - smoothstep(0.03, 0.10, rpx), small = 1.0 - smoothstep(0.010, 0.04, rpx);
+            peb = mix(vec3(1.0), pebbles(rq * 23.0), big) * mix(vec3(1.0), pebbles(rq * 51.0 + 5.0), 0.8 * small);
+            // where they melt together, drifts of coarser and finer grit remain
+            peb *= mix(0.80 + 0.4 * bkNoise(rq * 6.0), 1.0, big);
+            grit3 *= peb; }
+          diffuseColor.rgb = mix(diffuseColor.rgb, grit3, 0.92 * edge * (1.0 - paint));
+          diffuseColor.rgb = mix(diffuseColor.rgb, straw(rq) * mix(vec3(0.9), peb, 0.75), 0.72 * max(ragged * 0.9, smoothstep(4.0, 4.7, abs(vLat) + 0.5 * (bkNoise(rq * 3.0) - 0.5))) * edge * (1.0 - paint));
           roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.8, tracks * (1.0 - edge));
         }
         #include <lights_physical_fragment>`);
