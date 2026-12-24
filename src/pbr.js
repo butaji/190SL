@@ -237,6 +237,27 @@ export const FOLIAGE = NOISE + `
   #define FOLIAGE_FN
   // one random value per unit, for leaves and grit: crisp where value noise is soft
   float grain(vec2 p){ return texture2D(tNoise, p / 256.0).b; }
+  // Grit on ground seen at a low angle. Sized by the pixel's long footprint it
+  // turned into brush strokes lying across the view, so its size is chosen
+  // along and across separately. q has to run along and across the view: the
+  // road's own directions, or for open ground the nearer of two fixed grids.
+  float gritTap(vec2 p){ return textureLod(tNoise, p / 256.0, 0.0).b - 0.5; }
+  float gritOn(vec2 q, float least){
+    vec2 l = max(log2(fwidth(q) * 1.2 + 1e-6), log2(least)), f = floor(l), t = l - f, u = 1.0 - t;
+    vec2 a = q * exp2(-f), b = a * 0.5 + vec2(31.3, 87.7);
+    float n = mix(mix(gritTap(a), gritTap(vec2(b.x, a.y)), t.x), mix(gritTap(vec2(a.x, b.y)), gritTap(b), t.x), t.y);
+    return n / sqrt((t.x * t.x + u.x * u.x) * (t.y * t.y + u.y * u.y));
+  }
+  float grit(vec2 q, float least){
+    vec2 a = dFdx(q), b = dFdy(q), m = dot(a, a) > dot(b, b) ? a : b;
+    m = abs(m) / (length(m) + 1e-6);
+    // 1 when the view runs along a diagonal of the grid
+    float k = smoothstep(0.25, 0.45, m.x * m.y);
+    float n = 0.0;
+    if (k < 1.0) n += (1.0 - k) * gritOn(q, least);
+    if (k > 0.0) n += k * gritOn(mat2(0.7071, 0.7071, -0.7071, 0.7071) * q, least);
+    return n / sqrt(k * k + (1.0 - k) * (1.0 - k));
+  }
   float foliage(vec2 q, float leaf){
     float l = max(log2(length(fwidth(q)) * 2.2 + 1e-5), log2(leaf)), f = floor(l), s = exp2(-f), t = l - f;
     float fine = mix(grain(q * s), grain(q * s * 0.5 + 13.0), t), broad = pbN(q * s * 0.19 + 26.0);
@@ -331,7 +352,7 @@ export function terrainMaterial() {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vSplat; varying vec3 vTW; varying vec3 vTN;
       uniform sampler2D tDry, tRock, tSand, nGrass, nDry, nRock;
-      ${NOISE}
+      ${FOLIAGE}
       ${STRAW}
       const mat2 ROT = mat2(0.8, 0.6, -0.6, 0.8);
       vec3 two(sampler2D t, vec2 a, vec2 b, float k){ return mix(texture2D(t, a).rgb, texture2D(t, b).rgb, k); }`)
@@ -354,6 +375,8 @@ export function terrainMaterial() {
       if (ws > 0.01) { alb += ws * two(tSand, ua, ub, mixk); tn += ws * (texture2D(nDry, ua).xyz * 2.0 - 1.0); }
       float fade = smoothstep(150.0, 900.0, length(vTW - cameraPosition));
       vec3 det = max(mix(vec3(1.0), alb * 2.0, 1.45), vec3(0.15));
+      // ledges, clefts and their shade on a bare face
+      if (wr > 0.05) { float led = dot(two(tRock, ur * vec2(0.23, 0.55), ur * 0.9 + 0.17, 0.45), vec3(0.6667)); det *= mix(1.0, clamp(led * led * 2.0, 0.24, 1.7), 0.85 * wr); }
       // crumbs of earth and gravel close to the eye, from the same scans
       float nearBy = ${lite ? '0.0' : '1.0 - smoothstep(3.0, 16.0, length(vTW - cameraPosition))'};
       if (nearBy > 0.0) {
@@ -376,6 +399,7 @@ export function terrainMaterial() {
           // (the vertex colour is multiplied in just after this, so take it out)
           diffuseColor.rgb = mix(diffuseColor.rgb, s * 1.9 * shadeV / max(vColor.rgb, vec3(0.04)), mat * (0.55 + 0.43 * smoothstep(0.3, 0.5, worn)));
         }
+        diffuseColor.rgb *= 1.0 + clamp(grit(flat2, 0.006) * 1.15, -0.6, 0.7) * (1.0 - smoothstep(40.0, 140.0, eyeD));
       }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { float k = 1.0 - fade;
@@ -436,7 +460,7 @@ export function leafMaterial() {
         float tear = leafHash(floor(vMapUv * 14.0 + fract(vLeafQ.yx * 0.11))) - 0.5, tear2 = leafHash(floor(vMapUv * 31.0) + 7.0) - 0.5;
         diffuseColor.a *= 1.0 - 0.95 * smoothstep(0.10, 0.62, out2 + 0.55 * tear + 0.45 * tear2) * smoothstep(0.2, 2.2, mipLod);
         // the light side and the dark side of every sprig, lost when it is averaged
-        diffuseColor.rgb *= 1.0 + (0.45 * tear + 0.5 * tear2) * smoothstep(1.0, 4.0, mipLod); }
+        diffuseColor.rgb *= 1.0 + (0.3 * tear + 0.42 * tear2) * smoothstep(1.0, 4.0, mipLod); }
       // Leaves smaller than a pixel: a share of the pixels equal to their cover
       // is kept, picked by a pattern fixed to the card, about a pixel fine. A
       // plain threshold melts the needles of a tuft into one scrap of paper.
@@ -448,7 +472,7 @@ export function leafMaterial() {
       diffuseColor.a = 1.0;
       // and what is left keeps the light and dark of needles over gaps, which
       // averaging had smoothed into cloth
-      { diffuseColor.rgb *= mix(1.0, 0.3 + 1.4 * speck, 0.8 * smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.35 * smoothstep(3.0, 6.0, mipLod))); }
+      { diffuseColor.rgb *= mix(1.0, 0.36 + 1.28 * speck, 0.72 * smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.35 * smoothstep(3.0, 6.0, mipLod))); }
       // the sheet's palest leaves would burn out in the sun
       { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb *= min(1.0, (0.13 + 0.5 * lum) / max(lum, 1e-3)); }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>

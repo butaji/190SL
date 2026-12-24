@@ -146,9 +146,8 @@ function roadDetail(mat) {
           // each fading out where it gets finer than a pixel
           vec2 rq = vGIW.xz; float rpx = length(fwidth(rq));
           // grit is as fine as the pixels allow and never blotchy
-          float gl2 = max(log2(rpx * 1.15 + 1e-5), log2(0.008)), gs = exp2(-floor(gl2));
-          float grit = mix(grain(rq * gs), grain(rq * gs * 0.5 + 13.0), fract(gl2));
-          diffuseColor.rgb *= 1.0 + (grit - 0.5) * mix(0.62, 0.2, smoothstep(0.004, 0.12, rpx));
+          float chips = clamp(gritOn(vec2(vLat, vMapUv.y * 64.0), 0.006), -0.6, 0.6);
+          diffuseColor.rgb *= 1.0 + chips * mix(0.66, 0.5, smoothstep(0.02, 0.4, rpx));
           // repairs: rectangles of younger, darker asphalt with a tar seam
           float al = vMapUv.y * 64.0, cell = floor(al / 17.0);
           vec4 h = textureLod(tNoise, (vec2(cell, 3.0) + 0.5) / 256.0, 0.0), h2 = textureLod(tNoise, (vec2(cell, 9.0) + 0.5) / 256.0, 0.0);
@@ -173,7 +172,7 @@ function roadDetail(mat) {
           // fine tan grit swept off the road, then the first lying straw
           // the painted line stays on top, chipped where the grit has worn it
           float paint = smoothstep(0.23, 0.36, sampledDiffuseColor.b) * smoothstep(0.12, 0.36, stones);
-          vec3 grit3 = vec3(0.40, 0.325, 0.235) * (0.62 + 0.5 * grit + 0.26 * stones);
+          vec3 grit3 = vec3(0.40, 0.325, 0.235) * (0.87 + 0.9 * chips + 0.26 * stones);
           diffuseColor.rgb = mix(diffuseColor.rgb, grit3, 0.8 * edge * (1.0 - paint));
           diffuseColor.rgb = mix(diffuseColor.rgb, straw(rq) * 1.15, max(ragged * 0.9, smoothstep(4.0, 4.7, abs(vLat) + 0.5 * (bkNoise(rq * 3.0) - 0.5))) * edge * (1.0 - paint));
           roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.8, tracks * (1.0 - edge));
@@ -322,7 +321,7 @@ export class World {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position.array, col = new Float32Array(V * V * 3), uv = geo.attributes.uv.array, spl = new Float32Array(V * V * 3);
     const c = new THREE.Color();
-    const sand = new THREE.Color(0xd2c3a2), rock = new THREE.Color(0xbdb5a3), red = new THREE.Color(0xa5653f), porphyry = new THREE.Color(0x9a664a), dry = new THREE.Color(0x938a68), green = new THREE.Color(0x5f6446), dark = new THREE.Color(0x3f4533), dust = new THREE.Color(0xaaa089), straw = new THREE.Color(0xa99a74);
+    const sand = new THREE.Color(0xd2c3a2), rock = new THREE.Color(0x9c9383), red = new THREE.Color(0xa5653f), porphyry = new THREE.Color(0xb46a48), dry = new THREE.Color(0x938a68), green = new THREE.Color(0x5f6446), dark = new THREE.Color(0x3f4533), dust = new THREE.Color(0xaaa089), straw = new THREE.Color(0xa99a74);
     for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
       const k = j * V + i, x = -HALF + i * CELL, z = -HALF + j * CELL, y = hgt[k];
       pos[k * 3 + 1] = y;

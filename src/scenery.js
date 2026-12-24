@@ -135,7 +135,7 @@ function treeGeoms() {
     const trunk = trunkGeo(0.1, 0.16, 1.2, 8, 0.25);
     // sprays rise from the trunk: cards hug the surface and stand near-vertical
     const at = (r) => { const t = Math.pow(r(), 0.85) * 0.97, a = r() * Math.PI * 2, rr = prof(t) * (0.80 + r() * 0.24) * (1 + 0.07 * Math.sin(a * 5 + t * 9)); return [new THREE.Vector3(Math.cos(a) * rr, t * 10 + 0.8, Math.sin(a) * rr), new THREE.Vector3(Math.cos(a), 0.25, Math.sin(a)).normalize()]; };
-    T.cypress = { parts: [[shrink(canopyAO(colorize(clean(c), 0x4a5a36), 1, 8), 0.86, 0.4)], [colorize(clean(trunk), 0x6b665c)], [cards([{ at, n: lite ? 380 : 620 }], 0, 0.72, 3, 0x55654a, 3, 0.25, true)]], mats: ['core', 'bark', 'leaf'], r: 0.5 };
+    T.cypress = { parts: [[shrink(canopyAO(colorize(clean(c), 0x46573a), 1, 8), 0.93, 0.8)], [colorize(clean(trunk), 0x6b665c)], [cards([{ at, n: lite ? 420 : 860 }], 0, 0.58, 3, 0x3d4f45, 3, 0.18, true)]], mats: ['core', 'bark', 'leaf'], r: 0.5 };
   }
   // stone (umbrella) pine: flat-topped tiers of leaf cards on their shells.
   // No solid core: sky shows through, and branches read through the gaps.
@@ -183,7 +183,7 @@ function treeGeoms() {
     // sunlit outer cards on each tier's shell, fewer darker cards inside for depth
     const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.66, 1.1]), n: lite ? 78 : 128 }));   // fewer and larger on small machines
     const inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.3, 0.8]), n: lite ? 18 : 26 }));
-    T.pine = { parts: [wood, [cards(outer, 0, lite ? 1.12 : 0.92, 0, 0x63654a, 5, 1.5), cards(inner, 0, 1, 0, 0x54573f, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
+    T.pine = { parts: [wood, [cards(outer, 0, lite ? 1.12 : 0.92, 0, 0x575b4b, 5, 1.5), cards(inner, 0, 1, 0, 0x494d40, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
   }
   // olive
   {
@@ -251,7 +251,7 @@ function treeGeoms() {
   // garrigue scrub
   {
     const s = lumpy(new THREE.IcosahedronGeometry(0.9, 1).scale(1, 0.6, 1).translate(0, 0.35, 0), 0.3, 1.8, 1);
-    T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x434b29), 0, 0.8), 0.3, 0.34)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x595d3d, 17)]], mats: ['core', 'leaf'], r: 0 };
+    T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x434b29), 0, 0.8), 0.02, 0.8)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x595d3d, 17)]], mats: ['core', 'leaf'], r: 0 };
     T.shrub = T.bush;
   }
   // Canary palm
@@ -463,7 +463,7 @@ export function buildScenery(world, scene) {
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
       g.setIndex(idx); g.computeVertexNormals(); return g;
     };
-    const g = build(mound(12, 5, 1)), fine = mound(lite ? 16 : 24, 5, lite ? 0.74 : 0.5, lite ? 0.85 : 0.06);
+    const g = lavenderHedge(build(mound(6, 4, 0.62, 0.0)), L, BUSH), fine = mound(lite ? 16 : 24, 5, 0.42, 0.22);
     // stems fan out from the heart of each bush, a flower head on every tip
     for (let b = 0; b < 8; b++) for (let i = 0; i < (lite ? 52 : 120); i++) {
       const z0 = -L / 2 + (b + 0.5) * BUSH, th = lr() * 6.283, tilt = Math.sqrt(lr()) * 1.25, dx = Math.cos(th) * Math.sin(tilt), dz = Math.sin(th) * Math.sin(tilt), dy = Math.cos(tilt);
@@ -476,16 +476,19 @@ export function buildScenery(world, scene) {
     }
     const nearG = build(fine);
     // violet specks over green, as fine as the eye can part them
-    const speckled = (near) => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: near ? THREE.DoubleSide : THREE.FrontSide });
+    const speckled = (near) => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, ...(near ? {} : { map: lavenderTexture(), alphaTest: 0.4 }) });
       m.onBeforeCompile = (sh) => { sh.uniforms.tNoise = { value: noiseTexture() };
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLav;').replace('#include <begin_vertex>', `#include <begin_vertex>
-vLav = position + vec3(fract(instanceMatrix[3].xz * 0.71) * 9.0, 0.0).xzy;${near ? '' : `
+vLav = position + vec3(fract(instanceMatrix[3].xz * 0.71) * 9.0, 0.0).xzy;${near || lite ? '' : `
 // near by it makes way for the modelled bushes
-transformed.xy *= mix(0.15, 1.0, smoothstep(${lite ? '12.0, 18.0' : '22.0, 32.0'}, distance(cameraPosition, instanceMatrix[3].xyz)));`}`);
+transformed.xy *= mix(0.15, 1.0, smoothstep(22.0, 32.0, distance(cameraPosition, instanceMatrix[3].xyz)));`}`);
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLav;' + NOISE).replace('#include <color_fragment>', `#include <color_fragment>
           { vec2 q = vec2(vLav.x * 1.3 + vLav.y, vLav.z); float s = pbN(q * 34.0) * 0.6 + pbN(q * 71.0) * 0.4, far = smoothstep(0.012, 0.05, length(fwidth(q)));
-            diffuseColor.rgb *= mix(0.35 + 1.3 * s, 1.0, far);
-            ${near ? '' : `diffuseColor.rgb *= 0.72 + 0.4 * pow(abs(sin(vLav.z / 0.75 * 3.14159)), 0.6);`} }`);
+            ${near ? 'diffuseColor.rgb *= mix(0.35 + 1.3 * s, 1.0, far);' : '// no two bushes flower alike\ndiffuseColor.rgb *= 0.72 + 0.56 * pbN(vec2(floor(vLav.z / 0.75) * 3.7, vLav.x * 0.2) + 5.0);'} }`)
+          .replace('#include <alphatest_fragment>', near ? '' : `// thin stems average away in the small mips: give the cover back
+            diffuseColor.a *= 1.0 + 0.45 * clamp(log2(length(fwidth(vMapUv * vec2(2048.0, 512.0)))), 0.0, 4.0);
+            #include <alphatest_fragment>`)
+          .replace('#include <normal_fragment_begin>', near ? '#include <normal_fragment_begin>' : '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
       };
       m.customProgramCacheKey = () => 'lavender' + near; return m; };
     const lmat = speckled(false), nmat = speckled(true);
@@ -719,6 +722,50 @@ transformed.xy *= mix(0.15, 1.0, smoothstep(${lite ? '12.0, 18.0' : '22.0, 32.0'
   return { lights, houses, village, port, counts: Object.fromEntries(Object.entries(inst).map(([k, v]) => [k, v.length])), rows: rows.length, fields: rows.length ? rows.slice(0, 1) : [] };
 }
 
+// Lavender from a few steps away to the far end of the field: the flowering
+// stems of four bushes drawn once, on leaning sheets along the row and one
+// across every bush, so a row ends in flower heads instead of a smooth tube.
+let _lavTex;
+function lavenderTexture() {
+  if (_lavTex) return _lavTex;
+  const W = 2048, H = 512, k = W / 3, q = rng(4417), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d'); c.lineCap = 'round';
+  c.fillStyle = '#3c432e'; c.fillRect(0, H - 26, W, 26);
+  // from the shaded heart of the bush out to the sunlit stems in front
+  for (let pass = 0; pass < 4; pass++) for (let b = 0; b < 4; b++) for (let i = 0; i < 105; i++) {
+    const x0 = (b + 0.5) * W / 4, tilt = (q() * 2 - 1) * (1.18 - pass * 0.08), len = (0.40 + 0.24 * q() - 0.07 * Math.abs(tilt)) * k * 1.08, light = 0.34 + pass * 0.2 + 0.24 * q();
+    const x1 = x0 + Math.sin(tilt) * len * 0.62, y1 = H - 6 - Math.cos(tilt) * len, h = (0.045 + 0.05 * q()) * k;
+    const rgb = (r, g, b2, l = light) => `rgb(${[r, g, b2].map((v) => Math.min(255, Math.round(v * l))).join()})`, faded = q() < 0.14, buds = 4 + Math.floor(q() * 3), wide = 5 + 2.5 * q();
+    for (const wrap of [-W, 0, W]) {
+      c.strokeStyle = rgb(112, 122, 82); c.lineWidth = 2.2; c.beginPath(); c.moveTo(x0 + (x1 - x0) * 0.1 + wrap, H - 6); c.quadraticCurveTo(x0 + (x1 - x0) * 0.4 + wrap, (H + y1) / 2, x1 + wrap, y1); c.stroke();
+      // whorls of small flowers up the spike, thinner to the tip
+      for (let u = 0; u < buds; u++) {
+        const t = u / (buds - 1), l = light * (0.72 + 0.42 * t);
+        c.fillStyle = faded ? rgb(140, 126, 128, l) : rgb(134, 112, 184, l);
+        c.beginPath(); c.ellipse(x1 + Math.sin(tilt) * h * t * 0.7 + wrap, y1 - h * t * 0.85, wide * (1 - 0.45 * t), h / buds * 0.44, tilt * 0.6, 0, 7); c.fill();
+      }
+    }
+  }
+  _lavTex = new THREE.CanvasTexture(cv); _lavTex.wrapS = THREE.RepeatWrapping; _lavTex.colorSpace = THREE.SRGBColorSpace; _lavTex.anisotropy = lite ? 2 : 4;
+  return _lavTex;
+}
+function lavenderHedge(core, L, BUSH) {
+  const pos = [...core.attributes.position.array], col = [...core.attributes.color.array], idx = [...core.index.array], uv = [], nor = [];
+  for (let i = 0; i < pos.length / 3; i++) { uv.push(pos[i * 3 + 2] / 3, 0.015); nor.push(0, 1, 0); }
+  const quad = (a, b, c, d, u0, u1, nx, nz, k) => {
+    const o = pos.length / 3; pos.push(...a, ...b, ...c, ...d); uv.push(u0, 0.02, u1, 0.02, u1, 1, u0, 1);
+    for (let i = 0; i < 4; i++) { nor.push(nx, 0.9, nz); const s = i < 2 ? k * 0.55 : k; col.push(s, s, s); }
+    idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  };
+  const h = 0.72, z = L / 2;
+  for (const [x0, x1, u, k] of [[0, 0, 0.37, 1], [-0.10, -0.42, 0, 0.95], [0.10, 0.42, 0.18, 0.95]]) quad([x0, 0, -z], [x0, 0, z], [x1, h * (x1 ? 0.88 : 1), z], [x1, h * (x1 ? 0.88 : 1), -z], u, u + L / 3, x1 * 0.9, 0, k);
+  for (let i = 0; i < L / BUSH; i++) { const c = -z + (i + 0.5) * BUSH, u = (i % 4) * 0.25; quad([-0.44, 0, c], [0.44, 0, c], [0.44, h, c], [-0.44, h, c], u, u + 0.25, 0, 0, 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); return g;
+}
+
 // Maquis: on every photograph of these hills the slopes are covered with dark
 // bushes, thickest where a painted pattern smears worst. Standing cutouts, one
 // quad each, from beyond the modelled shrubs of the roadside to the skyline.
@@ -727,7 +774,7 @@ function plantMaquis(world, scene, sprite, slopeAt, houses, fieldsAt, detailMesh
   for (let gx = -half; gx < half; gx += step) for (let gz = -half; gz < half; gz += step) {
     const x = gx + (q() - 0.5) * step * 1.7, z = gz + (q() - 0.5) * step * 1.7, pick = q(), size = q(), tone = q();
     const thicket = noise(x / 52 + 3, z / 52) * 0.65 + noise(x / 17, z / 17 + 8) * 0.45;
-    if (pick > 0.86 + 1.3 * thicket) continue;
+    if (pick > 0.96 + 1.3 * thicket) continue;
     const y = world.heightRaw(x, z);
     if (y < 5 || slopeAt(x, z) > 1.5) continue;
     const d = world.roadQuery(x, z).d;
@@ -830,7 +877,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
   const tm = new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.22, side: THREE.DoubleSide, roughness: 0.95 });
   // lit like the ground they grow from, whichever side faces the camera
   tm.onBeforeCompile = (sh) => { sway(sh, 0.035); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); };
-  const cA = new THREE.Color(0x7d7747), cB = new THREE.Color(0x525a33), cC = new THREE.Color(0xa99868), cc = new THREE.Color();
+  const cA = new THREE.Color(0x7d7747), cB = new THREE.Color(0x525a33), cC = new THREE.Color(0xa39470), cG = new THREE.Color(0x4a6231), cc = new THREE.Color();
   chunked(tufts, tg, tm, (m, it, i) => {
     tmpQ.setFromEuler(tmpE.set((scatter() - 0.5) * 0.2, it.a, (scatter() - 0.5) * 0.2));
     m.setMatrixAt(i, tmpM.compose(tmpP.set(it.x, it.y - 0.05, it.z), tmpQ, tmpS.set(it.s * 1.2, it.s, it.s * 1.2)));
@@ -896,6 +943,37 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
       strips.push({data:packed,p:R[k],mesh:null});
     }
   }
+  // loose stones along the verge: limestone inland, red porphyry by the sea
+  {
+    const q = rng(733), stones = [], pg = new THREE.IcosahedronGeometry(1, 0), pp = pg.attributes.position, seen = new Map();
+    for (let i = 0; i < pp.count; i++) {
+      const k = [pp.getX(i), pp.getY(i), pp.getZ(i)].map((v) => v.toFixed(3)).join();
+      if (!seen.has(k)) seen.set(k, 0.72 + 0.5 * q());
+      const f = seen.get(k); pp.setXYZ(i, pp.getX(i) * f, pp.getY(i) * f * 0.62, pp.getZ(i) * f * 0.85);
+    }
+    pg.deleteAttribute('uv');
+    // worn round: the facets show only faintly
+    { pg.computeVertexNormals(); const nn = pg.attributes.normal, v = new THREE.Vector3(), w = new THREE.Vector3(); for (let i = 0; i < nn.count; i++) { v.fromBufferAttribute(nn, i); w.fromBufferAttribute(pp, i).normalize(); v.lerp(w, 0.65).normalize(); nn.setXYZ(i, v.x, v.y, v.z); } }
+    for (const p of R) for (const s of [-1, 1]) for (let k = 0; k < (lite ? 5 : 11); k++) {
+      const d = ROAD_W - 0.1 + 7 * q() ** 1.7, a = (q() - 0.5) * 4, x = p.x + p.nx * d * s + p.tx * a, z = p.z + p.nz * d * s + p.tz * a, size = 0.010 + 0.050 * q() ** 3.2, tone = q();
+      if (noise(x / 3.1, z / 3.1) < -0.5 + q()) continue;
+      const y = d < ROAD_W + 1.2 ? world.heightAt(x, z) : world.heightRaw(x, z);
+      if (y > 2.2) stones.push({ x, y, z, size, tone, red: coastZ(x) - z < 330 && tone < 0.75 });
+    }
+    const by = new Map(), e = new THREE.Euler(), sm = new THREE.MeshStandardMaterial({ roughness: 0.95 });
+    for (const it of stones) { const k = Math.floor(it.x / 40) + ',' + Math.floor(it.z / 40); if (!by.has(k)) by.set(k, []); by.get(k).push(it); }
+    for (const list of by.values()) {
+      const m = new THREE.InstancedMesh(pg, sm, list.length);
+      list.forEach((it, i) => {
+        tmpQ.setFromEuler(e.set((q() - 0.5) * 0.6, q() * 6.3, (q() - 0.5) * 0.6));
+        m.setMatrixAt(i, tmpM.compose(tmpP.set(it.x, it.y + it.size * 0.2, it.z), tmpQ, tmpS.set(it.size * (0.8 + 0.6 * q()), it.size, it.size)));
+        const v = 0.55 + 0.55 * ((it.tone * 9.1) % 1);
+        m.setColorAt(i, it.red ? cc.setRGB(0.54 * v, 0.35 * v, 0.25 * v) : cc.setRGB(0.60 * v, 0.55 * v, 0.46 * v));
+      });
+      m.receiveShadow = true; m.layers.set(1); m.userData.limit = lite ? 22 : 38;
+      m.computeBoundingSphere(); scene.add(m); detailMeshes.push(m);
+    }
+  }
   detailMeshes.push(...world.trim, ...world.lavenderNear);
   // Register the shared material before the cascade shaders are compiled.
   const makeStrip=()=>{
@@ -950,7 +1028,9 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
         for(let i=0;i<data.length;i+=6) {
           tmpQ.setFromEuler(tmpE.set(0,data[i+3],0));
           m.setMatrixAt(i/6,tmpM.compose(tmpP.set(data[i],data[i+1],data[i+2]),tmpQ,tmpS.set(1,data[i+4],1)));
-          m.setColorAt(i/6,cc.copy(cB).lerp(cC,data[i+5]));
+          // straw inland; by the sea green, olive and seeding grass side by side
+          const g=data[i+5]+.55*noise(data[i]*.09,data[i+2]*.09)-(coastZ(data[i])-data[i+2]<330?.22:-.12);
+          m.setColorAt(i/6,g<.35?cc.copy(cG).lerp(cB,clamp(g/.35,0,1)):cc.copy(cB).lerp(cC,clamp((g-.35)/.5,0,1)));
         }
         m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;
         m.computeBoundingSphere();
@@ -1039,24 +1119,29 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
 // tiles (every tile its own firing, lichen on the older ones).
 function weathered(m, tiles) {
   m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAge;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAge = position;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAge; varying vec2 vAlong;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAge = position; vAlong = vec2(-normal.z, normal.x) / max(length(normal.xz), 1e-3);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vAge;
+      varying vec3 vAge; varying vec2 vAlong;
       float ah(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
       float an(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(ah(i), ah(i + vec2(1, 0)), f.x), mix(ah(i + vec2(0, 1)), ah(i + vec2(1, 1)), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float wide = clamp(1.4 - length(fwidth(vAge)) * 2.5, 0.0, 1.0);` + (tiles ? `
-        float tone = ah(floor(vAge.xz * vec2(4.6, 4.6))), patchy = an(vAge.xz * 0.55), lichen = smoothstep(0.58, 0.85, an(vAge.xz * 1.7 + 9.0));
+        // canal tiles: round backs side by side, one course lapping the next
+        vec2 tq = vec2(dot(vAge.xz, vAlong) / 0.21, vAge.y / 0.13), tw = fwidth(tq);
+        float back = 1.0 - pow(abs(fract(tq.x) - 0.5) * 2.0, 2.0), lap = smoothstep(0.0, 0.25, fract(tq.y + 0.25 * step(1.0, mod(floor(tq.x), 2.0))));
+        diffuseColor.rgb *= mix(vec3(0.72), mix(vec3(0.24, 0.20, 0.19), vec3(1.05), back) * (0.7 + 0.3 * lap), 1.0 - smoothstep(0.35, 1.1, max(tw.x, tw.y * 0.7)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(1.42, 0.92, 0.66), 0.55);
+        float tone = ah(floor(tq)), patchy = an(vAge.xz * 0.55), lichen = smoothstep(0.58, 0.85, an(vAge.xz * 1.7 + 9.0));
         diffuseColor.rgb *= mix(1.0, 0.72 + 0.56 * tone, 0.75 * wide) * (0.84 + 0.32 * patchy);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))) * vec3(1.02, 1.0, 0.86), 0.45 * lichen + 0.15);` : `
-        vec2 wp = vec2(vAge.x + vAge.z * 0.83, vAge.y);
+        vec2 wp = vec2(dot(vAge.xz, vAlong), vAge.y);   // along each wall's own face
         float cloud = an(wp * 0.33) * 0.6 + an(wp * 1.3 + 4.0) * 0.4, streak = an(vec2(wp.x * 5.2, wp.y * 0.28)) * an(vec2(wp.x * 1.1, wp.y * 0.5) + 7.0);
         // thrown stucco: grains of sand and trowel swirls, down to a pixel fine
-        float gpx = length(fwidth(wp)), grain = (an(wp * 9.0) - 0.5) * 0.30 + (an(wp * 27.0) - 0.5) * 0.34 * (1.0 - smoothstep(0.02, 0.05, gpx)) + (an(wp * 85.0) - 0.5) * 0.44 * (1.0 - smoothstep(0.006, 0.016, gpx));
-        diffuseColor.rgb *= (0.56 + 0.26 * cloud) * (1.0 + grain);
-        diffuseColor.rgb *= 1.0 - 0.42 * smoothstep(0.22, 0.62, streak);
+        float gpx = length(fwidth(wp)), lv = log2(max(gpx * 1.2, 0.004)), fs = exp2(-floor(lv)), grain = (mix(an(wp * fs), an(wp * fs * 0.5 + 3.0), fract(lv)) - 0.5) * mix(0.8, 0.34, smoothstep(0.02, 0.09, gpx)) + (an(wp * 9.0) - 0.5) * 0.24 + (an(wp * 27.0) - 0.5) * 0.34 * (1.0 - smoothstep(0.02, 0.05, gpx)) + (an(wp * 85.0) - 0.5) * 0.44 * (1.0 - smoothstep(0.006, 0.016, gpx));
+        diffuseColor.rgb *= (0.62 + 0.20 * cloud) * (1.0 + grain);
+        diffuseColor.rgb *= 1.0 - 0.26 * smoothstep(0.26, 0.66, streak);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.34))) * vec3(1.04, 1.0, 0.93), 0.35 * smoothstep(0.55, 0.8, cloud));`));
   };
   m.customProgramCacheKey = () => 'aged' + tiles;
@@ -1515,7 +1600,7 @@ function rubble(seed) {
 function buildRoadside(world, scene, r, lights) {
   const R = world.road;
   // stone parapet on the drop side of the corniche
-  const walls = [];
+  const walls = [], beds = [];
   for (let i = 0; i < R.length; i += 2) {
     const p = R[i];
     for (const s of [-1, 1]) {
@@ -1530,12 +1615,18 @@ function buildRoadside(world, scene, r, lights) {
       const cap = new THREE.BoxGeometry(0.52, 0.08, 4.12).rotateX(-Math.atan(slope));
       cap.rotateY(Math.atan2(p.tx, p.tz)).translate(x, p.y + 0.58, z);
       walls.push(boxUV(colorize(clean(cap), 0xe6ddc8), 2.4));
+      // gravel between the asphalt and the foot of the wall, over the drop
+      const bed = new THREE.BoxGeometry(1.5, 0.3, 4.14).rotateX(-Math.atan(slope));
+      bed.rotateY(Math.atan2(p.tx, p.tz)).translate(p.x + p.nx * (ROAD_W + 0.72) * s, p.y - 0.135, p.z + p.nz * (ROAD_W + 0.72) * s);
+      beds.push(boxUV(colorize(clean(bed), 0x978669), 1.6));
     }
   }
   if (walls.length) {
     const m = new THREE.Mesh(mergeGeometries(walls), detailMaterial('stone', { roughness: 0.95, normal: 1.2 }));
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
+    const bed = new THREE.Mesh(mergeGeometries(beds), detailMaterial('dry', { roughness: 0.97, normal: 1.3 }));
+    bed.receiveShadow = true; scene.add(bed);
   }
   // Dry-stone walls hold the bank where the road is cut into the hill.
   {

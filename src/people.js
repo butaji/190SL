@@ -86,7 +86,7 @@ function cotton(m) {
 }
 // Dark glass still mirrors the sky and the road ahead.
 const shades = (o) => { const m = new THREE.MeshPhysicalMaterial(o);
-  m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 3.0;'); };
+  m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 8.0;'); };
   m.customProgramCacheKey = () => 'shades'; return m; };
 let strands;
 function materials(silk) {
@@ -100,7 +100,7 @@ function materials(silk) {
     body: skin,
     fabric: cotton(new THREE.MeshStandardMaterial({ color: 0xcfccc6, vertexColors: true, roughness: 0.93, side: THREE.DoubleSide })),
     hair: new THREE.MeshStandardMaterial({ map: strands, vertexColors: true, roughness: 0.6, bumpMap: strands, bumpScale: 1.6, envMapIntensity: 0.6, alphaTest: 0.42, side: THREE.DoubleSide }),
-    lens: shades({ color: 0x0b0a09, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: 0.97, side: THREE.DoubleSide }),
+    lens: shades({ color: 0x23170e, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: 0.88, side: THREE.DoubleSide }),
     silk,
     frame: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.25, side: THREE.DoubleSide }),
   };

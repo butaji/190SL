@@ -186,6 +186,9 @@ export function patchSurround(mat, paint) {
       .replace('#include <envmap_physical_pars_fragment>', mirrored)
       .replace('#include <common>', `#include <common>
         uniform mat4 uCarInv; uniform samplerCube tSharp; uniform float uSharp; uniform vec3 uProbe;
+        float roadH(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+        float roadN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(roadH(i), roadH(i + vec2(1, 0)), f.x), mix(roadH(i + vec2(0, 1)), roadH(i + vec2(1, 1)), f.x), f.y); }
         float underCar(vec2 q) {
           vec2 e = abs(q - vec2(0.0, -0.27)) - vec2(0.62, 1.8);
           return 1.0 - smoothstep(0.0, 0.42, length(max(e, 0.0)));
@@ -208,6 +211,15 @@ export function patchSurround(mat, paint) {
           mat3 toCar = mat3(uCarInv) * toWorld;
           vec3 cn = toCar * normal;
           float mirrorSeen = seenByCar(cp, toCar * reflect(-geometryViewDir, normal));
+          // the ground itself, where the mirrored ray meets it: chippings, stains
+          // and the darker wheel tracks slide along the metal
+          vec3 rw = toWorld * reflect(-geometryViewDir, normal), ww = cameraPosition - toWorld * vViewPosition;
+          float below = smoothstep(0.02, -0.2, rw.y);
+          if (below > 0.0) {
+            vec2 g = ww.xz - rw.xz * (max(cp.y, 0.05) / min(rw.y, -0.03)); float gp = length(fwidth(g));
+            float mott = (roadN(g * 1.7) - 0.5) * 0.45 + (roadN(g * 6.0) - 0.5) * 0.5 * (1.0 - smoothstep(0.06, 0.2, gp)) + (roadN(g * 31.0) - 0.5) * 0.7 * (1.0 - smoothstep(0.012, 0.04, gp));
+            mirrorSeen *= 1.0 + below * mott * ${paint ? "0.45" : "1.0"};
+          }
           radiance *= mirrorSeen;
           #ifdef USE_CLEARCOAT
             clearcoatRadiance *= mirrorSeen;
@@ -222,7 +234,10 @@ export function patchSurround(mat, paint) {
           clearcoatRadiance *= 1.45;
           iblIrradiance = mix(vec3(dot(iblIrradiance, vec3(0.2126, 0.7152, 0.0722))), iblIrradiance, 0.5) * 1.25;` : `// chrome in the photographs runs from near black to white: the captured
           // surroundings have less range than the real ones, so give it back
-          radiance *= clamp(pow(max(dot(radiance, vec3(0.2126, 0.7152, 0.0722)), 1e-3) / 0.32, 0.45), 0.35, 1.9);`}
+          float back = clamp(pow(max(dot(radiance, vec3(0.2126, 0.7152, 0.0722)), 1e-3) / 0.32, 0.45), 0.35, 1.9);
+          // but the road in a bumper is never brighter than the road
+          radiance *= mix(back, min(back, 1.0) * 0.6, below);
+          radiance = mix(radiance, vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.02, 1.0, 0.96), 0.55 * below);`}
         }`);
   });
 }
@@ -238,7 +253,7 @@ export function makeTyreMaterial() {
     for (let j = 0; j < h; j += 6) { x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(0, j, w, 1); }
   }));
   bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
-  const mat = new THREE.MeshStandardMaterial({ color: 0x2b2724, roughness: 0.86, bumpMap: bump, bumpScale: 0.04 });
+  const mat = new THREE.MeshStandardMaterial({ color: 0x35322f, roughness: 0.74, bumpMap: bump, bumpScale: 0.04 });
   mat.userData.finishKey = 'tyre';
   patch(mat, (sh) => {
     sh.vertexShader = sh.vertexShader
@@ -254,6 +269,9 @@ export function makeTyreMaterial() {
         // sipes across the ribs, and the notched shoulder
         float sipe = smoothstep(0.32, 0.42, abs(fract(turn + ax * 30.0) - 0.5)) * smoothstep(0.297, 0.302, wheelR);
         diffuseColor.rgb *= 1.0 - 0.75 * sipe * (1.0 - smoothstep(0.004, 0.012, px)) - 0.2 * smoothstep(0.004, 0.012, px) * smoothstep(0.297, 0.302, wheelR);
+        // the sidewall outside the white band: moulded rings and a ribbed shoulder
+        float wallN = (1.0 - smoothstep(0.292, 0.297, wheelR)) * (1.0 - smoothstep(0.0015, 0.004, px));
+        diffuseColor.rgb *= 1.0 + 0.45 * (1.0 - smoothstep(0.292, 0.297, wheelR)) + wallN * (0.35 * sin(wheelR * 1650.0) + 0.18 * step(0.5, fract(turn * 2.5)) * smoothstep(0.283, 0.288, wheelR));
         // a little dry dust, thicker low on the tread, never in speckles
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.23, 0.2, 0.165), 0.1 + 0.1 * vnoise(vDP * 14.0));`);
   });
@@ -274,6 +292,16 @@ export function patchLeather(mat) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         // smooth finished hide: only a breath of unevenness in the dye
         diffuseColor.rgb *= 0.95 + 0.10 * vnoise(vDP * 22.0);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { // hide pulled over padding is never dead flat: slack, and creases along it
+          vec3 q = vDP * vec3(5.0, 9.0, 11.0); float e = 0.12, n0 = vnoise(q);
+          vec3 slack = vec3(vnoise(q + vec3(e, 0.0, 0.0)), vnoise(q + vec3(0.0, e, 0.0)), vnoise(q + vec3(0.0, 0.0, e))) - n0;
+          normal = normalize(normal - mat3(viewMatrix) * slack * 0.55); }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        // coloured surfaces facing each other: in shade the hide stays its own
+        // colour, lit by the sunny leather opposite, not only by blue sky
+        { float l = dot(reflectedLight.indirectDiffuse, vec3(0.3, 0.59, 0.11)) / max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 0.02);
+          reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * l * vec3(1.12, 1.0, 0.86), 0.75) * 1.75; }`)
       .replace('#include <opaque_fragment>', `
         float sheenNdv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
         outgoingLight += vec3(0.06, 0.05, 0.042) * pow(1.0 - sheenNdv, 4.0);

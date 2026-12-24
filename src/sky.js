@@ -99,7 +99,7 @@ export class DaySky {
           float whiteness = smoothstep(.80,1.0,photo.r/max(photo.b,1e-3));
           float up1 = clamp(direction.y,0.,1.);
           vec3 azure = mix(vec3(.33,.77,1.72),vec3(.045,.21,.96),pow(up1,.42));
-          azure = mix(vec3(.55,.95,1.58),azure*.84,smoothstep(0.,.06,up1));
+          azure = mix(vec3(.46,.88,1.60),azure*.84,smoothstep(0.,.05,up1));
           azure += vec3(.42,.42,.38)*pow(max(cosTheta,0.),22.);
           photo = mix(photo,mix(azure,vec3(1.03,1.,.97)*dot(photo,vec3(.3,.5,.2))*1.6,whiteness*.7*smoothstep(.02,.22,up1)),daylight);
           float halo = pow(max(cosTheta,0.),90.);

@@ -335,6 +335,10 @@ maps from the original JPGs. Colour maps use ETC1S and data maps use linear UAST
   bushes; `louvred` and `glazed` draw the slatted shutters, lace curtains and old window
   glass. Brightness, colour and texture of each were set against the same pieces cut from
   street photographs.
+- **Grit, stones and tiles:** `gritOn` in `src/pbr.js` keeps the chippings of the road one
+  pixel fine along and across the view; loose stones lie on the verges, lavender rows end in
+  flower heads (`lavenderHedge`), plaster follows each wall and roofs show their canal tiles.
+  Chrome and paint mirror the ground where the ray really meets it.
 - **Walls, bark and poles:** `dryStone` and `rubble` in `src/scenery.js` lay the dry-stone
   walls block by block; `plateBark` in `src/pbr.js` draws the plated bark of old pines.
 - **Walkers:** `tools/walkers.py` dresses and rigs the CC0 human meshes in 1950s summer

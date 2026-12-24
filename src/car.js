@@ -88,7 +88,10 @@ function lampTexture(kind) {
     }
     // a silvered bowl behind clear glass: brightest low in the middle, where
     // the bulb sits, with fine upright flutes in a few shallow rows
-    disc(c, [[0, '#f4f7f8'], [0.22, '#d3d9dc'], [0.5, '#b3bec4'], [0.8, '#93a0a7'], [1, '#c4cbcf']]);
+    disc(c, [[0, '#ffffff'], [0.16, '#eef3f6'], [0.3, '#aab6be'], [0.55, '#dfe6ea'], [0.8, '#8b979e'], [0.93, '#e9eef0'], [1, '#6f7a80']]);
+    // the bowl mirrors itself: bright arcs over and under a darker belt
+    x.lineCap = 'round';
+    for (const [k, a0, a1, w0, s] of [[0.78, 3.5, 5.9, 20, 'rgba(255,255,255,.75)'], [0.56, 3.7, 5.7, 13, 'rgba(60,72,84,.5)'], [0.72, 0.5, 2.6, 22, 'rgba(255,250,238,.7)'], [0.5, 0.35, 2.8, 12, 'rgba(70,74,78,.45)'], [0.3, 0, 7, 5, 'rgba(50,60,70,.5)']]) { x.lineWidth = w0; x.strokeStyle = s; x.beginPath(); x.arc(c, c, c * k, a0, a1); x.stroke(); }
     { const g = x.createLinearGradient(0, 0, 0, w); g.addColorStop(0, 'rgba(70,84,96,.55)'); g.addColorStop(0.36, 'rgba(120,132,140,.25)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(120,130,136,.3)'); x.fillStyle = g; x.fillRect(0, 0, w, w); }
     const rows = [0, 0.13, 0.3, 0.47, 0.62, 0.78, 1];
     for (let i = 0; i < rows.length - 1; i++) {
@@ -313,11 +316,11 @@ export class Car {
       carpet: new THREE.MeshStandardMaterial({ color: 0x3a3a38, roughness: 1 }),
       ivory: new THREE.MeshPhysicalMaterial({ color: 0xede3c8, roughness: 0.25, clearcoat: 0.6 }),
       glass: new THREE.MeshPhysicalMaterial({ color: 0x9fb5b8, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
-      head: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.24, metalness: 0.45, map: lampTexture('head'), emissive: 0xfff1d0, emissiveIntensity: 0 }),
+      head: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1, metalness: 0.62, map: lampTexture('head'), emissive: 0xfff1d0, emissiveIntensity: 0 }),
       turn: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.1, map: lampTexture('turn'), emissive: 0xffe2b0, emissiveIntensity: 0 }),
       clearLens: new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.12, metalness: 0.4, map: ribTexture(), emissive: 0xffe2b0, emissiveIntensity: 0 }),
       amber: new THREE.MeshStandardMaterial({ color: 0xf3d9a8, roughness: 0.15, metalness: 0.6, emissive: 0xffb040, emissiveIntensity: 0 }),
-      tail: new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: 0xf52014, roughness: 0.12, map: ribTexture(), emissive: 0xff1a0a, emissiveIntensity: 0 }),
+      tail: new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: 0xc4100a, roughness: 0.06, map: ribTexture(), emissive: 0xff1a0a, emissiveIntensity: 0 }),
       soft: new THREE.MeshStandardMaterial({ color: 0xb9a582, roughness: 0.95, side: THREE.DoubleSide }),
       hard: new THREE.MeshPhysicalMaterial({ color: 0x0a0b0d, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.03, side: THREE.DoubleSide, alphaTest: 0.5 }),
       skin: new THREE.MeshStandardMaterial({ color: 0xd9a888, roughness: 0.65 }),
@@ -346,7 +349,7 @@ export class Car {
     patchChrome(this.mats.chrome);
     patchLeather(this.mats.leather); patchLeather(this.mats.leatherDark);
     for (const k of ['paint', 'paintPlain', 'hard', 'chrome', 'brushed', 'darkChrome']) patchSurround(this.mats[k], k.startsWith('paint') || k === 'hard');
-    patchLamp(this.mats.head, 3.4); patchLamp(this.mats.turn, 2.2); patchLamp(this.mats.clearLens, 2.2); patchLamp(this.mats.tail, 3.6);
+    patchLamp(this.mats.head, 4.6); patchLamp(this.mats.turn, 1.5); patchLamp(this.mats.clearLens, 1.5); patchLamp(this.mats.tail, 3.0);
     this.mats.tyre = makeTyreMaterial();
     this.damage = intact();
     this.state = { roof: 'open', fold: 1, hard: 1, win: 0, lights: 0, brake: 0, steer: 0, spin: 0 };
@@ -457,11 +460,11 @@ export class Car {
     bgg.setIndex(idx); bgg.computeVertexNormals();
     // black diamond mesh, as on the car: a drawing, since each wire is under 2 mm
     const mesh = new THREE.CanvasTexture(canvasTex(64, 64, (x, w, h) => {
-      x.fillStyle = '#050506'; x.fillRect(0, 0, w, h); x.strokeStyle = '#3d4044'; x.lineWidth = 5;
+      x.fillStyle = '#050506'; x.fillRect(0, 0, w, h); x.strokeStyle = '#6c7076'; x.lineWidth = 6;
       x.beginPath(); for (const [x0, y0, x1, y1] of [[-32, 32, 32, -32], [0, 64, 64, 0], [32, 96, 96, 32], [-32, 32, 32, 96], [0, 0, 64, 64], [32, -32, 96, 32]]) { x.moveTo(x0, y0); x.lineTo(x1, y1); } x.stroke();
     }));
     mesh.colorSpace = THREE.SRGBColorSpace; mesh.wrapS = mesh.wrapT = THREE.RepeatWrapping; mesh.repeat.set(1 / 0.011, 1 / 0.016); mesh.anisotropy = 4;
-    const bg = add(bgg, new THREE.MeshStandardMaterial({ map: mesh, roughness: 0.6, metalness: 0.2, envMapIntensity: 0.35 }), b, false);
+    const bg = add(bgg, new THREE.MeshStandardMaterial({ map: mesh, roughness: 0.5, metalness: 0.2, envMapIntensity: 1 }), b, false);
     bg.position.set(0, G.y, 0);
     // centre bar carrying the big star
     const hbar = [];
@@ -477,7 +480,7 @@ export class Car {
     // ---------- lamps ----------
     // vertical flutes: a soft sawtooth ramp per flute, as on the period lens
     // the pattern is on the face below; the glass itself only adds its shine
-    const lensMat = new THREE.MeshPhysicalMaterial({ color: 0xe7eff4, roughness: 0.06, transparent: true, opacity: 0.12, clearcoat: 1, depthWrite: false });
+    const lensMat = new THREE.MeshPhysicalMaterial({ color: 0xe7eff4, roughness: 0.03, transparent: true, opacity: 0.10, clearcoat: 1, depthWrite: false });
     const lamp = (R, reflMat, x, y, out = 0.06) => {
       // the lamp sits proud of the fender face in a short chrome cup
       let zf = zF(x, y);
