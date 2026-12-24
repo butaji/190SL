@@ -201,6 +201,8 @@ export function patchSurround(mat, paint) {
           if (d.y < -0.02) k = mix(1.0, 0.1, underCar(p.xz - d.xz * (p.y / d.y)));
           // inside the cabin a downward ray meets lit seats, not the road
           if (p.y > 0.66 && abs(p.x) < 0.74 && p.z > -1.0 && p.z < 0.36) k = max(k, 0.7);
+          // the dash looks back at seats and people, and above them at the sky
+          if (p.y > 0.6 && p.y < 0.95 && abs(p.x) < 0.7 && p.z > 0.2 && p.z < 0.28 && d.z < 0.0) k *= mix(0.3, 1.0, smoothstep(0.25, 0.6, d.y));
           ${paint ? '' : `// the body as an ellipsoid; rays that start inside it are on its skin
           vec3 h = vec3(0.8, 0.45, 2.08), o = (p - vec3(0.0, 0.56, -0.27)) / h, v = d / h;
           float a = dot(v, v), b = dot(o, v), c = dot(o, o) - 1.0, q = b * b - a * c;
@@ -304,7 +306,9 @@ export function patchLeather(mat) {
         // coloured surfaces facing each other: in shade the hide stays its own
         // colour, lit by the sunny leather opposite, not only by blue sky
         { float l = dot(reflectedLight.indirectDiffuse, vec3(0.3, 0.59, 0.11)) / max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 0.02);
-          reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * l * vec3(1.12, 1.0, 0.86), 0.75) * 1.75; }`)
+          reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * l * vec3(1.12, 1.0, 0.86), 0.75) * 2.3; }
+        // dyed hide has little gloss, which would turn it chalky in the sun
+        reflectedLight.directSpecular *= 0.45; reflectedLight.indirectSpecular *= 0.6;`)
       .replace('#include <opaque_fragment>', `
         float sheenNdv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
         outgoingLight += vec3(0.06, 0.05, 0.042) * pow(1.0 - sheenNdv, 4.0);

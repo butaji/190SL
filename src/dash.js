@@ -8,12 +8,12 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { canvasTex, lerp, smooth } from './util.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-export const DIALS = { rpm: [0.3935, 0.86], speed: [0.2665, 0.86], water: [0.431, 0.777], oil: [0.366, 0.777], fuel: [0.229, 0.777], clock: [-0.183, 0.794] };
+export const DIALS = { rpm: [0.386, 0.905], speed: [0.248, 0.905], water: [0.424, 0.795], oil: [0.359, 0.795], fuel: [0.229, 0.795], clock: [-0.183, 0.794] };
 const STRIP = 0.7;                                   // height of the chrome line along the panel
 const drop = (x) => 0.032 * smooth(0.5, 0.69, Math.abs(x)); // the ends dip with the scuttle
 const wrap = (x) => 0.055 * smooth(0.6, 0.72, Math.abs(x)); // and curve back to the doors
 // the panel behind the dials stands a little proud of the rest
-const face = (x) => 0.198 - 0.012 * smooth(0.135, 0.18, x) * (1 - smooth(0.48, 0.525, x)) - wrap(x);
+const face = (x) => 0.198 - 0.022 * smooth(0.135, 0.18, x) * (1 - smooth(0.48, 0.525, x)) - wrap(x);
 
 function grid(rows) {
   const n = rows[0].length, pos = [], idx = [];
@@ -66,8 +66,8 @@ function ashtray(rings) {
 
 export function buildDash(car, { add, b, m, sweep, circle, rrect, roundPoly, gaugeTexture }) {
   // ---- the lower edge of the roll and its crest, point for point
-  const lower = roundPoly([[0.7, 0.86], [0.496, 0.86], [0.466, 0.926], [0.194, 0.926], [0.164, 0.86], [-0.7, 0.86]], 0.05, false);
-  const crest = roundPoly([[0.7, 0.914], [0.545, 0.914], [0.505, 0.972], [0.155, 0.972], [0.115, 0.914], [-0.7, 0.914]], 0.06, false);
+  const lower = roundPoly([[0.7, 0.86], [0.49, 0.86], [0.458, 0.976], [0.176, 0.976], [0.146, 0.86], [-0.7, 0.86]], 0.05, false);
+  const crest = roundPoly([[0.7, 0.914], [0.54, 0.914], [0.492, 1.004], [0.144, 1.004], [0.092, 0.914], [-0.7, 0.914]], 0.06, false);
   const P = [], Q = [];
   for (let i = 0; i < lower.length; i++) {
     const k = i ? Math.max(1, Math.ceil(Math.hypot(lower[i][0] - lower[i - 1][0], lower[i][1] - lower[i - 1][1]) / 0.025)) : 1;
@@ -108,7 +108,7 @@ export function buildDash(car, { add, b, m, sweep, circle, rrect, roundPoly, gau
     const g = new THREE.Group(); at(g, ...DIALS[kind], 0.002); b.add(g);
     add(new THREE.CylinderGeometry(r * 1.11, r * 1.11, 0.012, 48, 1, true), m.chrome, g, false).rotation.x = Math.PI / 2;
     const ring = add(new THREE.TorusGeometry(r * 1.04, r * 0.075, 10, 56), m.chrome, g, false); ring.position.z = -0.005;
-    const plate = add(new THREE.CircleGeometry(r, 48), new THREE.MeshStandardMaterial({ map: gaugeTexture(kind), roughness: 0.35, emissive: 0xffe0a0, emissiveIntensity: 0 }), g, false);
+    const plate = add(new THREE.CircleGeometry(r, 48), new THREE.MeshStandardMaterial({ map: gaugeTexture(kind), color: new THREE.Color(3.1, 3.1, 2.95), roughness: 0.35, emissive: 0xffe0a0, emissiveIntensity: 0 }), g, false);
     plate.rotation.y = Math.PI; plate.position.z = -0.002;
     const needle = new THREE.Group(); needle.position.z = -0.005; g.add(needle);
     if (kind === 'clock') {
@@ -128,11 +128,11 @@ export function buildDash(car, { add, b, m, sweep, circle, rrect, roundPoly, gau
   for (const k of ['water', 'oil', 'fuel']) gauge(k, 0.0238);
   gauge('clock', 0.0245);
   // charge lamp in its chrome cup, two cross-head screws, two tell-tales
-  disc(0.0085, 0.0095, 0.007, m.chrome, 0.33, 0.907, 0.003);
+  disc(0.0085, 0.0095, 0.007, m.chrome, 0.317, 0.954, 0.003);
   const lamp = add(new THREE.SphereGeometry(0.0052, 12, 8), new THREE.MeshStandardMaterial({ color: 0x8a1a10, emissive: 0xff2010, emissiveIntensity: 0 }), b, false);
-  at(lamp, 0.33, 0.907, 0.006); car.chargeLamp = lamp.material;
-  for (const s of [-1, 1]) { disc(0.0042, 0.0052, 0.003, m.chrome, 0.33 + s * 0.032, 0.917, 0.001); disc(0.006, 0.007, 0.004, m.chrome, 0.33 + s * 0.014, 0.79, 0.002); disc(0.0042, 0.0042, 0.002, s < 0 ? m.tail : m.amber, 0.33 + s * 0.014, 0.79, 0.0045); }
-  disc(0.0055, 0.0065, 0.004, m.chrome, 0.33, 0.857, 0.002); disc(0.0036, 0.0036, 0.002, m.black, 0.33, 0.857, 0.0045);
+  at(lamp, 0.317, 0.954, 0.006); car.chargeLamp = lamp.material;
+  for (const s of [-1, 1]) { disc(0.0042, 0.0052, 0.003, m.chrome, 0.317 + s * 0.034, 0.965, 0.001); disc(0.006, 0.007, 0.004, m.chrome, 0.317 + s * 0.015, 0.826, 0.002); disc(0.0042, 0.0042, 0.002, s < 0 ? m.tail : m.amber, 0.317 + s * 0.015, 0.826, 0.0045); }
+  disc(0.0055, 0.0065, 0.004, m.chrome, 0.317, 0.902, 0.002); disc(0.0036, 0.0036, 0.002, m.black, 0.317, 0.902, 0.0045);
   // ---- radio: ribbed chrome fascia, black glass, five black keys, two knobs
   const RY = 0.804, bakelite = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.3 });
   at(add(new RoundedBoxGeometry(0.184, 0.056, 0.012, 3, 0.005), m.chrome, b, false), 0, RY, 0.002);
@@ -158,7 +158,7 @@ export function buildDash(car, { add, b, m, sweep, circle, rrect, roundPoly, gau
     const o = at(add(new RoundedBoxGeometry(0.006, 0.03, 0.006, 2, 0.002), m.chrome, b, false), x + w * 0.3, y - 0.004, 0.014); o.rotation.z = 0.12;
   };
   slide(0, LOW, 0.092);
-  for (const s of [-1, 1]) { slide(s * 0.575, 0.772, 0.088); pull(s * 0.555, 0.728, 0.009); }
+  for (const s of [-1, 1]) { slide(s * 0.575, 0.752, 0.088); pull(s * 0.555, 0.714, 0.009); }
   // ---- glovebox: the lid runs from the roll down through the chrome line
   const lid = roundPoly([[-0.118, STRIP - 0.012], [-0.118, 0.85], [-0.512, 0.85], [-0.512, STRIP - 0.012]], 0.016, false);
   const seam = [];
@@ -183,7 +183,7 @@ export function buildDash(car, { add, b, m, sweep, circle, rrect, roundPoly, gau
 // Ivory rim, two drooping spokes edged with chrome, a chrome dish round the
 // horn cap, and a full horn ring with finger grips.
 export function buildWheel({ add, m, sweep, circle }, sws, star) {
-  const R = 0.205;
+  const R = 0.208;
   add(new THREE.TorusGeometry(R, 0.0115, 14, 72), m.ivory, sws);
   for (const a of [-0.25, Math.PI + 0.25]) {
     const c = Math.cos(a), s = Math.sin(a), rows = [];
@@ -196,8 +196,8 @@ export function buildWheel({ add, m, sweep, circle }, sws, star) {
     const band = add(new THREE.CylinderGeometry(0.0165, 0.0165, 0.004, 20), m.chrome, sws, false); band.scale.z = 0.6; band.rotation.z = a - Math.PI / 2; band.position.set(c * (R - 0.022), s * (R - 0.022), -0.001);
   }
   // the grips are shallow scallops along the top of the ring
-  const ring = Array.from({ length: 300 }, (_, i) => { const a = i / 300 * Math.PI * 2, r = 0.139 - 0.0008 * (1 + Math.cos(a * 46)) * smooth(0, 0.3, Math.sin(a)); return V(Math.cos(a) * r, Math.sin(a) * r, -0.021); });
-  add(sweep(ring, circle(0.0036, 8), true, true), m.chrome, sws, false);
+  const ring = Array.from({ length: 300 }, (_, i) => { const a = i / 300 * Math.PI * 2, r = 0.139 - 0.0005 * (1 + Math.cos(a * 46)) * smooth(0, 0.3, Math.sin(a)); return V(Math.cos(a) * r, Math.sin(a) * r, -0.021); });
+  add(sweep(ring, circle(0.0029, 8), true, true), m.chrome, sws, false);
   const dish = new THREE.LatheGeometry([[0.03, -0.012], [0.05, -0.004], [0.0535, 0.008], [0.052, 0.018], [0.045, 0.026], [0.0375, 0.029], [0.036, 0.027]].map(([x, y]) => new THREE.Vector2(x, y)), 48);
   add(dish, m.chrome, sws, false).rotation.x = -Math.PI / 2;
   const cap = new THREE.LatheGeometry([[0.0365, 0.026], [0.034, 0.03], [0.025, 0.0328], [0.012, 0.034], [0, 0.0343]].map(([x, y]) => new THREE.Vector2(x, y)), 44);

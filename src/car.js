@@ -295,6 +295,7 @@ export class Car {
       white: new THREE.MeshStandardMaterial({ color: 0xeeeadf, roughness: 0.55 }),
       leather: new THREE.MeshStandardMaterial({ color: 0x8e1c1c, roughness: 0.48 }),
       leatherDark: new THREE.MeshStandardMaterial({ color: 0x5e1212, roughness: 0.6 }),
+      silver: new THREE.MeshStandardMaterial({ color: 0xdfe5e4, metalness: 1, roughness: 0.04 }),
       carpet: new THREE.MeshStandardMaterial({ color: 0x3a3a38, roughness: 1 }),
       ivory: new THREE.MeshPhysicalMaterial({ color: 0xede3c8, roughness: 0.25, clearcoat: 0.6 }),
       glass: new THREE.MeshPhysicalMaterial({ color: 0x9fb5b8, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
@@ -898,6 +899,9 @@ export class Car {
     for (let i = 0; i <= NU; i++) { const p = wsPt((i / NU) * 2 - 1, 0); base.push(V(p.x, p.y + 0.016, p.z - 0.004)); }
     // a broad polished bar carries the glass above the scuttle
     add(sweep(base, rrect(0.034, 0.034, 10)), m.chrome);
+    // seen from the seats the frame is black: the seal and the clamp strips
+    add(sweep(base.map((p) => V(p.x * 0.985, p.y + 0.001, p.z - 0.010)), rrect(0.034, 0.037, 6)), m.rubber, b, false);
+    add(sweep([...fr2, ...frame].map((p) => V(p.x * 0.982, p.y - (p.y > 1.21 ? 0.004 : 0), p.z - 0.017)), rrect(0.03, 0.012, 6)), m.rubber, b, false);
     // vent wings
     for (const s of [-1, 1]) {
       const p0 = wsPt(s, 0), p1 = wsPt(s, 0.85);
@@ -929,15 +933,19 @@ export class Car {
     }
     // rear view mirror
     // on a chrome foot in the middle of the dash, steadied by a thin rod from the frame
-    const barrel = (g, w) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * (1 - 0.22 * (p.getX(i) / w) ** 2)); g.computeVertexNormals(); return g; };
-    const rv = add(barrel(new RoundedBoxGeometry(0.168, 0.066, 0.026, 5, 0.009), 0.084), m.chrome, b, false);
-    rv.position.set(0, 1.05, 0.15);
-    const mirror = add(barrel(new THREE.PlaneGeometry(0.154, 0.054, 20, 1), 0.077), new THREE.MeshBasicMaterial({ color: 0xdde6e6 }), b, false);
-    mirror.position.copy(rv.position); mirror.position.z -= 0.0136;
-    mirror.rotation.y = Math.PI;
+    const barrel = (g, w) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * (1 - 0.27 * (p.getX(i) / w) ** 2)); g.computeVertexNormals(); return g; };
+    const pill = (w, h, d) => { const g = new THREE.BoxGeometry(w, h, d, 24, 8, 4), p = g.attributes.position, r = 0.01; for (let i = 0; i < p.count; i++) { const q = [w, h, d].map((s, k) => { const v = p.getComponent(i, k); return clamp(v, r - s / 2, s / 2 - r); }), e = V(p.getX(i) - q[0], p.getY(i) - q[1], p.getZ(i) - q[2]); if (e.length()) e.setLength(r); p.setXYZ(i, q[0] + e.x, q[1] + e.y, q[2] + e.z); } return g; };
+    const rv = add(barrel(pill(0.178, 0.074, 0.02), 0.091), m.chrome, b, false);
+    rv.position.set(0.03, 1.008, 0.092); rv.rotation.y = 0.12; // turned a little to the driver
+    const mirror = add(barrel(new THREE.PlaneGeometry(0.166, 0.064, 20, 1), 0.083), new THREE.MeshBasicMaterial({ color: 0xdde6e6 }), b, false);
+    mirror.position.copy(rv.position); mirror.position.x -= 0.0013; mirror.position.z -= 0.0106;
+    mirror.rotation.y = Math.PI + 0.12;
     mirror.visible = false;
     this.mirror = mirror;
-    add(sweep([V(0, 0.948, 0.236), V(0, 0.98, 0.224), V(0, 1.01, 0.2), V(0, 1.045, 0.165)], circle(0.0068, 12)), m.chrome, b, false);
+    // silvered glass for every other view, just behind the live picture
+    const silver = add(mirror.geometry, m.silver, b, false);
+    silver.position.copy(mirror.position); silver.position.z += 0.0004; silver.rotation.y = mirror.rotation.y;
+    add(sweep([V(0, 0.95, 0.225), V(0, 0.968, 0.212), V(0.012, 0.982, 0.16), V(0.028, 1.004, 0.102)], circle(0.0068, 12)), m.chrome, b, false);
     add(new RoundedBoxGeometry(0.05, 0.012, 0.07, 3, 0.005), m.chrome, b, false).position.set(0, 0.958, 0.225);
     add(sweep([V(0, 0.965, 0.235), V(0, 1.13, 0.145), V(0, 1.313, 0.008)], circle(0.0025, 6)), m.chrome, b, false);
     for (const o of b.children.slice(screenFrom)) this.variant(o, (h) => !h.aero);
@@ -960,20 +968,20 @@ export class Car {
     const floor = add(new THREE.BoxGeometry(1.4, 0.02, 1.2), m.carpet, b, false);
     floor.position.set(0, 0.345, -0.36);
     for (const s of [-1, 1]) {
-      const dp = add(new RoundedBoxGeometry(0.04, 0.5, 0.92, 2, 0.015), m.leather, b, false);
-      dp.position.set(s * 0.72, 0.66, -0.27);
+      const dp = add(new RoundedBoxGeometry(0.04, 0.52, 0.99, 2, 0.015), m.leather, b, false);
+      dp.position.set(s * 0.702, 0.65, -0.235); // clear of the shell, which would hide it
       // padded top, a welt round the panel, and the chrome that is touched
       const cap = add(sweep([V(s * 0.692, 0.9, 0.17), V(s * 0.692, 0.922, 0.04), V(s * 0.694, 0.927, -0.3), V(s * 0.688, 0.918, -0.72)], rrect(0.05, 0.03, 12)), m.leather, b, false); cap.receiveShadow = true;
       const welt = roundPoly([[0.13, 0.46], [0.13, 0.875], [-0.69, 0.895], [-0.69, 0.46]], 0.05, true);
-      add(sweep(welt.map(([z, y]) => V(s * 0.699, y, z)), circle(0.003, 6), true), m.leatherDark, b, false);
-      const plate = (y, z, r) => { const o = add(new THREE.CylinderGeometry(r, r * 1.15, 0.008, 24), m.chrome, b, false); o.rotation.z = Math.PI / 2; o.position.set(s * 0.695, y, z); };
-      plate(0.8, -0.06, 0.02); plate(0.655, -0.13, 0.021); plate(0.8, -0.2, 0.014);
-      add(sweep([V(s * 0.685, 0.8, -0.06), V(s * 0.672, 0.802, -0.075), V(s * 0.67, 0.803, -0.15)], rrect(0.008, 0.013, 8)), m.chrome, b, false);
-      add(sweep([V(s * 0.685, 0.655, -0.13), V(s * 0.665, 0.64, -0.138), V(s * 0.66, 0.565, -0.16)], rrect(0.008, 0.013, 8)), m.chrome, b, false);
-      const turn = add(new THREE.CylinderGeometry(0.008, 0.01, 0.03, 14), m.ivory, b, false); turn.rotation.z = Math.PI / 2; turn.position.set(s * 0.645, 0.562, -0.161);
+      add(sweep(welt.map(([z, y]) => V(s * 0.682, y, z)), circle(0.003, 6), true), m.leatherDark, b, false);
+      const plate = (y, z, r) => { const o = add(new THREE.SphereGeometry(r, 24, 14).scale(0.62, 1, 1), m.chrome, b, false); o.position.set(s * 0.681, y, z); };
+      plate(0.735, 0.05, 0.02); plate(0.585, 0.01, 0.021); plate(0.73, -0.045, 0.017);
+      add(sweep([V(s * 0.68, 0.735, 0.05), V(s * 0.664, 0.737, 0.04), V(s * 0.66, 0.74, -0.022)], rrect(0.011, 0.016, 10)), m.chrome, b, false);
+      add(sweep([V(s * 0.68, 0.585, 0.01), V(s * 0.66, 0.57, 0.004), V(s * 0.652, 0.495, -0.014)], rrect(0.011, 0.016, 10)), m.chrome, b, false);
+      const turn = add(new THREE.CylinderGeometry(0.008, 0.01, 0.03, 14), m.ivory, b, false); turn.rotation.z = Math.PI / 2; turn.position.set(s * 0.637, 0.492, -0.015);
       const arm = add(new RoundedBoxGeometry(0.06, 0.05, 0.3, 2, 0.02), m.leather, b, false);
-      arm.position.set(s * 0.7, 0.75, -0.5);
-      add(sweep([V(s * 0.69, 0.752, -0.34), V(s * 0.668, 0.752, -0.36), V(s * 0.667, 0.752, -0.64)], rrect(0.004, 0.009, 8)), m.chrome, b, false);
+      arm.position.set(s * 0.672, 0.578, -0.27);
+      add(sweep([V(s * 0.665, 0.585, -0.105), V(s * 0.64, 0.585, -0.13), V(s * 0.639, 0.585, -0.41)], rrect(0.004, 0.009, 8)), m.chrome, b, false);
     }
     // seats with pleats
     this.seats = [];
@@ -995,15 +1003,15 @@ export class Car {
       const seat = new THREE.Group();
       seat.position.set(s * 0.33, 0.32, -0.45); seat.scale.y = 0.92;
       b.add(seat);
-      const cush = add(new RoundedBoxGeometry(0.5, 0.14, 0.5, 3, 0.05), m.leather, seat);
-      cush.position.set(0, 0.09, 0);
-      add(pleats(0.44, [[-0.21, 0.15], [-0.1, 0.163], [0.05, 0.172], [0.15, 0.17], [0.2, 0.16], [0.236, 0.137], [0.252, 0.1], [0.254, 0.05]], true), m.leather, seat, false);
+      const cush = add(new RoundedBoxGeometry(0.56, 0.2, 0.6, 4, 0.05), m.leather, seat);
+      cush.position.set(0, 0.112, 0.075); cush.rotation.x = -0.16;
+      add(pleats(0.46, [[-0.21, 0.175], [-0.1, 0.205], [0.05, 0.24], [0.2, 0.27], [0.3, 0.276], [0.352, 0.258], [0.386, 0.215], [0.395, 0.07]], true), m.leather, seat, false);
       const backrest = new THREE.Group();
       backrest.position.set(0, 0.14, -0.24); backrest.rotation.x = -0.22;
       seat.add(backrest);
-      const br = add(new RoundedBoxGeometry(0.5, 0.58, 0.12, 3, 0.05), m.leather, backrest);
-      br.position.set(0, 0.29, 0);
-      add(pleats(0.44, [[0.055, 0.03], [0.067, 0.1], [0.072, 0.2], [0.071, 0.36], [0.066, 0.46], [0.052, 0.535], [0.026, 0.578], [-0.01, 0.592]], false), m.leather, backrest, false);
+      const br = add(new RoundedBoxGeometry(0.52, 0.565, 0.12, 4, 0.05), m.leather, backrest);
+      br.position.set(0, 0.2825, 0);
+      add(pleats(0.44, [[0.055, 0.03], [0.067, 0.1], [0.072, 0.2], [0.071, 0.36], [0.066, 0.46], [0.056, 0.54], [0.034, 0.582], [-0.004, 0.597], [-0.042, 0.584], [-0.062, 0.54]], false), m.leather, backrest, false);
       const piping = roundPoly([[-0.235, 0.02], [0.235, 0.02], [0.235, 0.565], [-0.235, 0.565]], 0.048, true);
       for (const z of [-0.05, 0.05]) {
         add(sweep(piping.map(([x, y]) => V(x, y, z)), circle(0.004, 6), true), m.leatherDark, backrest, false);
@@ -1011,31 +1019,33 @@ export class Car {
       this.seats.push(seat);
     }
     // tunnel + rear transverse seat / shelf
-    const tun = add(new RoundedBoxGeometry(0.2, 0.16, 1.0, 2, 0.05), m.carpet, b, false);
-    tun.position.set(0, 0.4, -0.2);
+    const tun = add(new RoundedBoxGeometry(0.23, 0.16, 1.0, 4, 0.07), m.carpet, b, false);
+    tun.position.set(0, 0.355, -0.2);
     const shelf = add(new RoundedBoxGeometry(0.82, 0.22, 0.3, 3, 0.05), m.leather, b, false);
     shelf.position.set(0, 0.5, -0.95);
     buildDash(this, { add, b, m, sweep, circle, rrect, roundPoly, gaugeTexture });
     // steering wheel (ivory, thin rim, chrome horn ring)
     const sw = new THREE.Group();
-    sw.position.set(0.33, 0.87, 0.0);
+    sw.position.set(0.318, 0.872, -0.036);
     sw.rotation.x = 0.5;
     b.add(sw);
     const sws = new THREE.Group(); sw.add(sws); this.wheelSteer = sws;
     buildWheel({ add, m, sweep, circle }, sws, starGeometry(0.0195, 0.0008, 0.13));
     const col = add(new THREE.CylinderGeometry(0.025, 0.03, 0.5), m.black, sw, false); col.rotation.x = Math.PI / 2; col.position.z = 0.25;
     // gear lever: a slim chrome rod with a flattened ivory knob on a chrome collar
-    const lever = [V(0, 0.45, 0.075), V(0, 0.62, 0.025), V(0, 0.745, -0.035)];
+    const lever = [V(0.01, 0.43, -0.01), V(0.006, 0.52, -0.02), V(0, 0.575, -0.034)];
     add(sweep(lever, circle(0.0052, 10)), m.chrome, b, false);
     const collar = add(new THREE.CylinderGeometry(0.0085, 0.006, 0.014, 16), m.chrome, b, false); collar.position.copy(lever[2]); collar.rotation.x = -0.42;
-    const knob = add(new THREE.SphereGeometry(0.0195, 20, 14), m.ivory, b, false); knob.scale.y = 0.78; knob.rotation.x = -0.42; knob.position.set(0, 0.765, -0.044);
-    const boot = add(new THREE.CylinderGeometry(0.02, 0.05, 0.05, 20), m.rubber, b, false); boot.position.set(0, 0.485, 0.062); boot.rotation.x = -0.3;
+    const knob = add(new THREE.SphereGeometry(0.0195, 20, 14), m.ivory, b, false); knob.scale.y = 0.78; knob.rotation.x = -0.42; knob.position.set(0, 0.592, -0.04);
+    const boot = add(new THREE.CylinderGeometry(0.014, 0.034, 0.04, 20), m.rubber, b, false); boot.position.set(0.01, 0.455, -0.012); boot.rotation.x = -0.12;
+    const bootRing = add(new THREE.TorusGeometry(0.036, 0.0045, 8, 36), m.chrome, b, false); bootRing.position.set(0.01, 0.436, -0.01); bootRing.rotation.x = Math.PI / 2 - 0.05;
 
     // ---------- driver ----------
     this.driver = this.buildDriver();
     this.passenger = this.buildDriver(true);
     this.passenger.position.x = -0.66;
     b.add(this.driver, this.passenger);
+    this.driver.position.z -= 0.034; // hands stay on the rim
 
     b = fr;
     // ---------- wheels ----------
@@ -1232,7 +1242,7 @@ export class Car {
     this.mats.leatherDark.color.set(l.hex).multiplyScalar(0.6);
     const c = new THREE.Color(l.hex);
     // charcoal rubber mats and haircord, only a breath of the trim colour
-    this.mats.carpet.color.copy(c).multiplyScalar(0.4).lerp(new THREE.Color(0x3a3936), 0.96);
+    this.mats.carpet.color.copy(c).multiplyScalar(0.4).lerp(new THREE.Color(0x3f3c36), 0.93);
     this.mats.paint.userData.trim.value.copy(c); this.mats.paint.userData.mat.value.copy(this.mats.carpet.color);
   }
   setSoftTop(t) { this.mats.soft.color.set(t.hex); }
