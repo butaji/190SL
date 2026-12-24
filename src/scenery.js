@@ -209,7 +209,7 @@ function treeGeoms() {
     for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + Math.sin(p.getY(i) * 2.2) * 0.18);
     trunk.computeVertexNormals();
     const shells = bl.map((b) => ({ at: shell(b.c, b.r, [0.75, 1.0]), n: 105 }));
-    T.olive = { parts: [[colorize(clean(trunk), 0x9a948a)], [cards(shells, 0, 0.84, 2, 0x767d74, 7)]], mats: ['bark', 'leaf'], r: 0.4 };
+    T.olive = { parts: [[colorize(clean(trunk), 0x9a948a)], [cards(shells, 0, 0.84, 2, 0x64635b, 7)]], mats: ['bark', 'leaf'], r: 0.4 };
   }
   // plane tree (platane): a tall trunk forking into three or four great
   // limbs, each carrying its own masses of leaves with sky between them

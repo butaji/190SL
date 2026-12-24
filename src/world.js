@@ -153,7 +153,7 @@ function roadDetail(mat) {
           vec2 rq = vGIW.xz; float rpx = length(fwidth(rq));
           // grit is as fine as the pixels allow and never blotchy
           float chips = clamp(gritOn(vec2(vLat, vMapUv.y * 64.0), 0.006), -0.6, 0.6);
-          diffuseColor.rgb *= 1.0 + chips * mix(1.05, 0.9, smoothstep(0.02, 0.4, rpx));
+          diffuseColor.rgb *= 1.0 + chips * mix(0.8, 0.27, smoothstep(0.004, 0.05, rpx)); // from a car the grains melt into one grey
           // repairs: rectangles of younger, darker asphalt with a tar seam
           float al = vMapUv.y * 64.0, cell = floor(al / 17.0);
           vec4 h = textureLod(tNoise, (vec2(cell, 3.0) + 0.5) / 256.0, 0.0), h2 = textureLod(tNoise, (vec2(cell, 9.0) + 0.5) / 256.0, 0.0);
@@ -169,7 +169,7 @@ function roadDetail(mat) {
           float cr = 1.0 - smoothstep(0.0, cw, abs(bkNoise(cq * 0.62) - 0.5));
           float cr2 = 1.0 - smoothstep(0.0, cw * 1.6, abs(bkNoise(cq * 1.9 + 40.0) - 0.5));
           float tired = smoothstep(0.46, 0.62, bkFbm(rq / 31.0 + 7.0));
-          float cracks = max(cr * (0.25 + 0.75 * tired), cr2 * tired * 0.8) * 0.012 / cw * (1.0 - edge) * (1.0 - mend);
+          float cracks = max(cr * (0.25 + 0.75 * tired), cr2 * tired * 0.8) * min(1.0, 0.026 / cw) * (1.0 - edge) * (1.0 - mend);
           diffuseColor.rgb *= 1.0 - 0.82 * clamp(cracks, 0.0, 1.0);
           // the verge: no clean ribbon, but weeds and leaf litter creeping in
           float ragged = smoothstep(0.40, 0.56, bkFbm(rq / 2.3) + 0.34 * smoothstep(3.7, 4.5, abs(vLat)) - 0.08) * edge;
@@ -420,7 +420,7 @@ export class World {
       }
       // Break up the paint and cut fine branching seams through the aggregate.
       x.fillStyle='rgba(72,67,61,.47)';
-      for (let i=0;i<18000;i++) x.fillRect(random()*w,random()*h,random()*4,1+random()*6);
+      for (let i=0;i<18000;i++) { const a=random()*w; if (Math.min(Math.abs(a-w/2),Math.abs(a-55),Math.abs(a-w+55))<6) x.fillRect(a,random()*h,random()*4,1+random()*6); else if (i%9===0) x.fillRect(a,random()*h,1,1); } // wear on the paint, not stains on the road
       x.strokeStyle='rgba(48,45,41,.42)';
       for (let i=0;i<30;i++) {
         let a=random()*w, b=random()*h;
