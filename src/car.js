@@ -131,16 +131,16 @@ function lampTexture(kind) {
   return t;
 }
 
-// upright ribs moulded inside the tail lamp glass, one every 3 mm
+// upright ribs moulded inside the tail lamp glass, one every 5 mm
 let _ribs;
 function ribTexture() {
   if (_ribs) return _ribs;
   _ribs = new THREE.CanvasTexture(canvasTex(32, 4, (x, w, h) => {
     const g = x.createLinearGradient(0, 0, w, 0);
-    g.addColorStop(0, '#6a6a6a'); g.addColorStop(0.3, '#d0d0d0'); g.addColorStop(0.5, '#ffffff'); g.addColorStop(0.75, '#a8a8a8'); g.addColorStop(1, '#6a6a6a');
+    g.addColorStop(0, '#bdbdbd'); g.addColorStop(0.3, '#dadada'); g.addColorStop(0.5, '#eeeeee'); g.addColorStop(0.75, '#d0d0d0'); g.addColorStop(1, '#bdbdbd');
     x.fillStyle = g; x.fillRect(0, 0, w, h);
   }));
-  _ribs.colorSpace = THREE.SRGBColorSpace; _ribs.wrapS = _ribs.wrapT = THREE.RepeatWrapping; _ribs.repeat.set(1 / 0.003, 1); _ribs.anisotropy = 8;
+  _ribs.colorSpace = THREE.SRGBColorSpace; _ribs.wrapS = _ribs.wrapT = THREE.RepeatWrapping; _ribs.repeat.set(1 / 0.005, 1); _ribs.anisotropy = 8;
   return _ribs;
 }
 
@@ -300,9 +300,9 @@ export class Car {
       glass: new THREE.MeshPhysicalMaterial({ color: 0x9fb5b8, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
       head: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.14, metalness: 0.62, map: lampTexture('head'), normalMap: fluteNormals(), normalScale: new THREE.Vector2(0.9, 0.9), emissive: 0xfff1d0, emissiveIntensity: 0 }),
       turn: new THREE.MeshStandardMaterial({ color: 0xd4d6d2, roughness: 0.16, metalness: 0.1, map: lampTexture('turn'), emissive: 0xffe2b0, emissiveIntensity: 0 }),
-      clearLens: new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.12, metalness: 0.4, map: ribTexture(), emissive: 0xffe2b0, emissiveIntensity: 0 }),
+      clearLens: new THREE.MeshStandardMaterial({ color: 0x7f827f, roughness: 0.12, metalness: 0.4, map: ribTexture(), emissive: 0xffe2b0, emissiveIntensity: 0 }),
       amber: new THREE.MeshStandardMaterial({ color: 0xf3d9a8, roughness: 0.15, metalness: 0.6, emissive: 0xffb040, emissiveIntensity: 0 }),
-      tail: new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: 0xc4100a, roughness: 0.06, map: ribTexture(), emissive: 0xff1a0a, emissiveIntensity: 0 }),
+      tail: new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: 0xa50d0c, roughness: 0.06, map: ribTexture(), emissive: 0xff1a0a, emissiveIntensity: 0 }),
       soft: new THREE.MeshStandardMaterial({ color: 0xb9a582, roughness: 0.95, side: THREE.DoubleSide }),
       hard: new THREE.MeshPhysicalMaterial({ color: 0x0a0b0d, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.03, side: THREE.DoubleSide, alphaTest: 0.5 }),
       skin: new THREE.MeshStandardMaterial({ color: 0xd9a888, roughness: 0.65 }),
@@ -528,30 +528,38 @@ export class Car {
       // tail lamp: a tall chrome housing on the end of each rear fender
       const tg = new THREE.Group();
       this.parts['rear'+s] = [tg];
-      { const h = mount(tg, 0.657 * s, 0.56, false), n = h.n.clone(); n.x *= 0.3; n.y = 0.3; tg.lookAt(h.p.clone().add(n)); }
-      // one tall glass, narrower and rounded at the top, moulded red, clear
-      // and red, in a chrome frame on a rubber seal
-      const half = (y) => (0.0405 - 0.045 * Math.max(0, y + 0.02) - 0.004 * smooth(-0.07, -0.098, y)) * Math.sqrt(1 - 0.96 * clamp((y - 0.035) / 0.069, 0, 1) ** 2.6);
-      const slab = (y0, y1, grow, depth, bevel, mat, z, cast = false) => {
-        const sh = new THREE.Shape(), K = 30;
-        for (let i = 0; i <= K; i++) { const y = lerp(y0, y1, Math.sin(i / K * Math.PI / 2)); sh[i ? 'lineTo' : 'moveTo'](half(y) + grow, y); }
-        for (let i = K; i >= 0; i--) { const y = lerp(y0, y1, Math.sin(i / K * Math.PI / 2)); sh.lineTo(-half(y) - grow, y); }
+      { const h = mount(tg, 0.660 * s, 0.557, false), n = h.n.clone(); n.x *= 0.12; n.y = 0.24; tg.lookAt(h.p.clone().add(n)); }
+      // an oval chrome frame on a rubber seal; in it one straight-sided glass,
+      // moulded red, clear and red, held by a chrome cap above and below
+      const oval = (y) => 0.0555 * (1 - Math.min(1, Math.abs(y - 0.004) / 0.121) ** 3) ** 0.42, half = (y) => 0.0355 - 0.024 * y;
+      const slab = (grow, depth, bevel, mat, z, cast = false) => {
+        // the same oval, larger or smaller all round
+        const sh = new THREE.Shape(), K = 40, kx = 1 + grow / 0.0555, ky = 1 + grow / 0.121;
+        for (let i = 0; i < 2 * K; i++) {
+          const t = -0.121 * Math.cos(i / K * Math.PI), x = oval(0.004 + t) * kx * (i > K ? -1 : 1);
+          sh[i ? 'lineTo' : 'moveTo'](x, 0.004 + t * ky);
+        }
         sh.closePath();
         const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 4 });
         const o = add(geo, mat, tg, cast); o.position.z = z; return o;
       };
-      slab(-0.106, 0.103, 0.0105, 0.012, 0.004, m.rubber, -0.03);
-      slab(-0.104, 0.101, 0.0092, 0.036, 0.008, m.chrome, -0.032, true);
-      // the glass bulges out of its frame, one curve through all three colours
-      const glass = (y0, y1, mat) => {
+      slab(0.0015, 0.012, 0.004, m.rubber, -0.03);
+      slab(0, 0.030, 0.008, m.chrome, -0.032, true);
+      // a dark groove between the rim and the plate the glass sits on
+      slab(-0.0075, 0.027, 0.004, m.rubber, -0.0243); slab(-0.0095, 0.027, 0.004, m.chrome, -0.0225);
+      // the glass bulges out of its frame, one curve through all three colours;
+      // the caps carry the curve on and close it
+      const glass = (y0, y1, mat, cap = 0) => {
         const g = new THREE.PlaneGeometry(2, 1, 16, 14), p = g.attributes.position, uv = g.attributes.uv;
         for (let i = 0; i < p.count; i++) {
-          const u = p.getX(i), y = lerp(y0, y1, p.getY(i) + 0.5), x = half(y) * u, e = clamp(Math.min(0.09 - y, y + 0.084) / 0.02, 0, 1);
-          p.setXYZ(i, x, y, 0.002 + 0.046 * Math.sqrt(Math.max(0, 1 - u ** 4)) * Math.sqrt(1 - (1 - e) ** 2)); uv.setXY(i, x, y);
+          const u = p.getX(i), v = p.getY(i) + 0.5, y = lerp(y0, y1, v), k = cap > 0 ? v : cap < 0 ? 1 - v : 0;
+          const x = (cap ? lerp(half(cap > 0 ? y0 : y1), 0.027, k * k) : half(y)) * u;
+          p.setXYZ(i, x, y, 0.002 + (cap ? 0.049 : 0.046) * (1 - Math.abs(u) ** 5) ** 0.5 * Math.sqrt(Math.max(0, 1 - k * k))); uv.setXY(i, x, y);
         }
         g.computeVertexNormals(); add(g, mat, tg, false);
       };
-      glass(0.0128, 0.09, m.tail); glass(-0.0272, 0.0120, m.clearLens); glass(-0.084, -0.028, m.tail);
+      glass(0.0065, 0.074, m.tail); glass(-0.0302, 0.0057, m.clearLens); glass(-0.080, -0.031, m.tail);
+      glass(0.074, 0.110, m.chrome, 1); glass(-0.104, -0.080, m.chrome, -1);
       (this.tailLamps = this.tailLamps || []).push(tg);
     }
 
