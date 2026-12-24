@@ -6,6 +6,7 @@ import { clamp, lerp, smooth, rng } from './util.js';
 import { setSun } from './gi.js';
 
 export const SUN_FULL = 7.2;
+const SKY_FILL = 3.7;
 const LAT = THREE.MathUtils.degToRad(43.5), DEC = THREE.MathUtils.degToRad(20);
 
 // keyed by sun elevation in degrees
@@ -95,12 +96,12 @@ export class DaySky {
           // The Riviera's own sky, measured on photographs of the Esterel
           // corniche: a clean azure that deepens overhead. The photographed
           // sky only lends its clouds.
-          float whiteness = smoothstep(.62,.98,photo.r/max(photo.b,1e-3));
+          float whiteness = smoothstep(.80,1.0,photo.r/max(photo.b,1e-3));
           float up1 = clamp(direction.y,0.,1.);
           vec3 azure = mix(vec3(.33,.77,1.72),vec3(.045,.21,.96),pow(up1,.42));
           azure = mix(vec3(.90,1.28,1.85),azure,smoothstep(0.,.10,up1));
-          azure += vec3(.55,.52,.45)*pow(max(cosTheta,0.),9.);
-          photo = mix(photo,mix(azure,photo*1.35,whiteness*.55*smoothstep(.02,.3,up1)),daylight);
+          azure += vec3(.42,.42,.38)*pow(max(cosTheta,0.),22.);
+          photo = mix(photo,mix(azure,vec3(1.03,1.,.97)*dot(photo,vec3(.3,.5,.2))*1.6,whiteness*.7*smoothstep(.02,.22,up1)),daylight);
           float halo = pow(max(cosTheta,0.),90.);
           photo += vec3(1.,.77,.44)*halo*(.65+3.*sundisk);
           float altitude = smoothstep(-.11,.04,vSunDirection.y);
@@ -216,12 +217,14 @@ export class DaySky {
     this.hemi.color.copy(sample(elev, 'hemiSky'));
     this.hemi.groundColor.copy(sample(elev, 'hemiGround'));
     const amb = sample(elev, 'amb');
-    this.hemi.intensity = (0.5 + 0.3 * smooth(4, 25, elev)) * amb;
+    // Open shade on a clear day keeps 10 to 20 % of the sunlit brightness,
+    // measured on shaded roads in street photographs of the Esterel.
+    this.hemi.intensity = (0.5 + 0.3 * smooth(4, 25, elev)) * amb * lerp(1, rain ? 1.4 : SKY_FILL, smooth(-6, 4, elev));
     const fog = sample(elev, 'fog');
     this.scene.fog.density = rain ? 0.0032 : lerp(0.00135, 0.00095, smooth(0, 20, elev));
     this.scene.fog.color.copy(fog);
     this.renderer.toneMappingExposure = lerp(this.renderer.toneMappingExposure,
-      sample(elev, 'exp') * (rain ? 1.08 : 1), dt ? 1-Math.exp(-dt*3) : 1);
+      sample(elev, 'exp') * (rain ? 1.08 : lerp(1, 0.89, smooth(-6, 4, elev))), dt ? 1-Math.exp(-dt*3) : 1);
 
     const e = this.env;
     e.lightDir.copy(ld); e.lightCol.copy(this.sun.color).multiplyScalar(this.sun.intensity / (sunUp > 0.02 ? 5.6 : 3));

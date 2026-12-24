@@ -248,13 +248,14 @@ export const FOLIAGE = NOISE + `
 // used for the asphalt grain on the road.
 export function addWorldDetail(mat, name, scale, strength = 1, normal = 1) {
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { dRough: sampler('rough'), tNoise: { value: noiseTexture() } });
+    Object.assign(sh.uniforms, { dRough: sampler('rough'), tNoise: { value: noiseTexture() }, tStraw: { value: strawTexture() } });
     sh.uniforms.dMap = sampler(name); sh.uniforms.dNor = sampler(name+'_n');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDW;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvDW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vDW; uniform sampler2D dMap, dNor, dRough;
-      ${NOISE}`)
+      ${NOISE}
+      ${STRAW}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       vec2 duv = vDW.xz / ${scale.toFixed(2)};
       diffuseColor.rgb *= mix(vec3(1.0), texture2D(dMap, duv).rgb * 2.0, ${strength.toFixed(2)});
@@ -268,7 +269,7 @@ export function addWorldDetail(mat, name, scale, strength = 1, normal = 1) {
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.33,.275,.195)*(.55+wearPattern),shoulder*.6);
       if (nearBy > 0.0) diffuseColor.rgb *= mix(1.0, 0.35 + 1.3 * dot(texture2D(dMap, fuv).rgb, vec3(0.6667)), (0.3 + 0.6 * shoulder) * nearBy);
       // the gravel gives way to earth in a ragged edge, not along a ruler
-      float ragged = pbN(vDW.xz * 0.7) * 0.5 + pbN(vDW.xz * 3.1) * 0.32 + pbN(vDW.xz * 13.0) * 0.18;
+      float ragged = pbN(vDW.xz * 0.7) * 0.42 + pbN(vDW.xz * 3.1) * 0.24 + pbN(vDW.xz * 13.0) * 0.18 + pbN(vDW.xz * 47.0) * 0.16;
       if (abs(vMapUv.x - 0.5) > 0.5 - 0.075 * smoothstep(0.3, 0.72, ragged)) discard;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec3 tn = (texture2D(dNor, duv).xyz * 2.0 - 1.0);
@@ -280,6 +281,41 @@ export function addWorldDetail(mat, name, scale, strength = 1, normal = 1) {
   return mat;
 }
 
+// A summer verge seen from above, 1.7 m of it: straw lying every way over dry
+// earth, each strand with its shadow, bleached on top and brown underneath,
+// with a few green blades coming through. Alpha is how much of it is straw.
+let _straw;
+export function strawTexture() {
+  if (_straw) return _straw;
+  const N = lite ? 512 : 1024, r = rng(8086), k = N / 1024;
+  const c = canvasTex(N, N, (x) => {
+    x.fillStyle = '#7b6341'; x.fillRect(0, 0, N, N);
+    const dot = (px, py, s, col) => { x.fillStyle = col; for (const a of [0, -N]) for (const b of [0, -N]) x.fillRect(px + a, py + b, s, s); };
+    for (let i = 0; i < 26000 * k; i++) { const v = 70 + 110 * r(); dot(r() * N, r() * N, (1 + 2.2 * r() ** 3) * k + 0.4, `rgba(${v | 0},${v * 0.82 | 0},${v * 0.58 | 0},.55)`); }
+    for (let i = 0; i < 90; i++) { const v = 150 + 60 * r(), s = (3 + 5 * r()) * k, a = r() * N, b = r() * N; dot(a + 1.5 * k, b + 2 * k, s, 'rgba(35,25,14,.6)'); dot(a, b, s, `rgb(${v | 0},${v * 0.93 | 0},${v * 0.82 | 0})`); }
+    x.lineCap = 'round';
+    const heart = Array.from({ length: 34 }, () => [r() * N, r() * N, r() * 6.283]);
+    const n = lite ? 2600 : 5200;
+    for (let i = 0; i < n; i++) {
+      const up = i / n, h = heart[(r() * 34) | 0], near = r() < 0.72, d = (10 + 95 * r()) * k;
+      const a = near ? h[2] + (r() - 0.5) * 2.6 : r() * 6.283, L = (26 + 95 * r() * r()) * k, bend = (r() - 0.5) * 0.7;
+      const x0 = near ? h[0] + Math.cos(a * 1.7) * d : r() * N, y0 = near ? h[1] + Math.sin(a * 1.7) * d : r() * N;
+      const green = r() < 0.10, t = 0.45 + 0.55 * up * (0.5 + 0.5 * r()), w = (1.2 + 1.1 * r()) * k + (lite ? 0.35 : 0);
+      const col = green ? [118, 128, 62] : r() < 0.3 ? [232, 212, 158] : r() < 0.55 ? [206, 172, 104] : [170, 134, 78];
+      const line = (ox, oy, style, lw) => { x.strokeStyle = style; x.lineWidth = lw; for (const sx of [-N, 0, N]) for (const sy of [-N, 0, N]) {
+        const X = x0 + ox + sx, Y = y0 + oy + sy; if (X < -L || Y < -L || X > N + L || Y > N + L) continue;
+        x.beginPath(); x.moveTo(X, Y); x.quadraticCurveTo(X + Math.cos(a) * L * 0.5, Y + Math.sin(a) * L * 0.5, X + Math.cos(a + bend) * L, Y + Math.sin(a + bend) * L); x.stroke(); } };
+      line(1.3 * k, 1.9 * k, 'rgba(38,26,12,.42)', w * 1.3); line(0, 0, `rgb(${col.map((v) => v * t | 0)})`, w);
+    }
+  });
+  const t = _straw = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = lite ? 4 : 8;
+  return t;
+}
+// two readings at different scales and angles, so the tile never shows
+export const STRAW = `uniform sampler2D tStraw;
+  vec3 straw(vec2 p) { vec2 q = mat2(0.36, 0.93, -0.93, 0.36) * p;
+    return ${lite ? 'texture2D(tStraw, p / 1.7).rgb' : 'mix(texture2D(tStraw, p / 1.7).rgb, texture2D(tStraw, q / 2.6 + 0.37).rgb, smoothstep(0.42, 0.58, pbN(p * 0.9)))'}; }`;
+
 // Terrain: four scanned ground layers blended by a per-vertex weight
 // (dry earth, rock, sand; grass is what is left), each sampled at two
 // rotated scales so the tiling never lines up.
@@ -288,14 +324,15 @@ export function terrainMaterial() {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
       tNoise: { value: noiseTexture() }, tDry: sampler('dry'), tRock: sampler('rock'), tSand: sampler('sand'),
-      nGrass: sampler('grass_n'), nDry: sampler('dry_n'), nRock: sampler('rock_n'), nSand: sampler('sand_n'),
+      nGrass: sampler('grass_n'), nDry: sampler('dry_n'), nRock: sampler('rock_n'), tStraw: { value: strawTexture() },
     });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 splat;\nvarying vec3 vSplat;\nvarying vec3 vTW;\nvarying vec3 vTN;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSplat = splat; vTW = (modelMatrix * vec4(transformed, 1.0)).xyz; vTN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vSplat; varying vec3 vTW; varying vec3 vTN;
-      uniform sampler2D tDry, tRock, tSand, nGrass, nDry, nRock, nSand;
+      uniform sampler2D tDry, tRock, tSand, nGrass, nDry, nRock;
       ${NOISE}
+      ${STRAW}
       const mat2 ROT = mat2(0.8, 0.6, -0.6, 0.8);
       vec3 two(sampler2D t, vec2 a, vec2 b, float k){ return mix(texture2D(t, a).rgb, texture2D(t, b).rgb, k); }`)
       .replace('#include <map_fragment>', `
@@ -310,7 +347,7 @@ export function terrainMaterial() {
       if (wg > 0.01) { alb += wg * two(map, ua, ub, mixk); tn += wg * (texture2D(nGrass, ua).xyz * 2.0 - 1.0); }
       if (wd > 0.01) { alb += wd * two(tDry, ua * 0.8, ub, mixk); tn += wd * (texture2D(nDry, ua * 0.8).xyz * 2.0 - 1.0); }
       if (wr > 0.01) { alb += wr * two(tRock, ur, ur * 0.37 + 0.3, 0.4); tn += wr * (texture2D(nRock, ur).xyz * 2.0 - 1.0); }
-      if (ws > 0.01) { alb += ws * two(tSand, ua, ub, mixk); tn += ws * (texture2D(nSand, ua).xyz * 2.0 - 1.0); }
+      if (ws > 0.01) { alb += ws * two(tSand, ua, ub, mixk); tn += ws * (texture2D(nDry, ua).xyz * 2.0 - 1.0); }
       float fade = smoothstep(150.0, 900.0, length(vTW - cameraPosition));
       vec3 det = max(mix(vec3(1.0), alb * 2.0, 1.45), vec3(0.15));
       // crumbs of earth and gravel close to the eye, from the same scans
@@ -318,13 +355,24 @@ export function terrainMaterial() {
       if (nearBy > 0.0) {
         vec2 uf = ROT * vTW.xz / 0.62;
         float fine = dot(texture2D(tDry, uf).rgb, vec3(0.6667));
-        det *= mix(1.0, 0.3 + 1.4 * fine, 0.8 * nearBy);
+        det *= mix(1.0, 0.3 + 1.4 * fine, 0.35 * nearBy);
         tn.xy += (texture2D(nDry, uf).xy * 2.0 - 1.0) * 0.9 * nearBy * (1.0 - wr);
       }
       // patchy macro variation so big slopes are not one flat colour
       float mac = pbN(vTW.xz / 23.0) * 0.6 + pbN(vTW.xz / 7.0) * 0.4;
       diffuseColor.rgb *= mix(det, vec3(1.0), fade * 0.6) * (0.59 + 0.76 * mac);
-      diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.85);`)
+      diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.85);
+      { // the dry grass itself, worn through to earth here and there
+        float eyeD = length(vTW - cameraPosition);
+        float mat = (1.0 - wr) * (1.0 - ws) * (1.0 - 0.75 * smoothstep(0.6, 0.95, vSplat.x)) * (1.0 - smoothstep(70.0, 170.0, eyeD)) * smoothstep(0.55, 0.85, vTN.y);
+        if (mat > 0.01) {
+          float worn = ${lite ? 'mac' : 'pbN(vTW.xz * 0.45) * 0.6 + pbN(vTW.xz * 1.9) * 0.4'}, fresh = smoothstep(0.52, 0.75, pbN(vTW.xz * 0.21 + 9.0));
+          vec3 s = straw(vTW.xz) * mix(vec3(1.0), vec3(0.66, 0.83, 0.42), 0.75 * fresh);
+          float shadeV = clamp(dot(vColor.rgb, vec3(0.3, 0.59, 0.11)) / 0.27, 0.35, 1.15);
+          // (the vertex colour is multiplied in just after this, so take it out)
+          diffuseColor.rgb = mix(diffuseColor.rgb, s * 1.9 * shadeV / max(vColor.rgb, vec3(0.04)), mat * (0.55 + 0.43 * smoothstep(0.3, 0.5, worn)));
+        }
+      }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { float k = 1.0 - fade;
         vec3 up = normalize(vTN);
@@ -378,19 +426,25 @@ export function leafMaterial() {
       vec3 cardN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
       diffuseColor.a *= smoothstep(0.08, 0.34, abs(dot(cardN, normalize(vViewPosition))));
       diffuseColor.rgb *= mix(1.0, 0.82 + 0.36 * leaves, 1.0 - close);
+      // the sprig thins out towards its rim: from afar a card would otherwise
+      // end in a hard scalloped edge, and the crown in a row of scallops
+      if (mipLod > 0.2) { vec2 rim = abs(fract(vMapUv * 2.0) - 0.5) * 2.0; float out2 = dot(rim, rim);
+        float tear = leafHash(floor(vMapUv * 14.0 + fract(vLeafQ.yx * 0.11))) - 0.5, tear2 = leafHash(floor(vMapUv * 31.0) + 7.0) - 0.5;
+        diffuseColor.a *= 1.0 - 0.95 * smoothstep(0.10, 0.62, out2 + 0.55 * tear + 0.45 * tear2) * smoothstep(0.2, 2.2, mipLod);
+        // the light side and the dark side of every sprig, lost when it is averaged
+        diffuseColor.rgb *= 1.0 + (0.4 * tear + 0.45 * tear2) * smoothstep(1.0, 4.0, mipLod); }
       // Leaves smaller than a pixel: a share of the pixels equal to their cover
       // is kept, picked by a pattern fixed to the card, about a pixel fine. A
       // plain threshold melts the needles of a tuft into one scrap of paper.
+      float speck;
       { float lv = max(mipLod - 0.4, -1.0), l0 = floor(lv); vec2 q = vMapUv * 1024.0 + fract(vLeafQ.yx * 0.37) * 7.0;
         float h0 = leafHash(floor(q / exp2(l0))), h1 = leafHash(floor(q / exp2(l0 + 1.0)));
-        float h = mix(h0, h1, lv - l0);
+        float h = mix(h0, h1, lv - l0); speck = fract(h0 * 7.31 + h1 * 3.17);
         if (diffuseColor.a < mix(0.35, 0.15 + 0.83 * h, smoothstep(-0.5, 1.0, mipLod))) discard; }
       diffuseColor.a = 1.0;
       // and what is left keeps the light and dark of needles over gaps, which
       // averaging had smoothed into cloth
-      { float lv = max(mipLod + 0.5, 0.0), l0 = floor(lv); vec2 q = vMapUv * 1024.0 + 31.0;
-        float s = mix(leafHash(floor(q / exp2(l0))), leafHash(floor(q / exp2(l0 + 1.0))), lv - l0);
-        diffuseColor.rgb *= mix(1.0, 0.38 + 1.24 * s, 0.8 * smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.6 * smoothstep(3.0, 6.0, mipLod))); }
+      { diffuseColor.rgb *= mix(1.0, 0.38 + 1.24 * speck, 0.8 * smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.6 * smoothstep(3.0, 6.0, mipLod))); }
       // the sheet's palest leaves would burn out in the sun
       { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb *= min(1.0, (0.13 + 0.5 * lum) / max(lum, 1e-3)); }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>

@@ -167,7 +167,12 @@ function roadDetail(mat) {
           float ragged = smoothstep(0.40, 0.56, bkFbm(rq / 2.3) + 0.34 * smoothstep(3.7, 4.5, abs(vLat)) - 0.08) * edge;
           float stones = bkNoise(rq * 17.0) * 0.6 + bkNoise(rq * 41.0) * 0.4;
           diffuseColor.rgb *= mix(1.0, 0.5 + 0.8 * stones, edge * (1.0 - smoothstep(0.02, 0.12, rpx)));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.115, 0.055) * (0.45 + 1.2 * bkNoise(rq * 9.0)), ragged * 0.85);
+          // fine tan grit swept off the road, then the first lying straw
+          // the painted line stays on top, chipped where the grit has worn it
+          float paint = smoothstep(0.23, 0.36, sampledDiffuseColor.b) * smoothstep(0.12, 0.36, stones);
+          vec3 grit3 = vec3(0.40, 0.325, 0.235) * (0.62 + 0.5 * grit + 0.26 * stones);
+          diffuseColor.rgb = mix(diffuseColor.rgb, grit3, 0.8 * edge * (1.0 - paint));
+          diffuseColor.rgb = mix(diffuseColor.rgb, straw(rq) * 1.15, max(ragged * 0.9, smoothstep(4.0, 4.7, abs(vLat) + 0.5 * (bkNoise(rq * 3.0) - 0.5))) * edge * (1.0 - paint));
           roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.8, tracks * (1.0 - edge));
         }
         #include <lights_physical_fragment>`);

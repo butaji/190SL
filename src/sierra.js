@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { boxUV, detailMaterial, tuftTexture } from './pbr.js';
+import { boxUV, detailMaterial } from './pbr.js';
+import { lite } from './device.js';
 import { noise, fbm, smooth, rng } from './util.js';
 
 // Long salt-flat approach, rising switchbacks, ridge and downhill sweep.
@@ -29,8 +29,24 @@ export const overlooks = [
 export function scrubland(world, scene) {
   const random = rng(1996), road = world.road;
   const obj = new THREE.Object3D(), c = new THREE.Color();
-  const grass = mergeGeometries([0,Math.PI/2].map(a=>new THREE.PlaneGeometry(1.6,1).translate(0,0.5,0).rotateY(a)));
-  const scrub = new THREE.MeshStandardMaterial({map:tuftTexture(),side:THREE.DoubleSide,alphaTest:0.25});
+  // A desert bunch: stems fanned out from one root, straw at the tips and grey
+  // below. Normals point outwards and up, so a bush is lit as a round thing.
+  const stems = rng(77), pos = [], nor = [], col = [], n = lite ? 44 : 96;
+  for (let i=0;i<n;i++) {
+    const a = stems()*6.283, t = Math.sqrt(stems())*1.2, f = stems()*6.283, w = (lite ? 0.016 : 0.010)+0.007*stems(), L = 0.55+0.5*stems(), v = 0.6+0.6*stems();
+    const dx = Math.cos(a)*Math.sin(t), dy = Math.cos(t), dz = Math.sin(a)*Math.sin(t), ex = Math.cos(f)*w, ez = Math.sin(f)*w;
+    const at = (l,k) => [0.05*Math.cos(a)+dx*l*0.75+ex*k, dy*l-0.10*l*l*Math.sin(t), 0.05*Math.sin(a)+dz*l*0.75+ez*k];
+    const quad = [[0,-1],[0,1],[0.6*L,0.8],[0,-1],[0.6*L,0.8],[0.6*L,-0.8],[0.6*L,-0.8],[0.6*L,0.8],[L,0]];
+    for (const [l,k] of quad) { pos.push(...at(l,k)); nor.push(dx*0.6,1,dz*0.6); const g = v*(0.45+0.95*l/L); col.push(g,g*0.98,g*0.9); }
+  }
+  const grass = new THREE.BufferGeometry();
+  grass.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  grass.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3)); grass.normalizeNormals();
+  grass.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  const scrub = new THREE.MeshStandardMaterial({side:THREE.DoubleSide,vertexColors:true,roughness:0.95});
+  // both faces of a stem take the light of the bush, not of their own back
+  scrub.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal *= faceDirection;'); };
+  scrub.customProgramCacheKey = () => 'desert-bunch';
   const rock = boxUV(new THREE.DodecahedronGeometry(1,1),2);
   const stone = detailMaterial('rock',{roughness:0.98,normal:1.25});
   stone.vertexColors = false;

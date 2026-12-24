@@ -327,6 +327,10 @@ maps from the original JPGs. Colour maps use ETC1S and data maps use linear UAST
 - **Leaves:** `tools/twigs.js` models twigs of pine, plane, olive and holm oak leaf by
   leaf; `tools/twigs.py` packs their colour and the direction of every leaf into
   `tex/trees/crown_atlas.webp` and `crown_n.webp`.
+- **Shade, straw and lavender:** open shade is set from street photographs, where a shaded
+  road keeps 10 to 20 % of the brightness of a sunlit one (`SKY_FILL` in `src/sky.js`).
+  `strawTexture` in `src/pbr.js` draws the summer verge, and the grass blades and lavender
+  bushes in `src/scenery.js` are modelled stem by stem near the car.
 - **Walls, bark and poles:** `dryStone` and `rubble` in `src/scenery.js` lay the dry-stone
   walls block by block; `plateBark` in `src/pbr.js` draws the plated bark of old pines.
 - **Walkers:** `tools/walkers.py` dresses and rigs the CC0 human meshes in 1950s summer

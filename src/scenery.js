@@ -436,28 +436,57 @@ export function buildScenery(world, scene) {
   const rows = candidateRows.filter(([x,,z]) => Math.hypot(x-village.x,z-village.z)>106 &&
     !houses.some(h => Math.abs(h.x-x)<h.w/2+4 && Math.abs(h.z-z)<h.d/2+4));
   world.lavender = rows;
+  world.lavenderNear = [];
   if (rows.length) {
-    // A segment follows the actual field gradient along its long axis.
-    const L = 6, NL = 12, NA = 5;
-    const pos = [], col = [], idx = [];
-    const cTop = new THREE.Color(0x8d79c4), cBot = new THREE.Color(0x424d35);
-    for (let i = 0; i <= NL; i++) {
-      const z = -L / 2 + (i / NL) * L;
-      const bump = 0.43 + 0.09 * noise(z * 5.2, 3.1);
-      for (let j = 0; j <= NA; j++) {
-        const a = (j / NA) * Math.PI;
-        const x = Math.cos(a) * bump * 0.95, y = Math.sin(a) * bump * 1.1;
-        pos.push(x, y, z);
-        const c = cBot.clone().lerp(cTop, Math.sin(a));
-        col.push(c.r, c.g, c.b);
+    // A segment follows the actual field gradient along its long axis: eight
+    // clipped domes in a row, grey-green below and violet with heads on top.
+    // Far off a plain mound carries the colour; near by, stems stand out of it.
+    const L = 6, BUSH = 0.75, dome = (z) => Math.sqrt(1 - 0.86 * Math.abs(((z + L / 2) / BUSH) % 1 * 2 - 1) ** 2.4), lr = rng(2207);
+    const mound = (NL, NA, grow, top = 1) => {
+      const pos = [], col = [], idx = [], cTop = new THREE.Color(0x7a68ad), cBot = new THREE.Color(0x3d4534), c = new THREE.Color();
+      for (let i = 0; i <= NL; i++) {
+        const z = -L / 2 + (i / NL) * L, bump = (0.36 + 0.05 * noise(z * 1.3, 3.1)) * (NL > 12 ? dome(Math.min(z, L / 2 - 1e-4)) : 0.88) * grow;
+        for (let j = 0; j <= NA; j++) {
+          const a = (j / NA) * Math.PI;
+          pos.push(Math.cos(a) * bump * 1.05, Math.sin(a) * bump * 1.15, z);
+          c.copy(cBot).lerp(cTop, top * smooth(0.35, 0.95, Math.sin(a))); col.push(c.r, c.g, c.b);
+        }
       }
+      for (let i = 0; i < NL; i++) for (let j = 0; j < NA; j++) { const a = i * (NA + 1) + j, b = a + NA + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+      return { pos, col, idx };
+    };
+    const build = ({ pos, col, idx }) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.setIndex(idx); g.computeVertexNormals(); return g;
+    };
+    const g = build(mound(12, 5, 1)), fine = mound(lite ? 16 : 24, 5, 0.5, 0.06);
+    // stems fan out from the heart of each bush, a flower head on every tip
+    for (let b = 0; b < 8; b++) for (let i = 0; i < (lite ? 36 : 120); i++) {
+      const z0 = -L / 2 + (b + 0.5) * BUSH, th = lr() * 6.283, tilt = Math.sqrt(lr()) * 1.25, dx = Math.cos(th) * Math.sin(tilt), dz = Math.sin(th) * Math.sin(tilt), dy = Math.cos(tilt);
+      const len = 0.50 + 0.16 * lr() - 0.05 * tilt, f = lr() * 6.283, w = 0.0045, hw = 0.008 + 0.004 * lr(), h = 0.055 + 0.05 * lr(), o = fine.pos.length / 3, ax = Math.cos(f), az = Math.sin(f), t = 0.7 + 0.6 * lr();
+      const at = (l) => [dx * l * 0.72, dy * l + 0.02, z0 + dz * l * 0.72], v = (l, k) => { const p = at(l); fine.pos.push(p[0] + ax * k, p[1], p[2] + az * k); };
+      v(0.06, w * 1.5); v(0.06, -w * 1.5); v(len, 0); v(len - 0.01, 0); v(len + h * 0.45, hw); v(len + h * 0.45, -hw); v(len + h, 0);
+      const gr = [0.10 * t, 0.12 * t, 0.075 * t], vi = lr() < 0.12 ? [0.30, 0.24, 0.30] : [0.21, 0.145, 0.43];
+      fine.col.push(...gr, ...gr, ...gr); for (const q of [0.8, 1, 1, 1.35]) fine.col.push(...vi.map((c) => c * t * q));
+      fine.idx.push(o, o + 1, o + 2, o + 3, o + 5, o + 4, o + 4, o + 5, o + 6);
     }
-    for (let i = 0; i < NL; i++) for (let j = 0; j < NA; j++) { const a = i * (NA + 1) + j, b = a + NA + 1; idx.push(a, a + 1, b, a + 1, b + 1, b); }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setIndex(idx); g.computeVertexNormals();
-    const lmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+    const nearG = build(fine);
+    // violet specks over green, as fine as the eye can part them
+    const speckled = (near) => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: near ? THREE.DoubleSide : THREE.FrontSide });
+      m.onBeforeCompile = (sh) => { sh.uniforms.tNoise = { value: noiseTexture() };
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLav;').replace('#include <begin_vertex>', `#include <begin_vertex>
+vLav = position + vec3(fract(instanceMatrix[3].xz * 0.71) * 9.0, 0.0).xzy;${near ? '' : `
+// near by it makes way for the modelled bushes
+transformed.xy *= mix(0.15, 1.0, smoothstep(${lite ? '12.0, 18.0' : '22.0, 32.0'}, distance(cameraPosition, instanceMatrix[3].xyz)));`}`);
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLav;' + NOISE).replace('#include <color_fragment>', `#include <color_fragment>
+          { vec2 q = vec2(vLav.x * 1.3 + vLav.y, vLav.z); float s = pbN(q * 34.0) * 0.6 + pbN(q * 71.0) * 0.4, far = smoothstep(0.012, 0.05, length(fwidth(q)));
+            diffuseColor.rgb *= mix(0.35 + 1.3 * s, 1.0, far);
+            ${near ? '' : `diffuseColor.rgb *= 0.72 + 0.4 * pow(abs(sin(vLav.z / 0.75 * 3.14159)), 0.6);`} }`);
+      };
+      m.customProgramCacheKey = () => 'lavender' + near; return m; };
+    const lmat = speckled(false), nmat = speckled(true);
     const byField = new Map();
     for (const row of rows) { if (!byField.has(row[4])) byField.set(row[4], []); byField.get(row[4]).push(row); }
     for (const list of byField.values()) {
@@ -471,6 +500,13 @@ export function buildScenery(world, scene) {
       m.receiveShadow = true;
       m.computeBoundingSphere();
       scene.add(m);
+      const near = new Map();
+      list.forEach((row, i) => { const k = Math.floor(row[0] / 16) + ',' + Math.floor(row[2] / 16); near.has(k) || near.set(k, []); near.get(k).push(i); });
+      for (const ids of near.values()) {
+        const n = new THREE.InstancedMesh(nearG, nmat, ids.length);
+        ids.forEach((i, j) => { m.getMatrixAt(i, tmpM); n.setMatrixAt(j, tmpM); });
+        n.receiveShadow = true; n.layers.set(1); n.userData.limit = lite ? 18 : 32; n.computeBoundingSphere(); world.lavenderNear.push(n); scene.add(n);
+      }
     }
   }
 
@@ -768,26 +804,41 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
     m.setColorAt(i, it.c < 0.5 ? cc.copy(cA).lerp(cB, it.c * 2) : cc.copy(cA).lerp(cC, it.c * 2 - 1));
   });
   // Clusters of tapered blades, streamed in 32-metre road sections.
-  const bladeRandom = rng(430), blades = [], shades = [];
-  for (let i=0; i<42; i++) {
-    const x=bladeRandom()-.5, z=bladeRandom()-.5, a=bladeRandom()*Math.PI;
-    const dx=.014*Math.cos(a), dz=.014*Math.sin(a);
-    const y=.13+.35*bladeRandom();
-    blades.push(x-dx,0,z-dz,x+dx,0,z+dz,x+z*.35,y,z+x*.18);
-    shades.push(.24,.22,.15,.24,.22,.15,1.7,1.52,.83);
+  // Each blade is a few millimetres wide and bows over; the clump leans out
+  // from its own heart. `edge` is the half width, widened far off so a blade
+  // never gets thinner than the screen can draw.
+  const bladeRandom = rng(430), blades = [], shades = [], edges = [], order = lite ? 30 : 78, rows = lite ? 1 : 3;
+  for (let i=0; i<order; i++) {
+    const th=bladeRandom()*6.283, out=.30*Math.sqrt(bladeRandom()), x=Math.cos(th)*out, z=Math.sin(th)*out;
+    const a=th+(bladeRandom()-.5)*2.4, y=(.16+.36*bladeRandom()**1.4)*(1-out*.9), lean=(.12+.75*bladeRandom()**1.6)*y, f=bladeRandom()*6.283;
+    const w=.0032+.0026*bladeRandom(), ex=-Math.sin(f)*w, ez=Math.cos(f)*w, pale=.75+.5*bladeRandom(), ear=bladeRandom()<.2;
+    const at=t=>[x+Math.cos(a)*lean*t*t, y*(t-.18*t*t*lean/y), z+Math.sin(a)*lean*t*t];
+    const col=t=>[lerp(.20,1.30,t**.8)*pale, lerp(.17,1.16,t**.8)*pale, lerp(.10,.72,t**.8)*pale];
+    const put=(t,side,k)=>{ blades.push(...at(t)); edges.push(ex*side*k,ez*side*k); shades.push(...col(t)); };
+    for (let j=0;j<rows;j++) {
+      const t0=j/rows, t1=(j+1)/rows, k=t=>ear?(t<.7?.55:1.7*(t<1)):1-t**2.2;
+      put(t0,-1,k(t0)); put(t0,1,k(t0)); put(t1,1,k(t1));
+      if (j<rows-1 || ear) { put(t0,-1,k(t0)); put(t1,1,k(t1)); put(t1,-1,k(t1)); }
+      else { for (let q=0;q<3;q++) put(t1,0,0); }
+    }
   }
+  const perBlade = rows * 6;
   const grass = new THREE.BufferGeometry();
   grass.setAttribute('position',new THREE.Float32BufferAttribute(blades,3));
   grass.setAttribute('color',new THREE.Float32BufferAttribute(shades,3));
+  grass.setAttribute('edge',new THREE.Float32BufferAttribute(edges,2));
   grass.computeVertexNormals();
   const bladeMat = new THREE.MeshStandardMaterial({side:THREE.DoubleSide,vertexColors:true,roughness:.94});
   bladeMat.onBeforeCompile = sh => {
     sway(sh,.046);
-    sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-      transformed.y *= 1.-smoothstep(38.,65.,distance(cameraPosition,instanceMatrix[3].xyz));`);
+    sh.vertexShader = 'attribute vec2 edge;\n' + sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      float bladeD = distance(cameraPosition,instanceMatrix[3].xyz);
+      transformed.xz += edge * clamp(bladeD * .28, ${lite ? '1.5' : '1.'}, ${lite ? '7.' : '5.'});
+      transformed.y *= 1.-smoothstep(38.,65.,bladeD);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
       normal=normalize(mat3(viewMatrix)*vec3(0.,1.,0.));`);
   };
+  bladeMat.customProgramCacheKey = () => 'grass-blades';
   const strips = [];
   for (let k=0;k<R.length;k+=16) {
     const data=[];
@@ -812,7 +863,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
       strips.push({data:packed,p:R[k],mesh:null});
     }
   }
-  detailMeshes.push(...world.trim);
+  detailMeshes.push(...world.trim, ...world.lavenderNear);
   // Register the shared material before the cascade shaders are compiled.
   const makeStrip=()=>{
     const mesh=new THREE.InstancedMesh(grass,bladeMat,16*2*22);
@@ -851,7 +902,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
     }
     // Keep the compact seed data on the CPU. Recycle the instance buffers
     // when a road section exits the active neighbourhood.
-    grass.setDrawRange(0,3*Math.min(42,Math.round(38*q)));
+    grass.setDrawRange(0,perBlade*Math.min(order,Math.round(order*.9*q)));
     for(const strip of strips) {
       const {p,data}=strip;
       const d=Math.hypot(focus.x-p.x,focus.z-p.z);
@@ -871,9 +922,9 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
         m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;
         m.computeBoundingSphere();
       }
-      strip.mesh.visible=d<88;
+      strip.mesh.visible=d<78;   // blades have shrunk to nothing by 65 m
       // Keep half the tufts on distant road sections.
-      const sparse=d>56;
+      const sparse=d>40;
       strip.mesh.count=sparse ? Math.ceil(data.length/12) : data.length/6;
 
     }
