@@ -25,7 +25,7 @@ export const SHIFT = -(AXLE_F - 1.17);
 const CAB = COWL_Z - 0.31;
 
 export const DIM = {
-  front: 2.228 + SHIFT, rear: -1.98 + SHIFT, axleF: AXLE_F + SHIFT, axleR: AXLE_R + SHIFT, wheelR: 0.315,
+  front: 2.268 + SHIFT, rear: -2.04 + SHIFT, axleF: AXLE_F + SHIFT, axleR: AXLE_R + SHIFT, wheelR: 0.315,
   trackF: 0.715, trackR: 0.7375, wheelbase: 2.4,
 };
 
@@ -226,9 +226,9 @@ function upholsteryGrain() {
 }
 
 // Roof profiles: [s, z, y, halfWidth]
-const SOFT = { pts: table([[0, 0.0], [0.15, -0.19], [0.4, -0.5], [0.6, -0.78], [0.8, -1.12], [1, -1.465]]), ys: table([[0, 1.3], [0.15, 1.33], [0.4, 1.335], [0.6, 1.29], [0.8, 1.1], [1, 0.845]]) };
+const SOFT = { pts: table([[0, 0.0], [0.15, -0.19], [0.4, -0.5], [0.6, -0.78], [0.8, -1.12], [1, -1.465]]), ys: table([[0, 1.315], [0.15, 1.34], [0.4, 1.34], [0.6, 1.29], [0.8, 1.1], [1, 0.845]]) };
 // the hardtop comes down onto the rear deck behind the cockpit
-const HARD = { pts: table([[0, 0.0], [0.2, -0.23], [0.45, -0.55], [0.65, -0.86], [0.85, -1.16], [1, -1.465]]), ys: table([[0, 1.3], [0.2, 1.335], [0.45, 1.325], [0.65, 1.235], [0.85, 1.05], [1, 0.845]]) };
+const HARD = { pts: table([[0, 0.0], [0.2, -0.23], [0.45, -0.55], [0.65, -0.86], [0.85, -1.16], [1, -1.465]]), ys: table([[0, 1.315], [0.2, 1.343], [0.45, 1.33], [0.65, 1.235], [0.85, 1.05], [1, 0.845]]) };
 
 function roofGeometry(P, NS = 28, NU = 36) {
   const g = new THREE.BufferGeometry();
@@ -525,7 +525,7 @@ export class Car {
       // tail lamp: a tall chrome housing on the end of each rear fender
       const tg = new THREE.Group();
       this.parts['rear'+s] = [tg];
-      { const h = mount(tg, 0.657 * s, 0.56, false), n = h.n.clone(); n.x *= 0.35; tg.lookAt(h.p.clone().add(n)); }
+      { const h = mount(tg, 0.657 * s, 0.56, false), n = h.n.clone(); n.x *= 0.3; n.y = 0.3; tg.lookAt(h.p.clone().add(n)); }
       // one tall glass, narrower and rounded at the top, moulded red, clear
       // and red, in a chrome frame on a rubber seal
       const half = (y) => (0.0405 - 0.045 * Math.max(0, y + 0.02) - 0.004 * smooth(-0.07, -0.098, y)) * Math.sqrt(1 - 0.96 * clamp((y - 0.035) / 0.069, 0, 1) ** 2.6);
@@ -538,13 +538,13 @@ export class Car {
         const o = add(geo, mat, tg, cast); o.position.z = z; return o;
       };
       slab(-0.106, 0.103, 0.0105, 0.012, 0.004, m.rubber, -0.03);
-      slab(-0.104, 0.101, 0.0092, 0.05, 0.008, m.chrome, -0.032, true);
+      slab(-0.104, 0.101, 0.0092, 0.036, 0.008, m.chrome, -0.032, true);
       // the glass bulges out of its frame, one curve through all three colours
       const glass = (y0, y1, mat) => {
         const g = new THREE.PlaneGeometry(2, 1, 16, 14), p = g.attributes.position, uv = g.attributes.uv;
         for (let i = 0; i < p.count; i++) {
           const u = p.getX(i), y = lerp(y0, y1, p.getY(i) + 0.5), x = half(y) * u, e = clamp(Math.min(0.09 - y, y + 0.084) / 0.02, 0, 1);
-          p.setXYZ(i, x, y, 0.012 + 0.030 * Math.sqrt(Math.max(0, 1 - u ** 4)) * Math.sqrt(1 - (1 - e) ** 2)); uv.setXY(i, x, y);
+          p.setXYZ(i, x, y, 0.002 + 0.046 * Math.sqrt(Math.max(0, 1 - u ** 4)) * Math.sqrt(1 - (1 - e) ** 2)); uv.setXY(i, x, y);
         }
         g.computeVertexNormals(); add(g, mat, tg, false);
       };
@@ -553,16 +553,16 @@ export class Car {
     }
 
     // ---------- bumpers ----------
-    // Overrider: a flat upright blade with crisp edges, widest where it crosses
-    // the bumper and drawn in towards a cut-off top that leans outwards.
+    // Overrider, from the side a hook: a blade that hugs the bumper at its
+    // waist and curls outwards at the cut-off top and at the foot.
     const overrider = (dir) => {
-      const pos = [], idx = [], N = 30, H = 0.127;
+      const pos = [], idx = [], N = 34, H = dir > 0 ? 0.124 : 0.132;
       for (let j = 0; j <= N; j++) {
         const v = clamp(-Math.cos(j / N * Math.PI) * 1.02, -1, 1), up = Math.max(0, v), dn = Math.max(0, -v);
-        const end = smooth(0.94, 1, Math.abs(v)), tip = j === 0 || j === N ? 1 : 0;
-        const w = 0.0265 - 0.0085 * up ** 1.4 - 0.003 * dn - 0.004 * end, f = 0.041 + 0.012 * up * up - 0.006 * dn * dn - 0.011 * end;
-        const half = [[0, f + 0.0012], [w * 0.5, f + 0.0009], [w - 0.0075, f], [w - 0.0042, f - 0.0006], [w - 0.0012, f - 0.0034], [w, f - 0.008], [w * 1.03, f - 0.024], [w * 1.08, -0.03]];
-        for (const [x, z] of [...half.slice(1).reverse().map(([x, z]) => [-x, z]), ...half]) pos.push(x * (1 - 0.3 * tip), v * H, (tip ? Math.min(z, 0.012) : z) * dir);
+        const end = smooth(0.95, 1, Math.abs(v)), tip = j === 0 || j === N ? 1 : 0;
+        const w = 0.0265 - 0.0085 * up ** 1.4 - 0.003 * dn - 0.003 * end, f = 0.034 + 0.044 * up ** 1.7 + 0.016 * dn ** 1.6 - 0.008 * end, back = lerp(-0.03, f - 0.05, Math.max(up, dn * 0.6) ** 0.8);
+        const half = [[0, f + 0.0012], [w * 0.5, f + 0.0009], [w - 0.0075, f], [w - 0.0042, f - 0.0006], [w - 0.0012, f - 0.0034], [w, f - 0.008], [w * 1.03, lerp(f - 0.008, back, 0.4)], [w * 1.08, back]];
+        for (const [x, z] of [...half.slice(1).reverse().map(([x, z]) => [-x, z]), ...half]) pos.push(x * (1 - 0.25 * tip), v * H, (tip ? lerp(back, z, 0.75) : z) * dir);
       }
       const W = 15;
       // close both ends down the middle
@@ -578,8 +578,8 @@ export class Car {
       // Form the chrome blade from plan-view stations. Ray casting here
       // used to send the rear corners through the gap between the wings.
       const stations = front
-        ? [[0, 2.195], [0.36, 2.178], [0.55, 2.158], [0.69, 2.145], [0.782, 2.09], [0.808, 1.99], [0.808, 1.87]]
-        : [[0, -1.95], [0.35, -1.94], [0.55, -1.926], [0.696, -1.9], [0.775, -1.852], [0.802, -1.78], [0.803, -1.67]];
+        ? [[0, 2.235], [0.36, 2.218], [0.55, 2.198], [0.69, 2.18], [0.782, 2.115], [0.808, 1.99], [0.808, 1.87]]
+        : [[0, -2.01], [0.35, -2], [0.55, -1.985], [0.696, -1.957], [0.775, -1.905], [0.802, -1.83], [0.803, -1.7]];
       const path = new THREE.CatmullRomCurve3(stations.slice(1).reverse().map(([x,z]) => V(-x,y,z))
         .concat(stations.map(([x,z]) => V(x,y,z))));
       pts.push(...path.getPoints(96));
@@ -587,7 +587,7 @@ export class Car {
       // held by a clamp at each end
       const roll = Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** 0.86 * 0.033, Math.sign(q) * Math.abs(q) ** 0.86 * (front ? 0.046 : 0.054)]; });
       const blade = sweep(pts, roll);
-      if (front) { const p = blade.attributes.position, zc = 2.186; for (let i = 0; i < p.count; i++) { const q = 1 - smooth(0.385, 0.41, Math.abs(p.getX(i))), k = 1 - 0.2 * q; if (k < 1) p.setXYZ(i, p.getX(i), y - 0.012 * q + (p.getY(i) - y) * k, zc + (p.getZ(i) - zc) * k); } blade.computeVertexNormals(); }
+      if (front) { const p = blade.attributes.position, zc = 2.226; for (let i = 0; i < p.count; i++) { const q = 1 - smooth(0.385, 0.41, Math.abs(p.getX(i))), k = 1 - 0.2 * q; if (k < 1) p.setXYZ(i, p.getX(i), y - 0.012 * q + (p.getY(i) - y) * k, zc + (p.getZ(i) - zc) * k); } blade.computeVertexNormals(); }
       add(blade, m.chrome);
       for (const e of [pts[0], pts[pts.length - 1]]) {
         const cap = add(new THREE.SphereGeometry(1, 14, 10), m.chrome, b, false);
@@ -595,19 +595,19 @@ export class Car {
       }
       for (const s of [-1, 1]) {
         // overriders: about 0.25 m tall, from below the bumper to grille height
-        const x = (front ? 0.555 : 0.385) * s, zb = front ? 2.172 : -1.957, yc = front ? 0.4 : 0.46;
+        const x = (front ? 0.555 : 0.385) * s, zb = front ? 2.212 : -2.017, yc = front ? 0.41 : 0.502;
         const o = add(overrider(front ? 1 : -1), m.chrome);
         o.position.set(x, yc, zb);
         const foot = add(new RoundedBoxGeometry(0.066, front ? 0.1 : 0.116, 0.074, 3, 0.012), m.chrome, b, false); // the flange it is bolted through
-        foot.position.set(x, y, front ? 2.158 : -1.9335); this.variant(foot, (h) => h.overriders);
+        foot.position.set(x, y, front ? 2.198 : -1.9935); this.variant(foot, (h) => h.overriders);
         this.variant(o, (h) => h.overriders);
         if (front) { // slim bands where the blade is bolted through
           const band = add(new RoundedBoxGeometry(0.018, 0.096, 0.064, 2, 0.006), m.chrome, b, false);
-          band.scale.y = 0.84; band.position.set(0.235 * s, y - 0.012, 2.183);
+          band.scale.y = 0.84; band.position.set(0.235 * s, y - 0.012, 2.223);
           continue;
         }
         { // the end pieces overlap the long middle one: two rolled seams
-          for (const [bx, w] of [[0.462, 0.034], [0.437, 0.012]]) { const seam = add(new RoundedBoxGeometry(w, 0.114, 0.074, 3, 0.012), m.chrome, b, false); seam.position.set(bx * s, y, -1.9335); }
+          for (const [bx, w] of [[0.462, 0.034], [0.437, 0.012]]) { const seam = add(new RoundedBoxGeometry(w, 0.114, 0.074, 3, 0.012), m.chrome, b, false); seam.position.set(bx * s, y, -1.9935); }
         }
         { // licence-plate lamp on the inner face (from July 1957)
           const pl = add(new THREE.BoxGeometry(0.03, 0.05, 0.06), m.chrome, b, false);
@@ -625,7 +625,7 @@ export class Car {
     this.plateMat = plateMat;
     const pf = add(new THREE.PlaneGeometry(0.46, 0.1), plateMat, b, false);
     this.parts.front.push(pf);
-    pf.position.set(0, 0.335, 2.228);
+    pf.position.set(0, 0.335, 2.268);
     this.rearPlate = plateMat.clone();
     this.rearPlate.emissiveMap = plateMat.map;
     this.rearPlate.emissive.set(0xffe5bb);
@@ -677,17 +677,17 @@ export class Car {
     // bonnet and boot lid outlines from the drawing's top view (x, z)
     const onTop = (P) => P.map(([x, z]) => V(x, yT(x, z) + 0.002, z));
     line(onTop(dense(roundPoly([[-0.57, 0.66], [0.57, 0.66], [0.49, 1.65], [0.43, 1.935], [0.2, 2.06], [-0.2, 2.06], [-0.43, 1.935], [-0.49, 1.65]], 0.075, true), true)), true);
-    line(onTop(dense(roundPoly([[-0.575, -1.03], [0.575, -1.03], [0.5, -1.655], [0.4, -1.735], [0.2, -1.785], [-0.2, -1.785], [-0.4, -1.735], [-0.5, -1.655]], 0.1, true), true)), true);
+    line(onTop(dense(roundPoly([[-0.575, -1.03], [0.575, -1.03], [0.495, -1.79], [0.22, -1.848], [-0.22, -1.848], [-0.495, -1.79]], 0.1, true), true)), true);
     for (const s of [-1, 1]) {
       // door: front and rear edges with a rounded bottom (side view, z / y)
-      const dp = dense(roundPoly([[0.61, 0.86], [0.7, 0.785], [0.752, 0.6], [0.758, 0.345], [-0.235, 0.345], [-0.335, 0.6], [-0.35, 0.86]], 0.1, false), false, 0.025);
+      const dp = dense(roundPoly([[0.6, 0.875], [0.655, 0.85], [0.724, 0.785], [0.756, 0.6], [0.758, 0.345], [-0.235, 0.345], [-0.335, 0.6], [-0.35, 0.86]], 0.1, false), false, 0.025);
       line(dp.filter(([z, y]) => { const x = xS(y, z); return x !== 0.86 && x > 0.6; }).map(([z, y]) => V(s * (xS(y, z) + 0.002), y, z)));
       // and on over the shoulder to the cockpit
       for (const z of [0.61, -0.35]) {
         const over = [];
         for (let k = 0; k <= 16; k++) {
           const t = 0.1 + k / 16 * 1.3, h = hitN(V(s * (0.64 + Math.cos(t) * 2), 0.75 + Math.sin(t) * 2, z), V(-s * Math.cos(t), -Math.sin(t), 0));
-          if (h && h.p.y > 0.79 && Math.abs(h.p.x) > 0.64) over.push(h.p.clone().addScaledVector(h.n, 0.002));
+          if (h && h.p.y > (z > 0 ? 0.862 : 0.79) && Math.abs(h.p.x) > 0.64) over.push(h.p.clone().addScaledVector(h.n, 0.002));
         }
         if (over.length > 3) line(over);
       }
@@ -697,12 +697,14 @@ export class Car {
       const hp = [];
       for (let i = 0; i <= 16; i++) {
         const u = i / 16, z = lerp(-0.17, -0.3, u);
-        const out = 0.027 * Math.pow(Math.sin(Math.PI * u), 0.35);
-        hp.push(V(s * (xS(0.71, z) + 0.004 + out), 0.71, z));
+        const out = 0.027 * Math.pow(Math.sin(Math.PI * u), 0.35), y = 0.737 - 0.007 * smooth(0.6, 1, u);
+        hp.push(V(s * (xS(y, z) + 0.004 + out), y, z));
       }
-      add(sweep(hp, rrect(0.013, 0.021, 8)), m.chrome, b, false);
-      const btn = add(new THREE.CylinderGeometry(0.013, 0.016, 0.04, 20), m.chrome, b, false);
-      btn.rotation.z = Math.PI / 2; btn.position.set(s * (xS(0.71, -0.312) + 0.018), 0.71, -0.312);
+      add(sweep(hp, rrect(0.012, 0.015, 8)), m.chrome, b, false);
+      const xb = xS(0.728, -0.312), knob = new THREE.LatheGeometry([[0, 0.03], [0.009, 0.03], [0.0105, 0.028], [0.0115, 0.031], [0.0145, 0.031], [0.0165, 0.027], [0.0165, 0.006], [0.021, 0.004], [0.022, -0.004]].reverse().map(([r, h]) => new THREE.Vector2(r, h)), 24);
+      const btn = add(knob, m.chrome, b, false);
+      btn.rotation.z = -s * Math.PI / 2; btn.position.set(s * xb, 0.728, -0.312);
+      const toe = add(new THREE.SphereGeometry(0.0105, 14, 10), m.chrome, b, false); toe.scale.set(0.7, 1, 1); toe.position.set(s * (xS(0.737, -0.172) + 0.006), 0.737, -0.172);
     }
     // blue enamel roundel on the nose of the bonnet bulge
     {
@@ -715,7 +717,7 @@ export class Car {
     }
     // trunk handle + badge
     const th = add(new RoundedBoxGeometry(0.035, 0.032, 0.068, 3, 0.012), m.chrome, b, false);
-    th.rotation.x = -0.49; th.position.set(0, yT(0, -1.735) + 0.012, -1.735);
+    th.rotation.x = -0.49; th.position.set(0, yT(0, -1.785) + 0.01, -1.785);
     // until July 1957 two upright lamps stood either side of the plate
     for (const s of [-1, 1]) {
       const pl = new THREE.Group(); pl.position.copy(pr.position); pl.position.x = s * 0.262; pl.rotation.x = pr.rotation.x; b.add(pl);
@@ -726,7 +728,7 @@ export class Car {
     }
     // from August 1960 the boot handle lay flush in a round dish
     {
-      const h = hitN(V(0, 5, -1.735), V(0, -1, 0)), dish = new THREE.Group();
+      const h = hitN(V(0, 5, -1.785), V(0, -1, 0)), dish = new THREE.Group();
       dish.position.copy(h.p); dish.lookAt(h.p.clone().add(h.n)); b.add(dish);
       add(new THREE.TorusGeometry(0.031, 0.004, 8, 36), m.chrome, dish, false);
       add(new THREE.CircleGeometry(0.031, 32), m.darkChrome, dish, false).position.z = 0.0015;
@@ -750,10 +752,10 @@ export class Car {
       d.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xx, yy, zx));
       return d;
     };
-    onLid(scriptGeometry(0.285), -1.665, 0.004);
-    onLid(ringStar(0.066, 0.0062, 0.009), -1.575, 0.0015);
+    onLid(scriptGeometry(0.285), -1.715, 0.004);
+    onLid(ringStar(0.066, 0.0062, 0.009), -1.61, 0.0015);
     // chrome frame round the front plate (from July 1957)
-    const pz = 2.222;
+    const pz = 2.262;
     for (const [w, h, x, y] of [[0.48, 0.012, 0, 0.416], [0.48, 0.012, 0, 0.304], [0.012, 0.12, 0.236, 0.36], [0.012, 0.12, -0.236, 0.36]]) {
       const surround = add(new THREE.BoxGeometry(w, h, 0.01), m.chrome, b, false);
       surround.position.set(x, y, pz);
@@ -800,32 +802,30 @@ export class Car {
     box.scale.set(1, 0.7, 1.2); box.position.set(0.2, 0.275, -1.5);
 
     // chrome sill strip between the arches, and stone guards ahead of the rear wheels
+    // polished aluminium: a softened mirror that keeps some light of its own
+    const guardMat = new THREE.MeshStandardMaterial({ color: 0xe9eaea, metalness: 0.55, roughness: 0.3, side: THREE.DoubleSide });
     for (const s of [-1, 1]) {
       const sp = [];
-      for (let i = 0; i <= 24; i++) { const z = lerp(AXLE_F - 0.42, AXLE_R + 0.41, i / 24); sp.push(V(s * (xS(0.27, z) + 0.004), 0.27, z)); }
+      for (let i = 0; i <= 24; i++) { const z = lerp(AXLE_F - 0.345, AXLE_R + 0.52, i / 24); sp.push(V(s * (xS(0.27, z) + 0.004), 0.27, z)); }
       add(sweep(sp, rrect(0.004, 0.011, 6)), m.chrome, b, false);
-      // stone guard: a brushed plate whose front edge stands 0.21 m tall and
-      // whose top dips in a concave curve to meet the arch at about a third
-      // of that, with a rolled chrome lip along the top (side photos)
-      const NU = 12, NV = 8, gp = [], gi = [], lip = [];
-      const z0 = AXLE_R + 0.6, z1 = AXLE_R + 0.4, yb = 0.26;
-      for (let i = 0; i <= NU; i++) {
-        const u = i / NU, z = lerp(z0, z1, u), yt = 0.375 + 0.105 * Math.pow(1 - u, 2);
-        for (let j = 0; j <= NV; j++) {
-          const y = lerp(yb, yt, j / NV);
-          gp.push(s * (xS(y, z) + 0.005), y, z);
-        }
-        lip.push(V(s * (xS(yt, z) + 0.008), yt, z));
-      }
-      for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
+      // stone guard, traced from side photographs: level along the arch, up to
+      // a rounded peak, straight down and out along the sill in a small curve
+      const edge = [[0.343, 0.366], [0.37, 0.367], [0.4, 0.375], [0.43, 0.396], [0.458, 0.424], [0.478, 0.44], [0.49, 0.443], [0.501, 0.437], [0.507, 0.42], [0.5085, 0.38], [0.51, 0.335], [0.516, 0.305], [0.53, 0.286], [0.553, 0.277]];
+      const top = new THREE.CatmullRomCurve3(edge.map(([q, y]) => V(0, y, AXLE_R + q)), false, 'centripetal').getPoints(52);
+      const NV = 7, gp = [], gi = [], lip = [];
+      top.forEach(({ y: yt, z }) => {
+        for (let j = 0; j <= NV; j++) { const y = lerp(0.262, yt, j / NV); gp.push(s * (xS(y, z) + 0.005), y, z); }
+        lip.push(V(s * (xS(yt, z) + 0.005), yt, z));
+      });
+      for (let i = 0; i < top.length - 1; i++) for (let j = 0; j < NV; j++) {
         const a0 = i * (NV + 1) + j, a1 = a0 + NV + 1;
-        if (s > 0) gi.push(a0, a0 + 1, a1, a1, a0 + 1, a1 + 1); else gi.push(a0, a1, a0 + 1, a1, a1 + 1, a0 + 1);
+        if (s < 0) gi.push(a0, a0 + 1, a1, a1, a0 + 1, a1 + 1); else gi.push(a0, a1, a0 + 1, a1, a1 + 1, a0 + 1);
       }
       const gg = new THREE.BufferGeometry();
       gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
       gg.setIndex(gi); gg.computeVertexNormals();
-      add(gg, m.brushed, b, false);
-      add(sweep(lip, rrect(0.012, 0.012, 8)), m.chrome, b, false);
+      add(gg, guardMat, b, false);
+      add(sweep(lip, circle(0.0042, 8)), m.chrome, b, false);
     }
 
     // everything from here to the wheels belongs to the cabin
@@ -841,7 +841,7 @@ export class Car {
     const wsPos = [], wsIdx = [], NU = 30, NV = 6;
     const wsPt = (u, v) => {
       const hw = lerp(0.665, 0.592, v);
-      const x = u * hw, y = lerp(0.955 - 0.075 * u * u - 0.03 * u ** 6, 1.3 - 0.03 * u * u - 0.055 * u ** 8, v);
+      const x = u * hw, y = lerp(0.978 - 0.092 * u * u - 0.036 * u ** 6, 1.315 - 0.03 * u * u - 0.055 * u ** 8, v);
       const z = lerp(0.3, 0.0, v) - 0.09 * Math.pow(Math.abs(u), 3);
       return V(x, y, z);
     };
@@ -884,8 +884,9 @@ export class Car {
     }
     add(sweep(gasket, rrect(0.042, 0.032, 10)), m.rubber, cab, false);
     const base = [];
-    for (let i = 0; i <= NU; i++) { const p = wsPt((i / NU) * 2 - 1, 0); base.push(V(p.x, p.y + 0.005, p.z)); }
-    add(sweep(base, rrect(0.03, 0.012, 8)), m.chrome);
+    for (let i = 0; i <= NU; i++) { const p = wsPt((i / NU) * 2 - 1, 0); base.push(V(p.x, p.y + 0.016, p.z - 0.004)); }
+    // a broad polished bar carries the glass above the scuttle
+    add(sweep(base, rrect(0.034, 0.034, 10)), m.chrome);
     // vent wings
     for (const s of [-1, 1]) {
       const p0 = wsPt(s, 0), p1 = wsPt(s, 0.85);
@@ -909,7 +910,9 @@ export class Car {
       b.add(arm);
       this.wipers.push(arm);
       const blade = Array.from({ length: 12 }, (_, i) => point(i / 20 - 0.275, 0.055 + i * 0.006, 0.006));
-      add(sweep(blade.map(p => p.sub(pivot)), rrect(0.009, 0.009, 6)), m.rubber, arm, false);
+      const back = blade.map(p => p.sub(pivot));
+      add(sweep(back, rrect(0.009, 0.009, 6)), m.rubber, arm, false);
+      add(sweep(back.slice(1, -1).map(p => V(p.x, p.y + 0.001, p.z + 0.006)), circle(0.0036, 6)), m.chrome, arm, false);
       add(sweep([point(0.31, 0, 0.017), point(0.26, 0.04, 0.021), point(0, 0.09, 0.014)].map(p => p.sub(pivot)), circle(0.004, 8)), m.chrome, arm, false);
       add(new THREE.SphereGeometry(0.012, 12, 8), m.chrome, b, false).position.copy(point(0.31, 0, 0.014));
     }
@@ -925,7 +928,7 @@ export class Car {
     this.mirror = mirror;
     add(sweep([V(0, 0.948, 0.236), V(0, 0.98, 0.224), V(0, 1.01, 0.2), V(0, 1.045, 0.165)], circle(0.0068, 12)), m.chrome, b, false);
     add(new RoundedBoxGeometry(0.05, 0.012, 0.07, 3, 0.005), m.chrome, b, false).position.set(0, 0.958, 0.225);
-    add(sweep([V(0, 0.965, 0.235), V(0, 1.13, 0.145), V(0, 1.3, 0.008)], circle(0.0025, 6)), m.chrome, b, false);
+    add(sweep([V(0, 0.965, 0.235), V(0, 1.13, 0.145), V(0, 1.313, 0.008)], circle(0.0025, 6)), m.chrome, b, false);
     for (const o of b.children.slice(screenFrom)) this.variant(o, (h) => !h.aero);
     { // the racing car's little curved screen, in front of the driver only
       const aero = new THREE.Group(), edge = [], N = 24, p = [], ix = []; b.add(aero);
@@ -949,8 +952,8 @@ export class Car {
       const dp = add(new RoundedBoxGeometry(0.04, 0.5, 0.92, 2, 0.015), m.leather, b, false);
       dp.position.set(s * 0.72, 0.66, -0.27);
       // padded top, a welt round the panel, and the chrome that is touched
-      const cap = add(sweep([V(s * 0.69, 0.87, 0.16), V(s * 0.69, 0.885, 0.04), V(s * 0.692, 0.888, -0.3), V(s * 0.688, 0.89, -0.72)], rrect(0.05, 0.03, 12)), m.leather, b, false); cap.receiveShadow = true;
-      const welt = roundPoly([[0.13, 0.46], [0.13, 0.845], [-0.69, 0.865], [-0.69, 0.46]], 0.05, true);
+      const cap = add(sweep([V(s * 0.692, 0.9, 0.17), V(s * 0.692, 0.922, 0.04), V(s * 0.694, 0.927, -0.3), V(s * 0.688, 0.918, -0.72)], rrect(0.05, 0.03, 12)), m.leather, b, false); cap.receiveShadow = true;
+      const welt = roundPoly([[0.13, 0.46], [0.13, 0.875], [-0.69, 0.895], [-0.69, 0.46]], 0.05, true);
       add(sweep(welt.map(([z, y]) => V(s * 0.699, y, z)), circle(0.003, 6), true), m.leatherDark, b, false);
       const plate = (y, z, r) => { const o = add(new THREE.CylinderGeometry(r, r * 1.15, 0.008, 24), m.chrome, b, false); o.rotation.z = Math.PI / 2; o.position.set(s * 0.695, y, z); };
       plate(0.8, -0.06, 0.02); plate(0.655, -0.13, 0.021); plate(0.8, -0.2, 0.014);
@@ -1043,7 +1046,7 @@ export class Car {
 
     // black wheel-house liners behind the wheels, clear of the outer skin
     const linerMat = new THREE.MeshStandardMaterial({ color: 0x0b0b0b, roughness: 0.95, side: THREE.DoubleSide }), liners = [];
-    for (const [az, ra, out] of [[AXLE_F, 0.364, 0.74], [AXLE_R, 0.359, 0.775]]) for (const s of [-1, 1]) {
+    for (const [az, ra, out] of [[AXLE_F, 0.334, 0.74], [AXLE_R, 0.329, 0.775]]) for (const s of [-1, 1]) {
       const N = 30, pos = [], idx = [], wy = DIM.wheelR + 0.012;
       for (let i = 0; i <= N; i++) {
         const th = -0.12 + (i / N) * (Math.PI + 0.24), z = az + Math.cos(th) * ra, y = wy + Math.sin(th) * ra;

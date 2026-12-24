@@ -67,13 +67,13 @@ export function patchPaint(mat, axles) {
         float cavity = 0.0, metalnessCabin = 1.0;
         { float ax = abs(vDP.x);
           float f = length(vDP.zy - vec2(${axles.front.toFixed(4)}, 0.327)), r = length(vDP.zy - vec2(${axles.rear.toFixed(4)}, 0.327));
-          cavity = max(step(ax, 0.762) * step(f, 0.402) * step(vDP.y, 0.66), step(ax, 0.785) * step(r, 0.392) * step(vDP.y, 0.60));
+          cavity = max(step(ax, 0.762) * step(f, 0.368) * step(vDP.y, 0.66), step(ax, 0.785) * step(r, 0.36) * step(vDP.y, 0.60));
           vec2 m = vec2(ax / ${axles.mouthA}, 0.0); float up = vDP.y - ${axles.mouthY}; m.y = up > 0.0 ? up / max(0.03, ${axles.mouthB} - 0.047 * m.x * m.x) : -up / 0.107; if (up < 0.0) m.x /= 1.0 - 0.13 * min(1.5, m.y * m.y); m = pow(m, vec2(up > 0.0 ? 5.0 : 2.5));
           cavity = max(cavity, step(dot(m, m), vDP.z < ${(axles.mouth - 0.006).toFixed(4)} - 0.5 * ax * ax ? 1.12 : 0.94) * step(vDP.z, ${(axles.mouth + 0.012).toFixed(4)} - 0.5 * ax * ax) * step(1.0, vDP.z));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.006), cavity);
           // the cabin side of the same shell: plain leather door panels,
           // carpet on the floor, the kick panels and the toe board
-          float cabin = step(ax, 0.7) * step(0.32, vDP.y) * step(vDP.y, 0.85) * step(-1.01, vDP.z) * step(vDP.z, 0.7) * step(0.44, r);
+          float cabin = step(ax, 0.7) * step(0.32, vDP.y) * step(vDP.y, mix(0.8, 0.872, smoothstep(-0.85, -0.6, vDP.z))) * step(-1.01, vDP.z) * step(vDP.z, 0.7) * step(0.44, r);
           float rug = max(step(vDP.y, 0.45), step(ax > 0.55 ? 0.5 : 0.24, vDP.z)); // the doors are trimmed up to the dash
           vec3 lining = mix(uTrim, uRug * (0.75 + 0.5 * fhash(floor(vDP * 260.0))), rug);
           diffuseColor.rgb = mix(diffuseColor.rgb, lining, cabin * (1.0 - cavity));
@@ -111,7 +111,7 @@ export function patchPaint(mat, axles) {
         float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
         // slight edge darkening of the lacquer on surfaces turning away
         material.diffuseColor *= 1.0 - 0.12 * pow(1.0 - ndv, 3.0);
-        material.clearcoat *= 1.0 - cavity; material.clearcoatF0 = vec3(0.062); // many polished coats, a little denser than plain varnish
+        material.clearcoat *= 1.0 - cavity; material.clearcoatF0 = vec3(0.045); // varnish: any more and the sky turns red into pink
         material.roughness = mix(material.roughness, 1.0, cavity); material.specularColor *= 1.0 - cavity;
         // pigment under lacquer has no surface of its own to shine: only the coat
         // mirrors. A second mirror below it is what makes enamel look like metal.
