@@ -153,16 +153,18 @@ function treeGeoms() {
   // No solid core: sky shows through, and branches read through the gaps.
   {
     const bl = [], crownR = rng(4);
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 6) * Math.PI * 2 + crownR() * 0.45;
-      const d = i === 0 ? 0 : 2.4 + crownR() * 1.7, rad = 2.0 + crownR() * 1.2;
-      const y = i === 0 ? 10.7 : 8.25 + crownR() * 2.1;
-      bl.push({ c: [Math.cos(a) * d, y + 0.1, Math.sin(a) * d], r: [rad * 1.02, rad * 0.5, rad * 1.02] });
+    // separate cushions, one to a branch, with sky between them: an outer ring
+    // and three on top, as the photographs of old corniche pines show
+    for (let i = 0; i < 11; i++) {
+      const top = i > 7, a = (top ? i / 3 : i / 8) * Math.PI * 2 + crownR() * 0.5;
+      const d = top ? 0.9 + crownR() * 0.9 : 3.0 + crownR() * 1.5, rad = top ? 1.7 + crownR() * 0.5 : 1.35 + crownR() * 0.75;
+      const y = top ? 10.1 + crownR() * 0.8 : 8.3 + crownR() * 1.6;
+      bl.push({ c: [Math.cos(a) * d, y + 0.1, Math.sin(a) * d], r: [rad * 1.08, rad * 0.56, rad * 1.0] });
     }
     // lower tiers give the umbrella depth
     for (let i = 0; i < 4; i++) {
-      const a = i * 1.57 + 0.5, d = 1.6 + crownR() * 0.8, rad = 1.5 + crownR() * 0.5;
-      bl.push({ c: [Math.cos(a) * d, 7.7 + crownR() * 0.5, Math.sin(a) * d], r: [rad, rad * 0.42, rad] });
+      const a = i * 1.57 + 0.5, d = 2.0 + crownR() * 1.2, rad = 1.0 + crownR() * 0.45;
+      bl.push({ c: [Math.cos(a) * d, 7.2 + crownR() * 0.7, Math.sin(a) * d], r: [rad, rad * 0.5, rad] });
     }
     // Forks grow into each individual crown, with flared roots below.
     const wood = [], up = new THREE.Vector3(0, 1, 0);
@@ -184,18 +186,18 @@ function treeGeoms() {
       }
       g.computeVertexNormals(); wood.push(colorize(clean(g), 0xa39383));
     }
-    for (const { c } of bl.slice(0, 7)) {
-      const end = new THREE.Vector3(...c), start = trunk(4.5 + crownR()*2.9);
+    for (const { c, r: [w] } of bl) {
+      const end = new THREE.Vector3(...c), start = trunk(Math.min(4.5 + crownR() * 2.9, c[1] - 2.4)), k = clamp(w / 2, 0.5, 1); // boughs always rise
       const elbow = start.clone().lerp(end, 0.53);
       elbow.y -= 0.5;
-      limb(start, elbow, 0.17, 0.115);
-      limb(elbow, end, 0.12, 0.045);
-      limb(elbow, end.clone().add(new THREE.Vector3(1.4, 0, -1)), 0.08, 0.032);
+      limb(start, elbow, 0.15 * k, 0.1 * k);
+      limb(elbow, end, 0.105 * k, 0.04 * k);
+      limb(elbow, end.clone().add(new THREE.Vector3(end.x * 0.12 + 0.5, -0.2, end.z * 0.12 - 0.5)), 0.06 * k, 0.025 * k);
     }
     // sunlit outer cards on each tier's shell, fewer darker cards inside for depth
-    const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.76, 1.03]), n: lite ? 100 : 195 }));   // tufts close to a round shell; fewer and larger on small machines
-    const inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.15, 0.85]), n: lite ? 18 : 36 }));
-    T.pine = { parts: [wood, [cards(outer, 0, lite ? 0.88 : 0.64, 0, 0x4e5139, 5, 1.5), cards(inner, 0, 1.2, 0, 0x454833, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
+    const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.72, 1.06]), n: lite ? 74 : 152 }));   // tufts close to a round shell; fewer and larger on small machines
+    const inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.15, 0.85]), n: lite ? 12 : 17 }));
+    T.pine = { parts: [wood, [cards(outer, 0, lite ? 0.88 : 0.61, 0, 0x4e5139, 5, 1.5), cards(inner, 0, 1.2, 0, 0x454833, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
   }
   // olive
   {
@@ -234,7 +236,7 @@ function treeGeoms() {
         bl.push({ c, r: [rad * 1.15, rad * 0.88, rad * 1.15] });
       }
     }
-    T.plane = { parts: [wood, [cards(bl, 92, 0.94, 1, 0x666a48, 13)]], mats: ['bark', 'leaf'], r: 0.55 };
+    T.plane = { parts: [wood, [cards(bl, 92, 0.94, 1, 0x666a48, 13)]], mats: ['bark', 'leaf'], r: 0.55, pale: true };
   }
   // holm oak: several dark stems from one root, and a dense evergreen crown
   // that hangs almost to the scrub below it

@@ -484,8 +484,8 @@ export function leafMaterial() {
       // the sprig thins out towards its rim: from afar a card would otherwise
       // end in a hard scalloped edge, and the crown in a row of scallops
       if (mipLod > 0.2) { vec2 rim = abs(fract(vMapUv * 2.0) - 0.5) * 2.0; float out2 = dot(rim, rim);
-        float tear = leafHash(floor(vMapUv * 14.0 + fract(vLeafQ.yx * 0.11))) - 0.5, tear2 = leafHash(floor(vMapUv * 31.0) + 7.0) - 0.5;
-        diffuseColor.a *= 1.0 - 0.95 * smoothstep(0.10, 0.62, out2 + 0.55 * tear + 0.45 * tear2) * smoothstep(0.2, 2.2, mipLod);
+        float tear = leafHash(floor(vMapUv * 36.0 + fract(vLeafQ.yx * 0.11))) - 0.5, tear2 = leafHash(floor(vMapUv * 83.0) + 7.0) - 0.5;
+        diffuseColor.a *= 1.0 - 0.95 * smoothstep(0.02, 0.62, out2 + 0.6 * tear + 0.6 * tear2) * smoothstep(0.2, 2.2, mipLod);
         // the light side and the dark side of every sprig, lost when it is averaged
         diffuseColor.rgb *= 1.0 + calm * (0.05 * tear + 0.12 * tear2) * smoothstep(1.0, 4.0, mipLod); }
       // Leaves smaller than a pixel: a share of the pixels equal to their cover
@@ -499,7 +499,7 @@ export function leafMaterial() {
       diffuseColor.a = 1.0;
       // and what is left keeps the light and dark of needles over gaps, which
       // averaging had smoothed into cloth
-      { diffuseColor.rgb *= mix(1.0, 0.36 + 1.28 * speck, 0.34 * calm * smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.35 * smoothstep(3.0, 6.0, mipLod))); }
+      { diffuseColor.rgb *= mix(1.0, 0.36 + 1.28 * speck, 0.34 * calm * (vMapUv.x < 0.5 && vMapUv.y > 0.5 ? 0.3 : 1.0) * /* needles blend finer than leaves */ smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.35 * smoothstep(3.0, 6.0, mipLod))); }
       // the sheet's palest leaves would burn out in the sun
       { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb *= min(1.0, (0.13 + 0.5 * lum) / max(lum, 1e-3)); }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
