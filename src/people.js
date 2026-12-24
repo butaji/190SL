@@ -68,7 +68,10 @@ function cotton(m) {
         p += 0.03 * (vec3(cn(p * 7.0), cn(p * 7.0 + 9.0), cn(p * 7.0 + 21.0)) - 0.5);
         float a = cn(p * vec3(8.0, 13.0, 9.0)), b = cn(p * vec3(19.0, 27.0, 17.0) + 5.0);
         float crease = 1.0 - smoothstep(0.0, 0.22, abs(cn(p * vec3(5.0, 11.0, 6.0) + 40.0) - 0.5));
-        return a * 0.0085 + b * 0.0016 + crease * crease * 0.0016; }`)
+        // cloth pulled tight from the shoulder and the crook of the elbow: long
+        // creases that fan out along the sleeve
+        float pull = cn(vec3(p.x * 5.0 + p.y * 16.0, p.y * 6.0 - p.z * 20.0, p.z * 8.0) + 70.0), tight = 1.0 - smoothstep(0.0, 0.16, abs(pull - 0.5));
+        return a * 0.0095 + b * 0.0026 + crease * crease * 0.0022 + tight * tight * 0.0030; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 wq = vOP * 5200.0;
         diffuseColor.rgb *= 1.0 + 0.10 * clamp(1.0 - length(fwidth(wq)) * 0.7, 0.0, 1.0) * sin(wq.x + wq.z) * sin(wq.y);`)
@@ -76,21 +79,28 @@ function cotton(m) {
         float fold0 = crumple(vOP), fe = 0.0015;
         vec3 fg = (vec3(crumple(vOP + vec3(fe, 0, 0)), crumple(vOP + vec3(0, fe, 0)), crumple(vOP + vec3(0, 0, fe))) - fold0) / fe;
         vec3 fv = vNM * fg;
-        normal = normalize(normal - 0.5 * (fv - normal * dot(fv, normal)));
-        diffuseColor.rgb *= 0.90 + 11.0 * min(fold0, 0.0095);`);
+        normal = normalize(normal - 0.85 * (fv - normal * dot(fv, normal)));
+        diffuseColor.rgb *= 0.80 + 16.0 * min(fold0, 0.0125);`);
   };
   return m;
 }
+// Dark glass still mirrors the sky and the road ahead.
+const shades = (o) => { const m = new THREE.MeshPhysicalMaterial(o);
+  m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 3.0;'); };
+  m.customProgramCacheKey = () => 'shades'; return m; };
 let strands;
 function materials(silk) {
   strands ||= strandTexture();
   // soft light through skin: a little red at the shadow edge
   const skin = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.56, sheen: 0.12, sheenRoughness: 0.5, sheenColor: new THREE.Color(0.55, 0.2, 0.12) });
+  // sunlit road, bonnet and red leather throw light up under the chin and brow
+  skin.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= vec3(1.95, 1.72, 1.55);'); };
+  skin.customProgramCacheKey = () => 'skin-bounce';
   return {
     body: skin,
     fabric: cotton(new THREE.MeshStandardMaterial({ color: 0xcfccc6, vertexColors: true, roughness: 0.93, side: THREE.DoubleSide })),
     hair: new THREE.MeshStandardMaterial({ map: strands, vertexColors: true, roughness: 0.6, bumpMap: strands, bumpScale: 1.6, envMapIntensity: 0.6, alphaTest: 0.42, side: THREE.DoubleSide }),
-    lens: new THREE.MeshPhysicalMaterial({ color: 0x0b0a09, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: 0.97, side: THREE.DoubleSide }),
+    lens: shades({ color: 0x0b0a09, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true, opacity: 0.97, side: THREE.DoubleSide }),
     silk,
     frame: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.25, side: THREE.DoubleSide }),
   };

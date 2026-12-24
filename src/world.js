@@ -43,12 +43,12 @@ const SCRUB_GLSL = FOLIAGE + /* glsl */`
   vec4 scrub(vec2 q, float cell, float cover, vec3 sun, float leaves) {
     // bend the grid and gather the shrubs in thickets, so no rows show
     float w1 = pbN(q / cell * 0.55), w2 = pbN(q.yx / cell * 0.55 + 31.0);
-    vec2 g = q / cell + (vec2(w1, w2) - 0.5) * 1.7, id = floor(g), f = fract(g);
-    cover *= 0.62 + 0.8 * smoothstep(0.36, 0.6, pbFbm(q / cell * 0.21));
+    vec2 g = q / cell + (vec2(w1, w2) - 0.5) * 2.6, id = floor(g), f = fract(g);
+    cover *= 0.40 + 1.05 * smoothstep(0.34, 0.6, pbFbm(q / cell * 0.21));
     vec2 h = textureLod(tNoise, (id + 0.5) / 256.0, 0.0).ba, k = textureLod(tNoise, (id + 101.5) / 256.0, 0.0).ba;
-    float r = 0.34 + 0.20 * k.y, there = step(k.x, cover);
+    float r = 0.20 + 0.32 * k.y, there = step(k.x, cover);
     vec2 c = 0.5 + (h - 0.5) * (1.0 - 1.9 * r), d = (f - c) / r;
-    float wob = 0.5 + 0.6 * pbN(q / cell * 4.0) + 0.65 * leaves;
+    float wob = 0.25 + 0.75 * pbN(q / cell * 3.1) + 0.45 * pbN(q / cell * 9.0) + 0.65 * leaves;
     vec2 gx = dFdx(g), gy = dFdy(g);
     float px = sqrt(abs(gx.x * gy.y - gx.y * gy.x)), soft = 0.05 + px / r;
     float body = there * (1.0 - smoothstep(1.0 - soft, 1.0 + soft, length(d) / wob));
@@ -75,35 +75,38 @@ function terrainDetail(mat, desert) {
           float straw = smoothstep(0.50, 0.66, bkFbm(q / 240.0 + 11.0));
           float maquis = smoothstep(0.55, 0.72, bkFbm(q / 130.0 + 27.0));
           float slope = 1.0 - clamp(vGIN.y, 0.0, 1.0);
-          float bare = smoothstep(0.42, 0.6, slope * 1.1 + (big - 0.5) * 0.5);
+          float bare = smoothstep(${desert ? '0.42, 0.6' : '0.55, 0.75'}, slope * 1.1 + (big - 0.5) * 0.5);
           float fine = bkNoise(q / 6.0) * 0.6 + bkNoise(q / 1.7) * 0.4;
           vec3 base = diffuseColor.rgb;
           base *= mix(vec3(1.0), vec3(0.8, 0.85, 0.74), maquis * 0.55);
           base = mix(base, base * vec3(1.14, 1.04, 0.84), straw * 0.45);
-          base = mix(base, base * vec3(1.18, 0.92, 0.8), bare * 0.35);
+          base = mix(base, base * ${desert ? 'vec3(1.18, 0.92, 0.8)' : 'vec3(0.96, 0.90, 0.84)'}, bare * ${desert ? '0.35' : '0.6'});
           base = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.9);
           base *= 0.88 + 0.24 * fine;
           base *= mix(1.0, 0.86, smoothstep(40.0, 180.0, vGIW.y) * ${desert ? "0.0" : "1.0"});
-          float eye = distance(vGIW, cameraPosition), open = (1.0 - 0.6 * smoothstep(0.2, 0.5, slope)) * (1.0 - ws) * (1.0 - 0.7 * bare) * (1.0 - 0.6 * wr);
-          float thick = clamp(0.78 + 0.5 * maquis + 0.5 * (big - 0.5) - 0.4 * straw, 0.0, 1.0) * open;
+          float eye = distance(vGIW, cameraPosition), open = (1.0 - 0.25 * smoothstep(0.3, 0.6, slope)) * (1.0 - ws) * (1.0 - 0.35 * bare) * (1.0 - 0.45 * wr);
+          float thick = clamp(${desert ? '0.78' : '1.05'} + 0.5 * maquis + 0.5 * (big - 0.5) - ${desert ? '0.4' : '0.15'} * straw, 0.0, 1.0) * open;
           vec2 sq = q + vec2(0.37, 0.61) * vGIW.y * 0.6;
           float leaves = foliage(sq, 0.07);
           base *= mix(1.0, 0.62 + 0.76 * leaves, 0.75 * (1.0 - ws) * smoothstep(6.0, 30.0, eye));
           // painted shrubs only where they can be seen: far beyond the real ones
           vec4 low = vec4(0.0), tall = vec4(0.0);
-          if (eye > 108.0) {
-            low = scrub(sq, 2.6, thick * ${desert ? '0.35' : '0.8'}, giSun, leaves) * smoothstep(110.0, 260.0, eye) * (1.0 - 0.8 * smoothstep(0.12, 0.35, slope));
-            tall = scrub(sq + 71.0, 7.5, (0.25 + 0.75 * maquis) * open * ${desert ? '0.0' : '0.8'}, giSun, leaves) * smoothstep(240.0, 420.0, eye);
+          if (eye > ${desert ? '78.0' : '320.0'}) {
+            low = scrub(sq, 2.6, thick * ${desert ? '0.35' : '1.0'}, giSun, leaves) * smoothstep(${desert ? '80.0, 170.0' : '330.0, 700.0'}, eye) * (1.0 - ${desert ? '0.8' : '0.15'} * smoothstep(0.12, 0.35, slope));
+            tall = scrub(sq + 71.0, 7.5, (0.45 + 0.55 * maquis) * open * ${desert ? '0.0' : '0.8'}, giSun, leaves) * smoothstep(${desert ? '130.0, 260.0' : '420.0, 800.0'}, eye);
           }
-          float tuft = 0.3 + 1.4 * leaves;
+          vec3 tuft = vec3(0.3 + 1.4 * leaves);
           // each shrub has a lit and a shaded flank
           vec2 toSun = normalize(giSun.xz + 1e-4);
-          vec2 flank = 0.35 + 1.15 * smoothstep(-0.55, 0.65, vec2(dot(low.xy, toSun), dot(tall.xy, toSun)));
+          vec2 flank = 0.68 + 0.62 * smoothstep(-0.55, 0.65, vec2(dot(low.xy, toSun), dot(tall.xy, toSun)));
           base *= 1.0 - 0.28 * thick * smoothstep(60.0, 160.0, eye);
-          base *= 1.0 - 0.62 * max(low.w, tall.w);
+          base *= 1.0 - 0.34 * max(low.w, tall.w);
+          // holm oak, rosemary, broom, heather: no two bushes the same green
+          float kind = bkNoise(sq / 3.4) * 0.6 + bkNoise(sq / 11.0) * 0.4;
+          tuft *= mix(vec3(0.75, 0.86, 0.80), vec3(1.75, 1.55, 1.15), smoothstep(0.3, 0.72, kind));
           base = mix(base, vec3(${desert ? '0.13, 0.125, 0.075' : '0.046, 0.053, 0.028'}) * tuft * flank.x, low.z * 0.92);
           base = mix(base, vec3(0.036, 0.044, 0.023) * tuft * flank.y, tall.z * 0.92);
-          base *= 0.80;
+          base *= ${desert ? '0.80' : 'mix(0.80, 0.62, smoothstep(40.0, 160.0, eye))'};
           vec2 dome = low.xy + tall.xy;
           normal = normalize(normal + (viewMatrix * vec4(dome.x, 0.0, dome.y, 0.0)).xyz * 0.3 * smoothstep(0.1, 0.6, leaves));
           diffuseColor.rgb = base;
@@ -319,7 +322,7 @@ export class World {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position.array, col = new Float32Array(V * V * 3), uv = geo.attributes.uv.array, spl = new Float32Array(V * V * 3);
     const c = new THREE.Color();
-    const sand = new THREE.Color(0xd2c3a2), rock = new THREE.Color(0xbdb5a3), red = new THREE.Color(0xa5653f), dry = new THREE.Color(0x938a68), green = new THREE.Color(0x5f6446), dark = new THREE.Color(0x3f4533), dust = new THREE.Color(0xaaa089), straw = new THREE.Color(0xa99a74);
+    const sand = new THREE.Color(0xd2c3a2), rock = new THREE.Color(0xbdb5a3), red = new THREE.Color(0xa5653f), porphyry = new THREE.Color(0x9a664a), dry = new THREE.Color(0x938a68), green = new THREE.Color(0x5f6446), dark = new THREE.Color(0x3f4533), dust = new THREE.Color(0xaaa089), straw = new THREE.Color(0xa99a74);
     for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
       const k = j * V + i, x = -HALF + i * CELL, z = -HALF + j * CELL, y = hgt[k];
       pos[k * 3 + 1] = y;
@@ -331,7 +334,7 @@ export class World {
       c.copy(green).lerp(dry, clamp(0.5 + n1 * 1.4, 0, 1)).lerp(dark, clamp(n2 * 0.6, 0, 0.5)).lerp(straw, clamp(-n1 * 2 - 0.2, 0, 0.6));
       const coastD = coastZ(x) - z;
       const rockAmt = smooth(0.55, 0.95, slope);
-      c.lerp(coastD < 330 && noise(x / 400, 1) > -0.45 ? red : rock, rockAmt);
+      c.lerp(coastD < 330 && noise(x / 400, 1) > -0.45 ? porphyry : rock, rockAmt);
       if (y < 2.6) c.copy(sand).lerp(rock, smooth(0.3, 0.7, slope));
       if (y < 0.2) c.multiplyScalar(0.8);
       const dustAmt = rd[k] < ROAD_W + 4 ? 1 - smooth(ROAD_W + 1, ROAD_W + 4, rd[k]) : 0;

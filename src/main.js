@@ -1183,7 +1183,7 @@ function resize() {
   composer.setSize(renderer.domElement.width,renderer.domElement.height);
   optics.resize(upscale?meter.scale:1);
   // below the screen's own density, sharpen the upscaled image a little
-  grade.uniforms.sharp.value = output < devicePixelRatio - 0.2 ? clamp((devicePixelRatio - output) * 0.45, 0, 0.6) : 0;
+  grade.uniforms.sharp.value = output < devicePixelRatio - 0.2 ? clamp((devicePixelRatio - output) * 0.45, 0, 0.6) : activeTier === 'Low' ? 0 : 0.42;   // a lens this good leaves a crisp pixel
   grade.uniforms.px.value.set(1 / renderer.domElement.width, 1 / renderer.domElement.height);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 }

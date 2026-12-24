@@ -336,7 +336,11 @@ export function terrainMaterial() {
       const mat2 ROT = mat2(0.8, 0.6, -0.6, 0.8);
       vec3 two(sampler2D t, vec2 a, vec2 b, float k){ return mix(texture2D(t, a).rgb, texture2D(t, b).rgb, k); }`)
       .replace('#include <map_fragment>', `
-      vec2 ua = vTW.xz / 3.2, ub = ROT * vTW.xz / 11.0;
+      // on a slope seen from the road, a map laid from above smears into brush
+      // strokes: there the ground is read from the side, with a frayed boundary
+      vec2 flat2 = vTW.xz;
+      if (vTN.y + 0.16 * (pbN(vTW.xz * 0.9) - 0.5) < 0.83) flat2 = abs(vTN.x) > abs(vTN.z) ? vec2(vTW.z, vTW.y * 1.25 + vTW.x * 0.4) : vec2(vTW.x, vTW.y * 1.25 + vTW.z * 0.4);
+      vec2 ua = flat2 / 3.2, ub = ROT * flat2 / 11.0;
       float mixk = 0.35 + 0.3 * pbN(vTW.xz / 40.0);
       // steep faces: sample the rock from the side so it does not smear
       vec2 ur = abs(vTN.x) > abs(vTN.z) ? vec2(vTW.z, vTW.y) / 5.0 : vec2(vTW.x, vTW.y) / 5.0;
@@ -367,7 +371,7 @@ export function terrainMaterial() {
         float mat = (1.0 - wr) * (1.0 - ws) * (1.0 - 0.75 * smoothstep(0.6, 0.95, vSplat.x)) * (1.0 - smoothstep(70.0, 170.0, eyeD)) * smoothstep(0.55, 0.85, vTN.y);
         if (mat > 0.01) {
           float worn = ${lite ? 'mac' : 'pbN(vTW.xz * 0.45) * 0.6 + pbN(vTW.xz * 1.9) * 0.4'}, fresh = smoothstep(0.52, 0.75, pbN(vTW.xz * 0.21 + 9.0));
-          vec3 s = straw(vTW.xz) * mix(vec3(1.0), vec3(0.66, 0.83, 0.42), 0.75 * fresh);
+          vec3 s = straw(flat2) * mix(vec3(1.0), vec3(0.66, 0.83, 0.42), 0.75 * fresh);
           float shadeV = clamp(dot(vColor.rgb, vec3(0.3, 0.59, 0.11)) / 0.27, 0.35, 1.15);
           // (the vertex colour is multiplied in just after this, so take it out)
           diffuseColor.rgb = mix(diffuseColor.rgb, s * 1.9 * shadeV / max(vColor.rgb, vec3(0.04)), mat * (0.55 + 0.43 * smoothstep(0.3, 0.5, worn)));
@@ -401,7 +405,7 @@ export const LEAF_GAIN = 3.1;
 export function leafMaterial() {
   if (_leaf) return _leaf;
   const m = _leaf = new THREE.MeshStandardMaterial({ vertexColors: true, map: leafAtlas(), alphaTest: 0.31, side: THREE.DoubleSide, roughness: 0.8 });
-  m.color.setRGB(LEAF_GAIN * 0.99, LEAF_GAIN * 0.96, LEAF_GAIN * 1.42);
+  m.color.setRGB(LEAF_GAIN * 0.97, LEAF_GAIN * 0.96, LEAF_GAIN * 0.95);
   m.onBeforeCompile = (sh) => {
     sway(sh, 0.003);
     sh.uniforms.tNoise = { value: noiseTexture() };
@@ -432,7 +436,7 @@ export function leafMaterial() {
         float tear = leafHash(floor(vMapUv * 14.0 + fract(vLeafQ.yx * 0.11))) - 0.5, tear2 = leafHash(floor(vMapUv * 31.0) + 7.0) - 0.5;
         diffuseColor.a *= 1.0 - 0.95 * smoothstep(0.10, 0.62, out2 + 0.55 * tear + 0.45 * tear2) * smoothstep(0.2, 2.2, mipLod);
         // the light side and the dark side of every sprig, lost when it is averaged
-        diffuseColor.rgb *= 1.0 + (0.4 * tear + 0.45 * tear2) * smoothstep(1.0, 4.0, mipLod); }
+        diffuseColor.rgb *= 1.0 + (0.45 * tear + 0.5 * tear2) * smoothstep(1.0, 4.0, mipLod); }
       // Leaves smaller than a pixel: a share of the pixels equal to their cover
       // is kept, picked by a pattern fixed to the card, about a pixel fine. A
       // plain threshold melts the needles of a tuft into one scrap of paper.
@@ -444,7 +448,7 @@ export function leafMaterial() {
       diffuseColor.a = 1.0;
       // and what is left keeps the light and dark of needles over gaps, which
       // averaging had smoothed into cloth
-      { diffuseColor.rgb *= mix(1.0, 0.38 + 1.24 * speck, 0.8 * smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.6 * smoothstep(3.0, 6.0, mipLod))); }
+      { diffuseColor.rgb *= mix(1.0, 0.3 + 1.4 * speck, 0.8 * smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.35 * smoothstep(3.0, 6.0, mipLod))); }
       // the sheet's palest leaves would burn out in the sun
       { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb *= min(1.0, (0.13 + 0.5 * lum) / max(lum, 1e-3)); }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
@@ -463,7 +467,7 @@ export function leafMaterial() {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       // sky light filtering in, and sunlight coming through the leaves: a crown
       // glows yellow-green when the sun stands behind it
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * 2.3 * open * irradiance;
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * 1.05 * open * irradiance;
       reflectedLight.directDiffuse *= mix(0.30 + 0.27 * smoothstep(0.3, 1.0, leaves), 0.17 + 0.60 * open * open, close);
       // a low sun, or the moon, reaches only the outermost leaves
       reflectedLight.directDiffuse *= mix(0.4, 1.0, smoothstep(0.05, 0.4, leafSun.y) * smoothstep(0.4, 2.0, leafSunCol.g));
@@ -521,13 +525,13 @@ export function barkMaterial(plane = false) {
     const limb = !plane;
     sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
       vMapUv = vec2(atan(position.z, position.x) * 0.3183, position.y / 1.9);
-      vNormalMapUv = vMapUv; vBarkQ = vec2(position.x + position.z, position.y) + fract(instanceMatrix[3].xz * 0.137) * 30.0;
+      vNormalMapUv = vMapUv; vBarkP = position; vBarkQ = vec2(position.x + position.z, position.y) + fract(instanceMatrix[3].xz * 0.137) * 30.0;
       vLimb = ${limb ? 'smoothstep(0.62, 0.95, length(position.xz) - 0.03 * max(position.y, 0.0))' : '0.0'};`)
-      .replace('#include <common>', '#include <common>\nvarying vec2 vBarkQ; varying float vLimb;');
+      .replace('#include <common>', '#include <common>\nvarying vec2 vBarkQ; varying float vLimb; varying vec3 vBarkP;');
     sh.uniforms.tNoise = { value: noiseTexture() };
     // long plates and dark fissures, weathered grey over the brown; a second
     // reading of the scan at another scale hides its repeat
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBarkQ; varying float vLimb;' + NOISE)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBarkQ; varying float vLimb; varying vec3 vBarkP;' + NOISE)
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(/normalScale/g, '(normalScale * (1.0 - 0.9 * vLimb))'))
       .replace('#include <map_fragment>', `#include <map_fragment>
       { vec3 other = texture2D(map, vMapUv * vec2(1.0, 0.37) + vec2(0.31, 0.17)).rgb;
@@ -541,7 +545,9 @@ export function barkMaterial(plane = false) {
         float plates = pbN(vBarkQ * vec2(9.0, 2.2)), old = pbN(vBarkQ * vec2(1.6, 0.7) + 5.0);
         #ifdef PLANE_BARK
           // plane trees shed: cream, olive and grey patches with crisp edges
-          float shed = pbN(vBarkQ * vec2(3.4, 2.1)) * 0.7 + pbN(vBarkQ * 7.0) * 0.3;
+          // measured round the trunk; along x+z one side of it showed bars
+          vec2 girth = vec2(length(vBarkP.xz) < 1.0 ? atan(vBarkP.z, vBarkP.x) * 0.42 : vBarkP.x - vBarkP.z, vBarkP.y) + vBarkQ - vec2(vBarkP.x + vBarkP.z, vBarkP.y);
+          float shed = pbN(girth * vec2(3.6, 1.9)) * 0.62 + pbN(girth * vec2(8.0, 6.0)) * 0.38;
           vec3 skin = mix(vec3(0.60, 0.55, 0.40), vec3(0.34, 0.35, 0.24), smoothstep(0.46, 0.52, shed));
           skin = mix(skin, vec3(0.27, 0.25, 0.21), smoothstep(0.58, 0.63, shed));
           diffuseColor.rgb = skin * (0.6 + 2.2 * g);

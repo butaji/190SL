@@ -331,6 +331,10 @@ maps from the original JPGs. Colour maps use ETC1S and data maps use linear UAST
   road keeps 10 to 20 % of the brightness of a sunlit one (`SKY_FILL` in `src/sky.js`).
   `strawTexture` in `src/pbr.js` draws the summer verge, and the grass blades and lavender
   bushes in `src/scenery.js` are modelled stem by stem near the car.
+- **Maquis and shutters:** `plantMaquis` in `src/scenery.js` covers the hills with standing
+  bushes; `louvred` and `glazed` draw the slatted shutters, lace curtains and old window
+  glass. Brightness, colour and texture of each were set against the same pieces cut from
+  street photographs.
 - **Walls, bark and poles:** `dryStone` and `rubble` in `src/scenery.js` lay the dry-stone
   walls block by block; `plateBark` in `src/pbr.js` draws the plated bark of old pines.
 - **Walkers:** `tools/walkers.py` dresses and rigs the CC0 human meshes in 1950s summer

@@ -21,7 +21,7 @@ function colorize(g, color) {
 }
 function clean(g) { // keep only position/normal/color so geometries merge
   const o = g.index ? g.toNonIndexed() : g;
-  for (const k of Object.keys(o.attributes)) if (!['position', 'normal', 'color'].includes(k)) o.deleteAttribute(k);
+  for (const k of Object.keys(o.attributes)) if (!['position', 'normal', 'color', 'pane'].includes(k)) o.deleteAttribute(k);
   return o;
 }
 function lumpy(g, amt, freq, seed = 0) {
@@ -126,14 +126,16 @@ function treeGeoms() {
   const T = {};
   // Italian cypress
   {
-    const prof = (t) => 0.95 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.05)), 0.7) * (1 - 0.55 * t) + 0.01;
+    // a dense flame about a quarter as wide as it is tall, fullest at a third
+    // of its height, as the old ones stand above Menton
+    const prof = (t) => 2.2 * Math.pow(t + 0.012, 0.36) * Math.pow(Math.max(0, 1 - t), 0.66) + 0.01;
     const pts = [];
     for (let i = 0; i <= 16; i++) { const t = i / 16; pts.push(new THREE.Vector2(prof(t) * 0.85, t * 10 + 0.8)); }
-    const c = lumpy(new THREE.LatheGeometry(pts, 10), 0.22, 1.3, 2);
+    const c = lumpy(new THREE.LatheGeometry(pts, 14), 0.05, 1.3, 2);
     const trunk = trunkGeo(0.1, 0.16, 1.2, 8, 0.25);
     // sprays rise from the trunk: cards hug the surface and stand near-vertical
-    const at = (r) => { const t = Math.pow(r(), 0.85) * 0.97, a = r() * Math.PI * 2, rr = prof(t) * (0.75 + r() * 0.35); return [new THREE.Vector3(Math.cos(a) * rr, t * 10 + 0.8, Math.sin(a) * rr), new THREE.Vector3(Math.cos(a), 0.25, Math.sin(a)).normalize()]; };
-    T.cypress = { parts: [[shrink(canopyAO(colorize(clean(c), 0x2c3a20), 1, 8), 0.55, 0.4)], [colorize(clean(trunk), 0x6b665c)], [cards([{ at, n: 260 }], 0, 0.78, 3, 0x343f2a, 3, 0.2, true)]], mats: ['core', 'bark', 'leaf'], r: 0.5 };
+    const at = (r) => { const t = Math.pow(r(), 0.85) * 0.97, a = r() * Math.PI * 2, rr = prof(t) * (0.80 + r() * 0.24) * (1 + 0.07 * Math.sin(a * 5 + t * 9)); return [new THREE.Vector3(Math.cos(a) * rr, t * 10 + 0.8, Math.sin(a) * rr), new THREE.Vector3(Math.cos(a), 0.25, Math.sin(a)).normalize()]; };
+    T.cypress = { parts: [[shrink(canopyAO(colorize(clean(c), 0x4a5a36), 1, 8), 0.86, 0.4)], [colorize(clean(trunk), 0x6b665c)], [cards([{ at, n: lite ? 380 : 620 }], 0, 0.72, 3, 0x55654a, 3, 0.25, true)]], mats: ['core', 'bark', 'leaf'], r: 0.5 };
   }
   // stone (umbrella) pine: flat-topped tiers of leaf cards on their shells.
   // No solid core: sky shows through, and branches read through the gaps.
@@ -181,7 +183,7 @@ function treeGeoms() {
     // sunlit outer cards on each tier's shell, fewer darker cards inside for depth
     const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.66, 1.1]), n: lite ? 78 : 128 }));   // fewer and larger on small machines
     const inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.3, 0.8]), n: lite ? 18 : 26 }));
-    T.pine = { parts: [wood, [cards(outer, 0, lite ? 1.12 : 0.92, 0, 0x59633f, 5, 1.5), cards(inner, 0, 1, 0, 0x4d5838, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
+    T.pine = { parts: [wood, [cards(outer, 0, lite ? 1.12 : 0.92, 0, 0x63654a, 5, 1.5), cards(inner, 0, 1, 0, 0x54573f, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
   }
   // olive
   {
@@ -461,9 +463,9 @@ export function buildScenery(world, scene) {
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
       g.setIndex(idx); g.computeVertexNormals(); return g;
     };
-    const g = build(mound(12, 5, 1)), fine = mound(lite ? 16 : 24, 5, 0.5, 0.06);
+    const g = build(mound(12, 5, 1)), fine = mound(lite ? 16 : 24, 5, lite ? 0.74 : 0.5, lite ? 0.85 : 0.06);
     // stems fan out from the heart of each bush, a flower head on every tip
-    for (let b = 0; b < 8; b++) for (let i = 0; i < (lite ? 36 : 120); i++) {
+    for (let b = 0; b < 8; b++) for (let i = 0; i < (lite ? 52 : 120); i++) {
       const z0 = -L / 2 + (b + 0.5) * BUSH, th = lr() * 6.283, tilt = Math.sqrt(lr()) * 1.25, dx = Math.cos(th) * Math.sin(tilt), dz = Math.sin(th) * Math.sin(tilt), dy = Math.cos(tilt);
       const len = 0.50 + 0.16 * lr() - 0.05 * tilt, f = lr() * 6.283, w = 0.0045, hw = 0.008 + 0.004 * lr(), h = 0.055 + 0.05 * lr(), o = fine.pos.length / 3, ax = Math.cos(f), az = Math.sin(f), t = 0.7 + 0.6 * lr();
       const at = (l) => [dx * l * 0.72, dy * l + 0.02, z0 + dz * l * 0.72], v = (l, k) => { const p = at(l); fine.pos.push(p[0] + ax * k, p[1], p[2] + az * k); };
@@ -706,6 +708,7 @@ transformed.xy *= mix(0.15, 1.0, smoothstep(${lite ? '12.0, 18.0' : '22.0, 32.0'
     });
   }
 
+  plantMaquis(world, scene, T.shrub.sprite, slopeAt, houses, fieldsAt, detailMeshes);
   buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, groves);
 
   // ---------- festoon lights + bunting in the square ----------
@@ -714,6 +717,36 @@ transformed.xy *= mix(0.15, 1.0, smoothstep(${lite ? '12.0, 18.0' : '22.0, 32.0'
   buildRoadside(world, scene, r, lights);
   buildCoastExtras(world, scene, r, port, lights);
   return { lights, houses, village, port, counts: Object.fromEntries(Object.entries(inst).map(([k, v]) => [k, v.length])), rows: rows.length, fields: rows.length ? rows.slice(0, 1) : [] };
+}
+
+// Maquis: on every photograph of these hills the slopes are covered with dark
+// bushes, thickest where a painted pattern smears worst. Standing cutouts, one
+// quad each, from beyond the modelled shrubs of the roadside to the skyline.
+function plantMaquis(world, scene, sprite, slopeAt, houses, fieldsAt, detailMeshes) {
+  const q = rng(6107), step = lite ? 8 : 5.2, half = world.size / 2 - 30, span = 190, chunks = new Map(), c = new THREE.Color();
+  for (let gx = -half; gx < half; gx += step) for (let gz = -half; gz < half; gz += step) {
+    const x = gx + (q() - 0.5) * step * 1.7, z = gz + (q() - 0.5) * step * 1.7, pick = q(), size = q(), tone = q();
+    const thicket = noise(x / 52 + 3, z / 52) * 0.65 + noise(x / 17, z / 17 + 8) * 0.45;
+    if (pick > 0.86 + 1.3 * thicket) continue;
+    const y = world.heightRaw(x, z);
+    if (y < 5 || slopeAt(x, z) > 1.5) continue;
+    const d = world.roadQuery(x, z).d;
+    if (d < 34 || fieldsAt.some(([a, b]) => Math.hypot(a - x, b - z) < 52) || houses.some((h) => Math.hypot(h.x - x, h.z - z) < Math.max(h.w, h.d) * 0.5 + 9)) continue;
+    const k = Math.floor(x / span) + ',' + Math.floor(z / span);
+    if (!chunks.has(k)) chunks.set(k, []);
+    chunks.get(k).push([x, y, z, (0.9 + 1.9 * size ** 2.2 + 0.7 * Math.max(0, thicket)) * (lite ? 1.35 : 1), tone]);
+  }
+  tmpQ.identity();
+  for (const list of chunks.values()) {
+    const m = new THREE.InstancedMesh(sprite.geo, sprite.mat, list.length);
+    list.forEach(([x, y, z, s, tone], i) => {
+      m.setMatrixAt(i, tmpM.compose(tmpP.set(x, y - 0.25 * s, z), tmpQ, tmpS.set(s * 1.15, s * (1.15 + 0.6 * tone), s)));
+      const v = 0.46 + 0.5 * ((tone * 7.3) % 1);   // holm oak, rosemary, broom: no two the same green
+      m.setColorAt(i, c.setRGB(v * (0.86 + 0.26 * tone), v, v * (1.05 - 0.15 * tone)));
+    });
+    m.layers.set(1); m.userData.limit = lite ? 420 : 760;
+    m.computeBoundingSphere(); scene.add(m); detailMeshes.push(m);
+  }
 }
 
 // Soft contact shadows under every tree (the sun's shadow map only reaches
@@ -828,7 +861,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
   grass.setAttribute('color',new THREE.Float32BufferAttribute(shades,3));
   grass.setAttribute('edge',new THREE.Float32BufferAttribute(edges,2));
   grass.computeVertexNormals();
-  const bladeMat = new THREE.MeshStandardMaterial({side:THREE.DoubleSide,vertexColors:true,roughness:.94});
+  const bladeMat = new THREE.MeshStandardMaterial({side:THREE.DoubleSide,color:0xf6eccb,vertexColors:true,roughness:.94});
   bladeMat.onBeforeCompile = sh => {
     sway(sh,.046);
     sh.vertexShader = 'attribute vec2 edge;\n' + sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -1020,12 +1053,57 @@ function weathered(m, tiles) {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))) * vec3(1.02, 1.0, 0.86), 0.45 * lichen + 0.15);` : `
         vec2 wp = vec2(vAge.x + vAge.z * 0.83, vAge.y);
         float cloud = an(wp * 0.33) * 0.6 + an(wp * 1.3 + 4.0) * 0.4, streak = an(vec2(wp.x * 5.2, wp.y * 0.28)) * an(vec2(wp.x * 1.1, wp.y * 0.5) + 7.0);
-        diffuseColor.rgb *= 0.86 + 0.26 * cloud;
+        // thrown stucco: grains of sand and trowel swirls, down to a pixel fine
+        float gpx = length(fwidth(wp)), grain = (an(wp * 9.0) - 0.5) * 0.30 + (an(wp * 27.0) - 0.5) * 0.34 * (1.0 - smoothstep(0.02, 0.05, gpx)) + (an(wp * 85.0) - 0.5) * 0.44 * (1.0 - smoothstep(0.006, 0.016, gpx));
+        diffuseColor.rgb *= (0.56 + 0.26 * cloud) * (1.0 + grain);
         diffuseColor.rgb *= 1.0 - 0.42 * smoothstep(0.22, 0.62, streak);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.34))) * vec3(1.04, 1.0, 0.93), 0.35 * smoothstep(0.55, 0.8, cloud));`));
   };
   m.customProgramCacheKey = () => 'aged' + tiles;
   return m;
+}
+
+// Persiennes: a frame, a middle rail and tilted slats, each catching the light
+// on its upper face and shading the one below.
+const PANE = (sh) => {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 pane; varying vec3 vPane;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPane = pane;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPane;\nfloat phash(float n) { return fract(sin(n * 91.7) * 4373.1); }');
+};
+function louvred(m) {
+  m.onBeforeCompile = (sh) => { PANE(sh);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      if (vPane.z > 1.5) {
+        vec2 p = vec2(abs(vPane.x - 0.5) * 0.48, vPane.y * 1.36), w = fwidth(vPane.xy) * vec2(0.48, 1.36) + 1e-4;
+        float side = smoothstep(0.182 - w.x, 0.182 + w.x, p.x);
+        float rail = max(max(1.0 - smoothstep(0.075 - w.y, 0.075 + w.y, p.y), smoothstep(1.285 - w.y, 1.285 + w.y, p.y)), 1.0 - smoothstep(0.04 - w.y, 0.04 + w.y, abs(p.y - 0.62)));
+        float s = fract(p.y / 0.042), slat = mix(0.30, 1.12, smoothstep(0.10, 0.34, s)) * (1.0 - 0.25 * smoothstep(0.7, 1.0, s));
+        slat = mix(slat, 0.83, smoothstep(0.35, 0.9, w.y / 0.042));
+        float frame = max(side, rail), seam = 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.006 + w.x, abs(p.x - 0.182))) * (1.0 - rail);
+        diffuseColor.rgb *= mix(slat, 1.04, frame) * seam * (0.9 + 0.2 * phash(floor(p.y / 0.042)));
+      }`);
+  };
+  m.customProgramCacheKey = () => 'louvred'; return m;
+}
+// Old window glass over a dim room: lace half drawn at the sides, and a sky
+// that bends a little differently in every pane.
+function glazed(m) {
+  m.onBeforeCompile = (sh) => { PANE(sh);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 pq = vPane.xy; float id = vPane.z, lace = 0.0;
+      if (id > 0.0) {
+        float drawn = 0.10 + 0.30 * phash(id) * step(0.25, phash(id + 3.0)), edge = abs(pq.x - 0.5) + 0.035 * pq.y * sin(pq.y * 3.0 + id * 20.0);
+        lace = smoothstep(0.5 - drawn - 0.012, 0.5 - drawn + 0.012, edge);
+        float folds = 0.72 + 0.28 * sin(pq.x * 75.0 + 2.0 * sin(pq.y * 4.0 + id * 9.0));
+        vec3 room = mix(vec3(0.030, 0.027, 0.023), vec3(0.085, 0.072, 0.055), smoothstep(0.9, 0.0, pq.y));
+        diffuseColor.rgb = mix(room, vec3(0.42, 0.40, 0.35) * folds * (0.55 + 0.45 * (1.0 - pq.y)), lace * 0.85);
+      }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if (vPane.z > 0.0) { vec2 cell = floor(vec2(vPane.x * 2.0, vPane.y * 3.0)); float k = cell.x * 3.0 + cell.y + vPane.z * 40.0;
+        normal = normalize(normal + 0.05 * vec3(phash(k) - 0.5, phash(k + 7.0) - 0.5, 0.0) + 0.012 * vec3(sin(vPane.y * 17.0 + k), sin(vPane.x * 13.0 + k), 0.0)); }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      if (vPane.z > 0.0) reflectedLight.indirectSpecular *= 3.6;`);
+  };
+  m.customProgramCacheKey = () => 'glazed'; return m;
 }
 
 function buildHouses(world, scene, houses, r) {
@@ -1034,10 +1112,16 @@ function buildHouses(world, scene, houses, r) {
   // allocating and merging tens of thousands of full geometries.
   const fittings=new Map(), unitBox=new THREE.BoxGeometry(), flower=new THREE.IcosahedronGeometry(1);
   const matrix=new THREE.Matrix4(), tint=new THREE.Color();
-  const detail = rng(1753), garden = rng(8652);
+  const detail = rng(1753), garden = rng(8652), detail2 = rng(3391);
+  // where a point lies on a window or a shutter (0..1 each way), and which one
+  const pane = (g, w, h, x0, id) => {
+    const p = g.attributes.position, n = g.attributes.normal, a = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) { a[i * 3] = (p.getX(i) - x0) / w + 0.5; a[i * 3 + 1] = p.getY(i) / h + 0.5; a[i * 3 + 2] = Math.abs(n.getZ(i)) > 0.5 ? id : -1; }
+    g.setAttribute('pane', new THREE.BufferAttribute(a, 3));
+  };
   // sun-faded limewash, old mixed tiles and chalky shutter paint
   const wallCols = [0xdcbd97, 0xe6d0b2, 0xebe2cd, 0xd6b3a0, 0xe4d2ae, 0xe2d7c2, 0xcfb996, 0xeae4d8];
-  const shutCols = [0x8398a8, 0x93a08c, 0x6f8b8a, 0x6a8296, 0x9a95a6, 0x7b8468, 0xaaa07c, 0x8f6c60];
+  const shutCols = [0x8398a8, 0x93a08c, 0x6f8b8a, 0x6a8296, 0x9a95a6, 0x7b8468, 0xaaa07c, 0x4f6d58];
   const roofCols = [0xb58a74, 0xc49c82, 0xa97e6a, 0xc2a48a, 0xa58574];
   const lit = [];
   for (const h of houses) {
@@ -1200,7 +1284,8 @@ function buildHouses(world, scene, houses, r) {
         const sh1 = new THREE.BoxGeometry(0.48, 1.36, 0.06), sh2 = sh1.clone();
         const open = r() < 0.78;
         sh1.translate(open ? -0.72 : -0.23, 0, open ? 0.06 : 0.1); sh2.translate(open ? 0.72 : 0.23, 0, open ? 0.06 : 0.1);
-        const isLit = r() < 0.45;
+        const isLit = r() < 0.45, seed = 0.02 + 0.96 * detail2();
+        pane(win, 0.9, 1.3, 0, seed); pane(sh1, 0.48, 1.36, open ? -0.72 : -0.23, 2); pane(sh2, 0.48, 1.36, open ? 0.72 : 0.23, 2);
         (isLit ? winLit : winDark).push(place(colorize(clean(win), isLit ? 0x485058 : 0x1d2226)));
         if (open) {
           // Recessed casements, kept in the existing merged trim batch.
@@ -1234,17 +1319,14 @@ function buildHouses(world, scene, houses, r) {
         const sill = boxUV(colorize(clean(new THREE.BoxGeometry(1.3, 0.09, 0.2).translate(0, -0.78, 0.04)), 0xe6dcc8), 2.6);
         walls.push(place(sur), place(sill));
         shutters.push(place(colorize(clean(sh1), sc)), place(colorize(clean(sh2), sc)));
-        const slat = new THREE.Color(sc).multiplyScalar(0.59).getHex();
-        for (const sign of [-1,1]) {
-          const x = sign*(open ? 0.72 : 0.23), z = open ? 0.099 : 0.139;
-          for (const v of [-0.54,0,0.54]) trim(0.44,0.052,0.025,x,v,z,slat);
-        }
         if (isLit && lit.length < 2000) lit.push(new THREE.Vector3(h.x, y, h.z));
       }
     }
   }
   const mk = (arr, mat, shadow = true) => {
     if (!arr.length) return null;
+    // plain parts merged with windows or shutters carry an empty `pane`
+    if (arr.some((g) => g.attributes.pane)) for (const g of arr) if (!g.attributes.pane) g.setAttribute('pane', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3));
     const g = mergeGeometries(arr);
     const mesh = new THREE.Mesh(g, mat);
     mesh.castShadow = shadow; mesh.receiveShadow = true;
@@ -1274,7 +1356,7 @@ function buildHouses(world, scene, houses, r) {
     if (!blocks.has(key)) blocks.set(key,[]);
     blocks.get(key).push(part);
   }
-  const wood = new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.7});
+  const wood = louvred(new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.7}));
   world.trim=[];
   const enamel=new THREE.MeshStandardMaterial({roughness:.7});
   for(const group of fittings.values()) for(const [shape,data] of group) {
@@ -1297,8 +1379,8 @@ function buildHouses(world, scene, houses, r) {
     trim.layers.set(1);
     world.trim.push(trim);
   }
-  mk(winDark, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.3 }), false);
-  const litMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, emissive: 0xffb060, emissiveIntensity: 0 });
+  mk(winDark, glazed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12 })), false);
+  const litMat = glazed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, emissive: 0xffb060, emissiveIntensity: 0 }));
   mk(winLit, litMat, false);
   world.nightMats.push((night) => { litMat.emissiveIntensity = night * 2.2; litMat.color.setScalar(1 - night * 0.6); });
   return { windows: lit };

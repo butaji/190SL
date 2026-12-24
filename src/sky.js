@@ -65,7 +65,7 @@ export class DaySky {
         }`)
       .replace('gl_FragColor = vec4( retColor, 1.0 );', `
         // after dusk the model turns brown: a moonlit sky is a deep, dim blue
-        retColor = mix(retColor, mix(vec3(0.020,0.030,0.062),vec3(0.005,0.009,0.026),pow(clamp(direction.y,0.0,1.0),0.5)), 1.0-smoothstep(-0.2,-0.06,vSunDirection.y));
+        retColor = mix(retColor, mix(vec3(0.020,0.030,0.062),vec3(0.005,0.009,0.026),pow(clamp(direction.y,0.0,1.0),0.5)), 1.0-smoothstep(-0.15,-0.02,vSunDirection.y));
         float day = smoothstep(-0.09,0.18,vSunDirection.y);
         float rise = smoothstep(-0.05,0.36,direction.y);
         vec3 clearSky = mix(vec3(1.23,1.76,2.35),vec3(0.14,0.53,1.34),rise);
@@ -99,7 +99,7 @@ export class DaySky {
           float whiteness = smoothstep(.80,1.0,photo.r/max(photo.b,1e-3));
           float up1 = clamp(direction.y,0.,1.);
           vec3 azure = mix(vec3(.33,.77,1.72),vec3(.045,.21,.96),pow(up1,.42));
-          azure = mix(vec3(.90,1.28,1.85),azure,smoothstep(0.,.10,up1));
+          azure = mix(vec3(.55,.95,1.58),azure*.84,smoothstep(0.,.06,up1));
           azure += vec3(.42,.42,.38)*pow(max(cosTheta,0.),22.);
           photo = mix(photo,mix(azure,vec3(1.03,1.,.97)*dot(photo,vec3(.3,.5,.2))*1.6,whiteness*.7*smoothstep(.02,.22,up1)),daylight);
           float halo = pow(max(cosTheta,0.),90.);

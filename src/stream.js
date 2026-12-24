@@ -137,7 +137,7 @@ export function treeSprite(def) {
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=2;
   const mat=new THREE.MeshStandardMaterial({map,alphaTest:.35,alphaToCoverage:true,roughness:1});
-  if(cards.length) mat.color.setRGB(LEAF_GAIN*.99,LEAF_GAIN*.96,LEAF_GAIN*1.42);
+  if(cards.length) mat.color.setRGB(LEAF_GAIN*.97,LEAF_GAIN*.96,LEAF_GAIN*.95);
   mat.onBeforeCompile=sh=>{
     sh.uniforms.tNoise={value:noiseTexture()};
     sh.vertexShader='varying vec2 vLeafQ;\n'+sh.vertexShader.replace('#include <project_vertex>',`
@@ -148,7 +148,7 @@ export function treeSprite(def) {
       // a rounded crown: lit on the sun's side, darker on the other
       .replace('#include <defaultnormal_vertex>', `vec3 transformedNormal=normalize(normalMatrix*vec3(0.,1.,0.)*.75+vec3(position.x*${(1.5/width).toFixed(4)},0.,.35));`);
     // small mips lose thin leaves: give the cover back
-    sh.fragmentShader=('varying vec2 vLeafQ;\n'+sh.fragmentShader).replace('#include <common>','#include <common>\n'+FOLIAGE).replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.indirectDiffuse+=diffuseColor.rgb*.9*irradiance;').replace('#include <alphatest_fragment>',`
+    sh.fragmentShader=('varying vec2 vLeafQ;\n'+sh.fragmentShader).replace('#include <common>','#include <common>\n'+FOLIAGE).replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.indirectDiffuse+=diffuseColor.rgb*.42*irradiance;').replace('#include <alphatest_fragment>',`
       diffuseColor.a*=1.+.3*clamp(log2(length(fwidth(vMapUv))*180.),0.,3.);
       float leaves=foliage(vLeafQ,.1);
       diffuseColor.a*=mix(1.15,1.2*smoothstep(.02,.42,leaves),.8);
