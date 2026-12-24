@@ -394,7 +394,7 @@ export function terrainMaterial() {
             float gap = smoothstep(0.0, 0.16 + spx / size, b - a), h = fract(sin(dot(id, vec2(41.3, 289.1))) * 437.58);
             tone += (i == 0 ? 0.55 : 0.8) * keep * ((0.42 + 0.58 * gap) * (0.72 + 0.6 * h) * (1.0 - 0.45 * clamp(to.y, -0.6, 0.6)) - 0.92);
           }
-          det *= 1.0 + scree * clamp(tone + 0.28, -0.7, 1.2);
+          det *= 1.0 + scree * clamp(tone + 0.55, -0.6, 1.5);
         }
       }
       // crumbs of earth and gravel close to the eye, from the same scans
@@ -478,14 +478,14 @@ export function leafMaterial() {
       // a card seen edge-on is a smear, not a leaf: let it go
       vec3 cardN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
       diffuseColor.a *= smoothstep(0.08, 0.34, abs(dot(cardN, normalize(vViewPosition))));
-      diffuseColor.rgb *= mix(1.0, 0.82 + 0.36 * leaves, (1.0 - close) * calm);
+      diffuseColor.rgb *= mix(1.0, 0.90 + 0.20 * leaves, (1.0 - close) * calm);
       // the sprig thins out towards its rim: from afar a card would otherwise
       // end in a hard scalloped edge, and the crown in a row of scallops
       if (mipLod > 0.2) { vec2 rim = abs(fract(vMapUv * 2.0) - 0.5) * 2.0; float out2 = dot(rim, rim);
         float tear = leafHash(floor(vMapUv * 14.0 + fract(vLeafQ.yx * 0.11))) - 0.5, tear2 = leafHash(floor(vMapUv * 31.0) + 7.0) - 0.5;
         diffuseColor.a *= 1.0 - 0.95 * smoothstep(0.10, 0.62, out2 + 0.55 * tear + 0.45 * tear2) * smoothstep(0.2, 2.2, mipLod);
         // the light side and the dark side of every sprig, lost when it is averaged
-        diffuseColor.rgb *= 1.0 + calm * (0.3 * tear + 0.42 * tear2) * smoothstep(1.0, 4.0, mipLod); }
+        diffuseColor.rgb *= 1.0 + calm * (0.10 * tear + 0.26 * tear2) * smoothstep(1.0, 4.0, mipLod); }
       // Leaves smaller than a pixel: a share of the pixels equal to their cover
       // is kept, picked by a pattern fixed to the card, about a pixel fine. A
       // plain threshold melts the needles of a tuft into one scrap of paper.
@@ -517,7 +517,7 @@ export function leafMaterial() {
       // sky light filtering in, and sunlight coming through the leaves: a crown
       // glows yellow-green when the sun stands behind it
       reflectedLight.indirectDiffuse += diffuseColor.rgb * 1.05 * open * irradiance;
-      reflectedLight.directDiffuse *= mix(0.30 + 0.27 * mix(0.45, smoothstep(0.3, 1.0, leaves), calm), 0.17 + 0.60 * open * open, close);
+      reflectedLight.directDiffuse *= mix(0.30 + 0.27 * mix(0.45, smoothstep(0.3, 1.0, leaves), calm), 0.26 + 0.44 * open * open, close);
       // a low sun, or the moon, reaches only the outermost leaves
       reflectedLight.directDiffuse *= mix(0.4, 1.0, smoothstep(0.05, 0.4, leafSun.y) * smoothstep(0.4, 2.0, leafSunCol.g));
       reflectedLight.directSpecular *= 0.35; reflectedLight.indirectSpecular *= 0.35;
@@ -585,7 +585,7 @@ export function barkMaterial(plane = false) {
       .replace('#include <map_fragment>', `#include <map_fragment>
       { vec3 other = texture2D(map, vMapUv * vec2(1.0, 0.37) + vec2(0.31, 0.17)).rgb;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * other, ${plane ? '0.45' : '0.12'});
-        ${plane ? '' : '// seen across a road the plates run together; drawn at full strength they looked like a net\n        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * texture2D(map, vMapUv, 6.0).rgb, 0.35 + 0.35 * smoothstep(6.0, 30.0, length(vViewPosition)));'}
+        ${plane ? '' : '// seen across a road the plates run together; drawn at full strength they looked like a net\n        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * texture2D(map, vMapUv, 6.0).rgb, 0.48 + 0.27 * smoothstep(5.0, 20.0, length(vViewPosition)));'}
         // the branches: thin scaly bark, without the trunk's plates wrapped round them in rings
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vec3(0.40, 0.34, 0.285) * (0.6 + 0.8 * pbN(vBarkQ * vec2(14.0, 11.0))), vLimb);
         float g = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));

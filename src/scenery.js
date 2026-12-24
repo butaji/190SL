@@ -183,9 +183,9 @@ function treeGeoms() {
       limb(elbow, end.clone().add(new THREE.Vector3(1.4, 0, -1)), 0.08, 0.032);
     }
     // sunlit outer cards on each tier's shell, fewer darker cards inside for depth
-    const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.66, 1.1]), n: lite ? 78 : 128 }));   // fewer and larger on small machines
-    const inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.3, 0.8]), n: lite ? 18 : 26 }));
-    T.pine = { parts: [wood, [cards(outer, 0, lite ? 1.12 : 0.92, 0, 0x615d50, 5, 1.5), cards(inner, 0, 1, 0, 0x59564a, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
+    const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.76, 1.03]), n: lite ? 116 : 230 }));   // tufts close to a round shell; fewer and larger on small machines
+    const inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.3, 0.78]), n: lite ? 20 : 36 }));
+    T.pine = { parts: [wood, [cards(outer, 0, lite ? 0.88 : 0.64, 0, 0x615d50, 5, 1.5), cards(inner, 0, 0.9, 0, 0x59564a, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
   }
   // olive
   {

@@ -103,8 +103,8 @@ export class DaySky {
             +texture2D(noonMap,polar+vec2(-.0016,.0068)).rgb+texture2D(noonMap,polar+vec2(.0016,-.0068)).rgb;` : ''}
           float whiteness = smoothstep(.80,1.0,hue.r/max(hue.b,1e-3));
           float up1 = clamp(direction.y,0.,1.);
-          vec3 azure = mix(vec3(.33,.77,1.72),vec3(.045,.21,.96),pow(up1,.42));
-          azure = mix(vec3(.46,.88,1.60),azure*.84,smoothstep(0.,.05,up1));
+          vec3 azure = mix(vec3(.22,.66,1.70),vec3(.062,.29,1.16),pow(up1,.42));
+          azure = mix(vec3(.46,.88,1.60),azure*.90,smoothstep(0.,.05,up1));
           azure += vec3(.42,.42,.38)*pow(max(cosTheta,0.),22.);
           photo = mix(photo,mix(azure,vec3(1.03,1.,.97)*dot(photo,vec3(.3,.5,.2))*1.6,whiteness*.7*smoothstep(.02,.22,up1)),daylight);
           float halo = pow(max(cosTheta,0.),90.);
