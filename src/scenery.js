@@ -185,7 +185,7 @@ function treeGeoms() {
     // sunlit outer cards on each tier's shell, fewer darker cards inside for depth
     const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.66, 1.1]), n: lite ? 78 : 128 }));   // fewer and larger on small machines
     const inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.3, 0.8]), n: lite ? 18 : 26 }));
-    T.pine = { parts: [wood, [cards(outer, 0, lite ? 1.12 : 0.92, 0, 0x575b4b, 5, 1.5), cards(inner, 0, 1, 0, 0x494d40, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
+    T.pine = { parts: [wood, [cards(outer, 0, lite ? 1.12 : 0.92, 0, 0x615d50, 5, 1.5), cards(inner, 0, 1, 0, 0x59564a, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
   }
   // olive
   {
@@ -1628,7 +1628,7 @@ function buildRoadside(world, scene, r, lights) {
     const m = new THREE.Mesh(mergeGeometries(walls), detailMaterial('stone', { roughness: 0.95, normal: 1.2 }));
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
-    const bed = new THREE.Mesh(mergeGeometries(beds), detailMaterial('dry', { roughness: 0.97, normal: 1.3 }));
+    const bed = new THREE.Mesh(mergeGeometries(beds), detailMaterial('dry', { roughness: 0.97, normal: 0.25 }));
     bed.receiveShadow = true; scene.add(bed);
   }
   // Dry-stone walls hold the bank where the road is cut into the hill.

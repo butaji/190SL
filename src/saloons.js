@@ -19,7 +19,7 @@ const lensTexture = () => { const t = new THREE.CanvasTexture(canvasTex(128, 128
 export const lamp = standard({ map: lensTexture(), roughness: 0.08, metalness: 0.35, emissive: 0xffdd97 });
 export const tail = standard({ color: 0xaf1914, roughness: 0.3, emissive: 0xee2108 });
 const chrome = standard({ color: 0xd0d2d4, metalness: 0.95, roughness: 0.16 });
-const rubber = standard({ color: 0x191817, roughness: 0.92 });
+const rubber = standard({ color: 0x262422, roughness: 0.92 });
 const dark = standard({ color: 0x0b0b0b, roughness: 0.95 });
 const wheel = standard({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide });
 // window glass, set in a black rubber seal that follows the edge of every pane
@@ -100,7 +100,7 @@ function build(k) {
     const s = Math.cos(j / 8 * Math.PI / 2);
     rows.push(loop.map(([x, z], i) => {
       const [X, , Z] = rim[i], u = x * s, zz = Z * (1 - 0.02 * (1 - s));
-      return [X * s, top(Z) - 0.05 + 0.05 * Math.sqrt(1 - s ** 4) + 0.035 * (1 - u * u) * (1 - s) + wing(u, Z), zz];
+      return [X * s, top(Z) - 0.05 + 0.05 * Math.sqrt(1 - s ** 4) + 0.035 * (1 - u * u) * (1 - s * s) + wing(u, Z), zz];
     }));
   }
   out.paint.push(skin(rows, () => 'a').a);
@@ -131,14 +131,14 @@ function build(k) {
   }
   out.paint.push(cab.paint); out.glass.push(cab.glass);
   // wheels, arches, brightwork
-  const R = k.wheel, track = (z) => k.W - (k.skirt && z < 0 ? 0.30 : 0.145);
+  const R = k.wheel, track = (z) => k.W - (k.skirt && z < 0 ? 0.30 : 0.165);
   out.dark.push(plain(new THREE.BoxGeometry(k.W * 1.42, 0.28, k.L * 1.42), 0, 0.42, 0));
   // tyre, pressed steel disc and its slots turn together, one piece per axle
   const tinted = (g, hex) => { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
   for (const z of [k.f, k.r]) for (const s of [-1, 1]) {
     const axle = out[z > 0 ? 'axleF' : 'axleR'] ||= [];
     const tx = track(z), p = [[0.60, -0.076], [0.66, -0.083], [0.80, -0.088], [0.90, -0.084], [0.965, -0.066], [0.992, -0.045], [0.992, -0.021], [0.972, -0.019], [0.972, -0.013], [0.994, -0.011], [0.994, 0.011], [0.972, 0.013], [0.972, 0.019], [0.992, 0.021], [0.992, 0.045], [0.965, 0.066], [0.90, 0.084], [0.80, 0.088], [0.785, 0.0835], [0.77, 0.0875], [0.66, 0.083], [0.60, 0.076]].map(([a, b]) => new THREE.Vector2(a * R, b));
-    axle.push(tinted(plain(new THREE.LatheGeometry(p, 32).rotateZ(-Math.PI / 2 * s), s * tx, 0, 0), 0x1d1b19));
+    axle.push(tinted(plain(new THREE.LatheGeometry(p, 32).rotateZ(-Math.PI / 2 * s), s * tx, 0, 0), 0x4c4740));
     const d = [[0.0, 0.080], [0.20, 0.076], [0.24, 0.055], [0.50, 0.040], [0.57, 0.074], [0.62, 0.074]].map(([a, b]) => new THREE.Vector2(a * R, b));
     const disc = new THREE.LatheGeometry(d, 28).rotateZ(-Math.PI / 2 * s); 
     axle.push(tinted(plain(disc, s * tx, 0, 0), 0xb9b09a));
@@ -204,7 +204,7 @@ function build(k) {
 
 // Paint with the wheel openings cut out of it.
 function paint(color, k) {
-  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.07 });
+  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.035 });
   const R = k.wheel + 0.055, arch = (z, on) => `(${on ? '' : '9.0 + '}length(vec2(vSP.z - (${z.toFixed(3)}), max(0.0, vSP.y - ${k.wheel.toFixed(3)}))) - ${R.toFixed(3)})`;
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSP = position;');
@@ -220,7 +220,14 @@ function paint(color, k) {
         float lid = max(max(-bz, bx), 0.60 - vSP.y);
         seam = max(seam, (1.0 - smoothstep(0.003, 0.005 + fwidth(lid) * 0.9, abs(lid))) * min(1.0, 0.012 / max(fwidth(lid), 1e-4)) * step(0.5, vSP.y));
         diffuseColor.rgb *= mix(1.0, 0.32, seam) * mix(0.45, 1.0, smoothstep(0.0, 0.012, hole));
-        diffuseColor.rgb = mix(vec3(0.19, 0.16, 0.12), diffuseColor.rgb, 0.72 + 0.28 * smoothstep(0.25, 0.55, vSP.y));`);
+        diffuseColor.rgb = mix(vec3(0.19, 0.16, 0.12), diffuseColor.rgb, 0.72 + 0.28 * smoothstep(0.25, 0.55, vSP.y));`)
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+        { // polished cellulose shows the sky above and the sunlit road below, with
+          // the dark roadside between them; the pigment itself stays dull
+          float upW = (transpose(mat3(viewMatrix)) * reflect(-geometryViewDir, normal)).y;
+          float band = smoothstep(-0.10, 0.0, upW) * (1.0 - smoothstep(0.05, 0.20, upW));
+          clearcoatRadiance *= (1.0 - 0.55 * band) * mix(1.15, 1.9, smoothstep(0.0, 0.35, upW));
+          radiance *= 0.8; }`);
   };
   m.customProgramCacheKey = () => 'saloon' + k.L;
   return m;

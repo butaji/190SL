@@ -335,7 +335,7 @@ export class World {
       const rockAmt = smooth(0.55, 0.95, slope);
       c.lerp(coastD < 330 && noise(x / 400, 1) > -0.45 ? porphyry : rock, rockAmt);
       // between the bushes the coast shows its orange earth, not grey
-      if (!this.desert && coastD < 330) c.lerp(porphyry, 0.55 * smooth(0.22, 0.5, slope) * (1 - rockAmt));
+      if (!this.desert && coastD < 330) c.lerp(porphyry, (0.22 + 0.4 * smooth(0.22, 0.5, slope)) * (1 - rockAmt));
       if (y < 2.6) c.copy(sand).lerp(rock, smooth(0.3, 0.7, slope));
       if (y < 0.2) c.multiplyScalar(0.8);
       const dustAmt = rd[k] < ROAD_W + 4 ? 1 - smooth(ROAD_W + 1, ROAD_W + 4, rd[k]) : 0;
@@ -538,8 +538,13 @@ export class World {
           float depth = max(0.0, -ground);
           float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
           vec3 R = reflect(-V, N);
-          vec3 refl = mix(horizonCol, skyCol, smoothstep(0.0, 0.5, R.y));
-          vec3 deep = vec3(0.01, 0.07, 0.16), mid = vec3(0.02, 0.24, 0.36), shallow = vec3(0.12, 0.62, 0.62);
+          // far off the waves are finer than a pixel, but their faces still lean
+          // towards us: the sea there mirrors the blue sky well above the horizon,
+          // and lets more of its own dark blue through than a flat mirror would
+          float day = smoothstep(0.08, 0.4, lightDir.y), chop = smoothstep(60.0, 500.0, dist) * day;
+          fres = min(fres, mix(1.0, 0.62, chop));
+          vec3 refl = mix(horizonCol, skyCol * mix(vec3(1.0), vec3(0.78, 1.0, 1.22), chop), max(smoothstep(0.0, 0.5, R.y), 0.92 * chop));
+          vec3 deep = vec3(0.008, 0.055, 0.19), mid = vec3(0.015, 0.18, 0.34), shallow = vec3(0.12, 0.62, 0.62);
           vec3 water = mix(shallow, mid, smoothstep(0.5, 6.0, depth));
           water = mix(water, deep, smoothstep(6.0, 30.0, depth));
           vec3 sand = vec3(0.75, 0.68, 0.52);
@@ -560,7 +565,7 @@ export class World {
           float foamBand = (1.0-smoothstep(.12,1.6+.24*sin(time+vn(vW.xz*.2)*5.),depth)) * (0.55 + 0.45*sin(time*1.6 - depth*4.0 + vn(vW.xz*0.3)*6.0));
           float foamTex = vn(vW.xz*2.0 + time*0.3) * vn(vW.xz*0.7 - time*0.2);
           col = mix(col, vec3(0.95) * (lightCol*0.6 + skyCol*0.4) * ambient, clamp(foamBand * (0.4 + foamTex*1.4), 0.0, 0.9) * step(0.02, depth));
-          float f = 1.0 - exp(-pow(fogDensity * dist, 2.0));
+          float f = (1.0 - exp(-pow(fogDensity * dist, 2.0))) * mix(1.0, 0.27, day);   // a crisp horizon in clear air
           float towards = smoothstep(-0.1, 1.0, dot(-V, lightDir));
           vec3 aerial = mix(fogCol * vec3(0.9, 0.97, 1.1), fogCol * vec3(1.1, 0.99, 0.86), towards);
           col = mix(col, aerial, f);

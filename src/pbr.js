@@ -394,7 +394,7 @@ export function terrainMaterial() {
             float gap = smoothstep(0.0, 0.16 + spx / size, b - a), h = fract(sin(dot(id, vec2(41.3, 289.1))) * 437.58);
             tone += (i == 0 ? 0.55 : 0.8) * keep * ((0.42 + 0.58 * gap) * (0.72 + 0.6 * h) * (1.0 - 0.45 * clamp(to.y, -0.6, 0.6)) - 0.92);
           }
-          det *= 1.0 + scree * clamp(tone, -0.75, 0.9);
+          det *= 1.0 + scree * clamp(tone + 0.28, -0.7, 1.2);
         }
       }
       // crumbs of earth and gravel close to the eye, from the same scans
@@ -573,7 +573,7 @@ export function barkMaterial(plane = false) {
   m.onBeforeCompile = (sh) => {
     const limb = !plane;
     sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-      vMapUv = vec2(atan(position.z, position.x) * 0.3183, position.y / 1.9);
+      vMapUv = vec2(atan(position.z, position.x) * ${plane ? '0.3183' : '0.47746'}, position.y / 1.6);
       vNormalMapUv = vMapUv; vBarkP = position; vBarkQ = vec2(position.x + position.z, position.y) + fract(instanceMatrix[3].xz * 0.137) * 30.0;
       vLimb = ${limb ? 'smoothstep(0.62, 0.95, length(position.xz) - 0.03 * max(position.y, 0.0))' : '0.0'};`)
       .replace('#include <common>', '#include <common>\nvarying vec2 vBarkQ; varying float vLimb; varying vec3 vBarkP;');
@@ -585,6 +585,7 @@ export function barkMaterial(plane = false) {
       .replace('#include <map_fragment>', `#include <map_fragment>
       { vec3 other = texture2D(map, vMapUv * vec2(1.0, 0.37) + vec2(0.31, 0.17)).rgb;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * other, ${plane ? '0.45' : '0.12'});
+        ${plane ? '' : '// seen across a road the plates run together; drawn at full strength they looked like a net\n        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * texture2D(map, vMapUv, 6.0).rgb, 0.35 + 0.35 * smoothstep(6.0, 30.0, length(vViewPosition)));'}
         // the branches: thin scaly bark, without the trunk's plates wrapped round them in rings
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vec3(0.40, 0.34, 0.285) * (0.6 + 0.8 * pbN(vBarkQ * vec2(14.0, 11.0))), vLimb);
         float g = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));

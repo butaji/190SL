@@ -339,6 +339,8 @@ maps from the original JPGs. Colour maps use ETC1S and data maps use linear UAST
   pixel fine along and across the view; loose stones lie on the verges, lavender rows end in
   flower heads (`lavenderHedge`), plaster follows each wall and roofs show their canal tiles.
   Chrome and paint mirror the ground where the ray really meets it.
+- **Sea:** far out the wave faces mirror the blue sky above the horizon rather than its
+  pale rim (`chop` in `src/world.js`), so the water ends in a dark, crisp line on a clear day.
 - **Red coast:** banks near the sea are loose orange stone, drawn in the terrain shader
   (`scree` in `src/pbr.js`), and the boulders on them are porphyry, not limestone.
 - **Walls, bark and poles:** `dryStone` and `rubble` in `src/scenery.js` lay the dry-stone
