@@ -20,7 +20,7 @@ export const lamp = standard({ map: lensTexture(), roughness: 0.08, metalness: 0
 export const tail = standard({ color: 0xaf1914, roughness: 0.3, emissive: 0xee2108 });
 const chrome = standard({ color: 0xd0d2d4, metalness: 0.95, roughness: 0.16 });
 const rubber = standard({ color: 0x262422, roughness: 0.92 });
-const dark = standard({ color: 0x0b0b0b, roughness: 0.95 });
+const dark = standard({ color: 0x0b0b0b, roughness: 0.95, side: THREE.DoubleSide });
 const wheel = standard({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide });
 // window glass, set in a black rubber seal that follows the edge of every pane
 const glass = standard({ color: 0x141c1e, roughness: 0.05, metalness: 0.2, side: THREE.DoubleSide, transparent: true, opacity: 0.7 });
@@ -49,7 +49,7 @@ let made = 0;
 const KINDS = {
   berline: { L: 2.0, W: 0.76, f: 1.20, r: -1.12, sq: 3.6, wheel: 0.305,
     top: [[-2, 0.66], [-1.75, 0.84], [-1.1, 0.95], [0.6, 0.95], [1.3, 0.90], [1.75, 0.80], [2, 0.62]],
-    cab: { z0: -1.28, z1: 0.72, w: 0.665, rf: 0.44, rr: 0.56, h: 1.44, tum: 0.12, sq: 4.2 } },
+    cab: { z0: -1.36, z1: 0.74, w: 0.675, rf: 0.36, rr: 0.40, h: 1.47, tum: 0.11, sq: 4.6 } },
   fastback: { L: 2.35, W: 0.88, f: 1.52, r: -1.45, sq: 3.0, wheel: 0.335, skirt: true,
     top: [[-2.35, 0.60], [-1.9, 0.80], [-1.2, 0.93], [0.6, 0.92], [1.4, 0.82], [2.0, 0.66], [2.35, 0.46]],
     cab: { z0: -1.70, z1: 0.92, w: 0.76, rf: 0.62, rr: 0.98, h: 1.44, tum: 0.17, sq: 3.6 } },
@@ -133,6 +133,20 @@ function build(k) {
   // wheels, arches, brightwork
   const R = k.wheel, track = (z) => k.W - (k.skirt && z < 0 ? 0.30 : 0.165);
   out.dark.push(plain(new THREE.BoxGeometry(k.W * 1.42, 0.28, k.L * 1.42), 0, 0.42, 0));
+  { // the floor: without it the sun falls through the open shell onto the road
+    // (and a deck half way up, whose shadow covers the gap along the floor's edge)
+    const p = []; for (const [ring, f] of [[rows[0], 0.995], [rows[5], 0.985]]) for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length], y = Math.min(a[1], 0.60) + 0.01; p.push(0, y, 0, a[0] * f, y, a[2] * f, b[0] * f, y, b[2] * f); }
+    const floor = new THREE.BufferGeometry(); floor.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); floor.computeVertexNormals(); out.dark.push(floor);
+  }
+  // the wheel wells: a dark half drum over each wheel, closed towards the middle
+  const flank = (z) => k.W * 0.915 * Math.max(0, 1 - (Math.abs(z) / (k.L * 0.955)) ** k.sq) ** (1 / k.sq) - 0.012;
+  for (const z of k.skirt ? [k.f] : [k.f, k.r]) for (const s of [-1, 1]) {
+    const deep = 0.36, x1 = k.W * 0.955, drum = new THREE.CylinderGeometry(R + 0.05, R + 0.05, deep, 20, 1, true, 0, Math.PI).rotateZ(Math.PI / 2);
+    drum.translate(s * (x1 - deep / 2), R - 0.03, z); // never past the side of the body, which draws in towards the ends
+    { const q = drum.attributes.position; for (let i = 0; i < q.count; i++) q.setX(i, s * Math.min(Math.abs(q.getX(i)), flank(q.getZ(i)))); }
+    out.dark.push(plain(drum));
+    out.dark.push(plain(new THREE.PlaneGeometry(R * 2 + 0.1, R + 0.10).rotateY(Math.PI / 2), s * (x1 - deep), R + (R + 0.10) / 2 - 0.12, z));
+  }
   // tyre, pressed steel disc and its slots turn together, one piece per axle
   const tinted = (g, hex) => { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
   for (const z of [k.f, k.r]) for (const s of [-1, 1]) {
@@ -205,7 +219,7 @@ function build(k) {
 // Paint with the wheel openings cut out of it.
 function paint(color, k) {
   const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.035 });
-  const R = k.wheel + 0.055, arch = (z, on) => `(${on ? '' : '9.0 + '}length(vec2(vSP.z - (${z.toFixed(3)}), max(0.0, vSP.y - ${k.wheel.toFixed(3)}))) - ${R.toFixed(3)})`;
+  const R = k.wheel + 0.042, arch = (z, on) => `(${on ? '' : '9.0 + '}length(vec2(vSP.z - (${z.toFixed(3)}), max(0.0, vSP.y - ${(k.wheel - 0.03).toFixed(3)}))) - ${R.toFixed(3)})`;
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSP = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSP;')
@@ -240,7 +254,7 @@ export function saloon(kind, color) {
   for (const [name, g] of Object.entries(geo)) {
     const mesh = new THREE.Mesh(g, mats[name]);
     if (name.startsWith('axle')) { mesh.position.set(0, k.wheel, name === 'axleF' ? k.f : k.r); (group.userData.axles ||= []).push(mesh); group.userData.roll = k.wheel; }
-    mesh.castShadow = !['seat', 'figure', 'skinTone', 'plate', 'dark'].includes(name) && name !== 'lamp' && name !== 'tail' && name !== 'chrome'; mesh.receiveShadow = name === 'paint';
+    mesh.castShadow = !['seat', 'figure', 'skinTone', 'plate'].includes(name) && name !== 'lamp' && name !== 'tail' && name !== 'chrome'; mesh.receiveShadow = name === 'paint';
     group.add(mesh);
   }
   group.userData.half = { hw: k.W, hd: k.L };

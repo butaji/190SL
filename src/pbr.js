@@ -485,7 +485,7 @@ export function leafMaterial() {
         float tear = leafHash(floor(vMapUv * 14.0 + fract(vLeafQ.yx * 0.11))) - 0.5, tear2 = leafHash(floor(vMapUv * 31.0) + 7.0) - 0.5;
         diffuseColor.a *= 1.0 - 0.95 * smoothstep(0.10, 0.62, out2 + 0.55 * tear + 0.45 * tear2) * smoothstep(0.2, 2.2, mipLod);
         // the light side and the dark side of every sprig, lost when it is averaged
-        diffuseColor.rgb *= 1.0 + calm * (0.10 * tear + 0.26 * tear2) * smoothstep(1.0, 4.0, mipLod); }
+        diffuseColor.rgb *= 1.0 + calm * (0.05 * tear + 0.18 * tear2) * smoothstep(1.0, 4.0, mipLod); }
       // Leaves smaller than a pixel: a share of the pixels equal to their cover
       // is kept, picked by a pattern fixed to the card, about a pixel fine. A
       // plain threshold melts the needles of a tuft into one scrap of paper.
@@ -497,7 +497,7 @@ export function leafMaterial() {
       diffuseColor.a = 1.0;
       // and what is left keeps the light and dark of needles over gaps, which
       // averaging had smoothed into cloth
-      { diffuseColor.rgb *= mix(1.0, 0.36 + 1.28 * speck, 0.72 * calm * smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.35 * smoothstep(3.0, 6.0, mipLod))); }
+      { diffuseColor.rgb *= mix(1.0, 0.36 + 1.28 * speck, 0.58 * calm * smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.35 * smoothstep(3.0, 6.0, mipLod))); }
       // the sheet's palest leaves would burn out in the sun
       { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb *= min(1.0, (0.13 + 0.5 * lum) / max(lum, 1e-3)); }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
@@ -516,13 +516,13 @@ export function leafMaterial() {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       // sky light filtering in, and sunlight coming through the leaves: a crown
       // glows yellow-green when the sun stands behind it
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * 1.05 * open * irradiance;
-      reflectedLight.directDiffuse *= mix(0.30 + 0.27 * mix(0.45, smoothstep(0.3, 1.0, leaves), calm), 0.26 + 0.44 * open * open, close);
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * 1.24 * mix(0.75, open, 0.75) * irradiance;
+      reflectedLight.directDiffuse *= mix(0.31 + 0.12 * mix(0.45, smoothstep(0.3, 1.0, leaves), calm), 0.27 + 0.36 * open * open, close);
       // a low sun, or the moon, reaches only the outermost leaves
       reflectedLight.directDiffuse *= mix(0.4, 1.0, smoothstep(0.05, 0.4, leafSun.y) * smoothstep(0.4, 2.0, leafSunCol.g));
       reflectedLight.directSpecular *= 0.35; reflectedLight.indirectSpecular *= 0.35;
       // light wandering between the leaves reaches the ones in shade
-      reflectedLight.directDiffuse += diffuseColor.rgb * leafSunCol * 0.045 * max(leafSun.y, 0.0);
+      reflectedLight.directDiffuse += diffuseColor.rgb * leafSunCol * 0.075 * max(leafSun.y, 0.0);
       { vec3 L = normalize((viewMatrix * vec4(leafSun, 0.0)).xyz);
         float behind = max(0.0, -dot(normal, L)), through = pow(max(0.0, dot(-geometryViewDir, L)), 3.0);
         reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.15, 1.2, 0.45) * leafSunCol * (0.10 * behind * (1.0 + 1.5 * close) + 0.22 * through) * 0.26 * (0.4 + 0.8 * open); }`);

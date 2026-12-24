@@ -341,6 +341,8 @@ maps from the original JPGs. Colour maps use ETC1S and data maps use linear UAST
   Chrome and paint mirror the ground where the ray really meets it.
 - **Sea:** far out the wave faces mirror the blue sky above the horizon rather than its
   pale rim (`chop` in `src/world.js`), so the water ends in a dark, crisp line on a clear day.
+- **Other cars:** period proportions, closed wheel wells and a floor, so each one throws a
+  solid shadow (`src/saloons.js`).
 - **Red coast:** banks near the sea are loose orange stone, drawn in the terrain shader
   (`scree` in `src/pbr.js`), and the boulders on them are porphyry, not limestone.
 - **Walls, bark and poles:** `dryStone` and `rubble` in `src/scenery.js` lay the dry-stone

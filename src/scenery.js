@@ -183,9 +183,9 @@ function treeGeoms() {
       limb(elbow, end.clone().add(new THREE.Vector3(1.4, 0, -1)), 0.08, 0.032);
     }
     // sunlit outer cards on each tier's shell, fewer darker cards inside for depth
-    const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.76, 1.03]), n: lite ? 116 : 230 }));   // tufts close to a round shell; fewer and larger on small machines
-    const inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.3, 0.78]), n: lite ? 20 : 36 }));
-    T.pine = { parts: [wood, [cards(outer, 0, lite ? 0.88 : 0.64, 0, 0x615d50, 5, 1.5), cards(inner, 0, 0.9, 0, 0x59564a, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
+    const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.76, 1.03]), n: lite ? 100 : 195 }));   // tufts close to a round shell; fewer and larger on small machines
+    const inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.15, 0.85]), n: lite ? 18 : 36 }));
+    T.pine = { parts: [wood, [cards(outer, 0, lite ? 0.88 : 0.64, 0, 0x554f43, 5, 1.5), cards(inner, 0, 1.2, 0, 0x4d493e, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
   }
   // olive
   {
@@ -248,7 +248,7 @@ function treeGeoms() {
     }
     bl.push({ c: [0, 4.9, 0], r: [1.25, 0.95, 1.25] });
     const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.72, 1.1]), n: 62 })), inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.25, 0.7]), n: 10 }));
-    T.oak = { parts: [wood, [cards(outer, 0, 0.78, 3, 0x5a6044, 31, 1.3), cards(inner, 0, 0.95, 3, 0x33382a, 37, 1.3)]], mats: ['bark', 'leaf'], r: 0.35 };
+    T.oak = { parts: [wood, [cards(outer, 0, 0.78, 3, 0x5a6044, 31, 1.3), cards(inner, 0, 1.15, 3, 0x3b4131, 37, 1.3)]], mats: ['bark', 'leaf'], r: 0.35 };
   }
   // garrigue scrub
   {
@@ -879,7 +879,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
   const tm = new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.22, side: THREE.DoubleSide, roughness: 0.95 });
   // lit like the ground they grow from, whichever side faces the camera
   tm.onBeforeCompile = (sh) => { sway(sh, 0.035); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); };
-  const cA = new THREE.Color(0x7d7747), cB = new THREE.Color(0x525a33), cC = new THREE.Color(0xa39470), cG = new THREE.Color(0x4a6231), cc = new THREE.Color();
+  const cA = new THREE.Color(0x7f7143), cB = new THREE.Color(0x5e5b32), cC = new THREE.Color(0x9d8b61), cG = new THREE.Color(0x535d30), cc = new THREE.Color();
   chunked(tufts, tg, tm, (m, it, i) => {
     tmpQ.setFromEuler(tmpE.set((scatter() - 0.5) * 0.2, it.a, (scatter() - 0.5) * 0.2));
     m.setMatrixAt(i, tmpM.compose(tmpP.set(it.x, it.y - 0.05, it.z), tmpQ, tmpS.set(it.s * 1.2, it.s, it.s * 1.2)));
@@ -895,7 +895,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
     const a=th+(bladeRandom()-.5)*2.4, y=(.16+.36*bladeRandom()**1.4)*(1-out*.9), lean=(.12+.75*bladeRandom()**1.6)*y, f=bladeRandom()*6.283;
     const w=.0032+.0026*bladeRandom(), ex=-Math.sin(f)*w, ez=Math.cos(f)*w, pale=.75+.5*bladeRandom(), ear=bladeRandom()<.2;
     const at=t=>[x+Math.cos(a)*lean*t*t, y*(t-.18*t*t*lean/y), z+Math.sin(a)*lean*t*t];
-    const col=t=>[lerp(.20,1.30,t**.8)*pale, lerp(.17,1.16,t**.8)*pale, lerp(.10,.72,t**.8)*pale];
+    const col=t=>[lerp(.34,1.20,t**.8)*pale, lerp(.28,1.10,t**.8)*pale, lerp(.16,.66,t**.8)*pale];
     const put=(t,side,k)=>{ blades.push(...at(t)); edges.push(ex*side*k,ez*side*k); shades.push(...col(t)); };
     for (let j=0;j<rows;j++) {
       const t0=j/rows, t1=(j+1)/rows, k=t=>ear?(t<.7?.55:1.7*(t<1)):1-t**2.2;
@@ -1112,7 +1112,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
     tmpQ.setFromEuler(tmpE.set(r() * 3, r() * 6, r() * 3));
     const y = world.heightRaw(it.x, it.z) - it.s * 0.35;
     m.setMatrixAt(i, tmpM.compose(tmpP.set(it.x, y, it.z), tmpQ, tmpS.set(it.s * (1 + r() * 0.6), it.s * (0.55 + r() * 0.3), it.s * (1 + r() * 0.5))));
-    if (!world.desert && coastZ(it.x) - it.z < 330) m.setColorAt(i, cc.setRGB(0.70, 0.47, 0.33));
+    if (!world.desert && coastZ(it.x) - it.z < 330) m.setColorAt(i, cc.setRGB(0.78, 0.61, 0.47));
     else if (it.ledge) m.setColorAt(i, cc.setRGB(0.73,0.7,0.63));
     world.addObstacle && it.s > 0.9 && world.addObstacle({ x: it.x, z: it.z, r: it.s * 0.8 });
   }, true);

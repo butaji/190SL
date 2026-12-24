@@ -139,6 +139,8 @@ export class LensPass extends Pass {
           // photographs, the bare film curve left both ends grey.
           float y0 = dot(c, vec3(0.2126, 0.7152, 0.0722)), y1 = clamp(y0 * y0 / (y0 + 0.078 * punch + 1e-4) / (1.0 - 0.18 * punch), 0.0, 1.0);
           y1 = mix(y1, y1 * y1 * (3.0 - 2.0 * y1), 0.56 * punch);
+          // sunlit chalk, foam and cloud come close to paper white
+          y1 += 0.42 * punch * smoothstep(0.72, 0.90, y1) * (1.0 - y1);
           // on brightness alone: per channel it would push the greens and blues too far
           c = clamp(mix(vec3(y1), c * (y1 / max(y0, 0.001)), 1.0 - 0.14 * punch), 0.0, 1.0);
           // split toning: warm highlights, cooler shadows
