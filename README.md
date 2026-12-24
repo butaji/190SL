@@ -286,7 +286,7 @@ uses a brightness-adjusted 4096 px diffuse map, 2048 px OpenGL normal map and
 The desktop materials in `tex/hd/` include higher-resolution ground, rock,
 plaster, wall and roof maps from those scans. Additional CC0 assets from
 [Poly Haven](https://polyhaven.com) include sky panoramas adapted from
-`kloofendal_38d_partly_cloudy_puresky` and `qwantani_sunset_puresky`, a pine
+`kloofendal_43d_clear_puresky` and `qwantani_sunset_puresky`, a pine
 spray from `pine_tree_01` and a simplified mesh and maps from
 `coast_land_rocks_02`.
 
@@ -339,6 +339,8 @@ maps from the original JPGs. Colour maps use ETC1S and data maps use linear UAST
   pixel fine along and across the view; loose stones lie on the verges, lavender rows end in
   flower heads (`lavenderHedge`), plaster follows each wall and roofs show their canal tiles.
   Chrome and paint mirror the ground where the ray really meets it.
+- **Red coast:** banks near the sea are loose orange stone, drawn in the terrain shader
+  (`scree` in `src/pbr.js`), and the boulders on them are porphyry, not limestone.
 - **Walls, bark and poles:** `dryStone` and `rubble` in `src/scenery.js` lay the dry-stone
   walls block by block; `plateBark` in `src/pbr.js` draws the plated bark of old pines.
 - **Walkers:** `tools/walkers.py` dresses and rigs the CC0 human meshes in 1950s summer

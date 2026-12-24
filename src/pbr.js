@@ -376,7 +376,27 @@ export function terrainMaterial() {
       float fade = smoothstep(150.0, 900.0, length(vTW - cameraPosition));
       vec3 det = max(mix(vec3(1.0), alb * 2.0, 1.45), vec3(0.15));
       // ledges, clefts and their shade on a bare face
-      if (wr > 0.05) { float led = dot(two(tRock, ur * vec2(0.23, 0.55), ur * 0.9 + 0.17, 0.45), vec3(0.6667)); det *= mix(1.0, clamp(led * led * 2.0, 0.24, 1.7), 0.85 * wr); }
+      if (wr > 0.05) { float led = dot(two(tRock, ur * vec2(0.23, 0.55), ur * 0.9 + 0.17, 0.45), vec3(0.6667)); det *= mix(1.0, clamp(led * led * 2.0, 0.24, 1.7), 0.85 * wr);
+        // red banks by the sea are loose broken stone: each piece with its own
+        // tone and lit edge, dark gaps between, a few large among many small
+        float scree = smoothstep(1.7, 2.3, vColor.r / max(vColor.g, 0.01)) * smoothstep(0.05, 0.4, wr);
+        if (scree > 0.0) {
+          float seen = 0.0, tone = 0.0, spx = length(fwidth(ur)) * 5.0;
+          for (int i = 0; i < ${lite ? 1 : 2}; i++) {
+            float size = i == 0 ? 0.42 : 0.15, keep = 1.0 - smoothstep(0.25, 0.8, spx / size);
+            if (keep <= 0.0) break;
+            vec2 q = ur * 5.0 / size + 0.7 * vec2(pbN(ur * 9.0), pbN(ur * 9.0 + 40.0)), c = floor(q), id = c; float a = 9.0, b = 9.0; vec2 to = vec2(0.0);
+            for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+              vec2 g = c + vec2(x, y), o = fract(sin(vec2(dot(g, vec2(127.1, 311.7)), dot(g, vec2(269.5, 183.3)))) * 437.58), d = g + o - q;
+              d = abs(d) + 0.35 * abs(d.yx); float l = max(d.x, d.y);
+              if (l < a) { b = a; a = l; id = g; to = g + o - q; } else if (l < b) b = l;
+            }
+            float gap = smoothstep(0.0, 0.16 + spx / size, b - a), h = fract(sin(dot(id, vec2(41.3, 289.1))) * 437.58);
+            tone += (i == 0 ? 0.55 : 0.8) * keep * ((0.42 + 0.58 * gap) * (0.72 + 0.6 * h) * (1.0 - 0.45 * clamp(to.y, -0.6, 0.6)) - 0.92);
+          }
+          det *= 1.0 + scree * clamp(tone, -0.75, 0.9);
+        }
+      }
       // crumbs of earth and gravel close to the eye, from the same scans
       float nearBy = ${lite ? '0.0' : '1.0 - smoothstep(3.0, 16.0, length(vTW - cameraPosition))'};
       if (nearBy > 0.0) {
@@ -433,15 +453,16 @@ export function leafMaterial() {
   m.onBeforeCompile = (sh) => {
     sway(sh, 0.003);
     sh.uniforms.tNoise = { value: noiseTexture() };
-    sh.vertexShader = 'varying vec2 vLeafQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = 'varying vec2 vLeafQ; varying float vPressed;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       // leaves lie in the plane of their card, so the pattern does too: projected
       // through the crown it stretched into brush strokes. The card's own shade,
       // equal at its corners, picks a different piece of the pattern for each.
+      vPressed = step(1.5, length(normal));   // marked by a doubled normal, see T.cypress
       vLeafQ = uv * 1.9 + fract(vec2(color.r * 9173.0, color.g * 6131.0)) * 60.0 + fract(instanceMatrix[3].xz * 0.137) * 40.0;`);
     sh.uniforms.tLeafDir = sampler('leafDir');
     sh.uniforms.leafSun = { value: SUN.dir }; sh.uniforms.leafSunCol = { value: SUN.col };
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec2 vLeafQ; ${FOLIAGE}
+      varying vec2 vLeafQ; varying float vPressed; ${FOLIAGE}
       uniform sampler2D tLeafDir;
       float leafHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); } uniform vec3 leafSun, leafSunCol;`)
       .replace('#include <map_fragment>', 'diffuseColor *= texture2D(map, vMapUv, -0.8);')
@@ -450,17 +471,21 @@ export function leafMaterial() {
       float mipLod = 0.5 * log2(max(dot(mipDx, mipDx), dot(mipDy, mipDy)) + 1e-6);
       float close = 1.0 - smoothstep(3.2, 5.2, mipLod);
       float leaves = foliage(vLeafQ, 0.05);
+      // scale leaves pressed flat, as on a cypress, hold far less light and
+      // shade than loose needles or broad leaves
+      float calm = 1.0 - 0.5 * vPressed;
+      if (calm < 0.99) diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vColor.rgb * texture2D(map, vMapUv, 5.0).rgb, 0.75 * (1.0 - calm));
       // a card seen edge-on is a smear, not a leaf: let it go
       vec3 cardN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
       diffuseColor.a *= smoothstep(0.08, 0.34, abs(dot(cardN, normalize(vViewPosition))));
-      diffuseColor.rgb *= mix(1.0, 0.82 + 0.36 * leaves, 1.0 - close);
+      diffuseColor.rgb *= mix(1.0, 0.82 + 0.36 * leaves, (1.0 - close) * calm);
       // the sprig thins out towards its rim: from afar a card would otherwise
       // end in a hard scalloped edge, and the crown in a row of scallops
       if (mipLod > 0.2) { vec2 rim = abs(fract(vMapUv * 2.0) - 0.5) * 2.0; float out2 = dot(rim, rim);
         float tear = leafHash(floor(vMapUv * 14.0 + fract(vLeafQ.yx * 0.11))) - 0.5, tear2 = leafHash(floor(vMapUv * 31.0) + 7.0) - 0.5;
         diffuseColor.a *= 1.0 - 0.95 * smoothstep(0.10, 0.62, out2 + 0.55 * tear + 0.45 * tear2) * smoothstep(0.2, 2.2, mipLod);
         // the light side and the dark side of every sprig, lost when it is averaged
-        diffuseColor.rgb *= 1.0 + (0.3 * tear + 0.42 * tear2) * smoothstep(1.0, 4.0, mipLod); }
+        diffuseColor.rgb *= 1.0 + calm * (0.3 * tear + 0.42 * tear2) * smoothstep(1.0, 4.0, mipLod); }
       // Leaves smaller than a pixel: a share of the pixels equal to their cover
       // is kept, picked by a pattern fixed to the card, about a pixel fine. A
       // plain threshold melts the needles of a tuft into one scrap of paper.
@@ -472,7 +497,7 @@ export function leafMaterial() {
       diffuseColor.a = 1.0;
       // and what is left keeps the light and dark of needles over gaps, which
       // averaging had smoothed into cloth
-      { diffuseColor.rgb *= mix(1.0, 0.36 + 1.28 * speck, 0.72 * smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.35 * smoothstep(3.0, 6.0, mipLod))); }
+      { diffuseColor.rgb *= mix(1.0, 0.36 + 1.28 * speck, 0.72 * calm * smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.35 * smoothstep(3.0, 6.0, mipLod))); }
       // the sheet's palest leaves would burn out in the sun
       { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb *= min(1.0, (0.13 + 0.5 * lum) / max(lum, 1e-3)); }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
@@ -486,13 +511,13 @@ export function leafMaterial() {
         // tilted from the crown's own surface, not the card's: neighbouring
         // cards would show as flat patches, each with its own brightness
         normal = normalize(normal + (T * tilt.x + B * tilt.y) * 1.15 * close); }
-      float open = mix(0.75, leafDir.z, close);
+      float open = mix(0.75, leafDir.z, close * calm);
 `)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       // sky light filtering in, and sunlight coming through the leaves: a crown
       // glows yellow-green when the sun stands behind it
       reflectedLight.indirectDiffuse += diffuseColor.rgb * 1.05 * open * irradiance;
-      reflectedLight.directDiffuse *= mix(0.30 + 0.27 * smoothstep(0.3, 1.0, leaves), 0.17 + 0.60 * open * open, close);
+      reflectedLight.directDiffuse *= mix(0.30 + 0.27 * mix(0.45, smoothstep(0.3, 1.0, leaves), calm), 0.17 + 0.60 * open * open, close);
       // a low sun, or the moon, reaches only the outermost leaves
       reflectedLight.directDiffuse *= mix(0.4, 1.0, smoothstep(0.05, 0.4, leafSun.y) * smoothstep(0.4, 2.0, leafSunCol.g));
       reflectedLight.directSpecular *= 0.35; reflectedLight.indirectSpecular *= 0.35;

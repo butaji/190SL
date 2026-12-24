@@ -147,7 +147,7 @@ function roadDetail(mat) {
           vec2 rq = vGIW.xz; float rpx = length(fwidth(rq));
           // grit is as fine as the pixels allow and never blotchy
           float chips = clamp(gritOn(vec2(vLat, vMapUv.y * 64.0), 0.006), -0.6, 0.6);
-          diffuseColor.rgb *= 1.0 + chips * mix(0.66, 0.5, smoothstep(0.02, 0.4, rpx));
+          diffuseColor.rgb *= 1.0 + chips * mix(0.95, 0.72, smoothstep(0.02, 0.4, rpx));
           // repairs: rectangles of younger, darker asphalt with a tar seam
           float al = vMapUv.y * 64.0, cell = floor(al / 17.0);
           vec4 h = textureLod(tNoise, (vec2(cell, 3.0) + 0.5) / 256.0, 0.0), h2 = textureLod(tNoise, (vec2(cell, 9.0) + 0.5) / 256.0, 0.0);
@@ -321,7 +321,7 @@ export class World {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position.array, col = new Float32Array(V * V * 3), uv = geo.attributes.uv.array, spl = new Float32Array(V * V * 3);
     const c = new THREE.Color();
-    const sand = new THREE.Color(0xd2c3a2), rock = new THREE.Color(0x9c9383), red = new THREE.Color(0xa5653f), porphyry = new THREE.Color(0xb46a48), dry = new THREE.Color(0x938a68), green = new THREE.Color(0x5f6446), dark = new THREE.Color(0x3f4533), dust = new THREE.Color(0xaaa089), straw = new THREE.Color(0xa99a74);
+    const sand = new THREE.Color(0xd2c3a2), rock = new THREE.Color(0x9c9383), red = new THREE.Color(0xa5653f), porphyry = new THREE.Color(0xc87c42), dry = new THREE.Color(0x938a68), green = new THREE.Color(0x5f6446), dark = new THREE.Color(0x3f4533), dust = new THREE.Color(0xaaa089), straw = new THREE.Color(0xa99a74);
     for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
       const k = j * V + i, x = -HALF + i * CELL, z = -HALF + j * CELL, y = hgt[k];
       pos[k * 3 + 1] = y;
@@ -334,6 +334,8 @@ export class World {
       const coastD = coastZ(x) - z;
       const rockAmt = smooth(0.55, 0.95, slope);
       c.lerp(coastD < 330 && noise(x / 400, 1) > -0.45 ? porphyry : rock, rockAmt);
+      // between the bushes the coast shows its orange earth, not grey
+      if (!this.desert && coastD < 330) c.lerp(porphyry, 0.55 * smooth(0.22, 0.5, slope) * (1 - rockAmt));
       if (y < 2.6) c.copy(sand).lerp(rock, smooth(0.3, 0.7, slope));
       if (y < 0.2) c.multiplyScalar(0.8);
       const dustAmt = rd[k] < ROAD_W + 4 ? 1 - smooth(ROAD_W + 1, ROAD_W + 4, rd[k]) : 0;

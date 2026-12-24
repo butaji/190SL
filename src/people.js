@@ -71,7 +71,7 @@ function cotton(m) {
         // cloth pulled tight from the shoulder and the crook of the elbow: long
         // creases that fan out along the sleeve
         float pull = cn(vec3(p.x * 5.0 + p.y * 16.0, p.y * 6.0 - p.z * 20.0, p.z * 8.0) + 70.0), tight = 1.0 - smoothstep(0.0, 0.16, abs(pull - 0.5));
-        return a * 0.0095 + b * 0.0026 + crease * crease * 0.0022 + tight * tight * 0.0030; }`)
+        return a * 0.0095 + b * 0.0040 + crease * crease * 0.0038 + tight * tight * 0.0052; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 wq = vOP * 5200.0;
         diffuseColor.rgb *= 1.0 + 0.10 * clamp(1.0 - length(fwidth(wq)) * 0.7, 0.0, 1.0) * sin(wq.x + wq.z) * sin(wq.y);`)
@@ -79,8 +79,8 @@ function cotton(m) {
         float fold0 = crumple(vOP), fe = 0.0015;
         vec3 fg = (vec3(crumple(vOP + vec3(fe, 0, 0)), crumple(vOP + vec3(0, fe, 0)), crumple(vOP + vec3(0, 0, fe))) - fold0) / fe;
         vec3 fv = vNM * fg;
-        normal = normalize(normal - 0.85 * (fv - normal * dot(fv, normal)));
-        diffuseColor.rgb *= 0.80 + 16.0 * min(fold0, 0.0125);`);
+        normal = normalize(normal - 1.05 * (fv - normal * dot(fv, normal)));
+        diffuseColor.rgb *= 0.74 + 17.0 * min(fold0, 0.0155);`);
   };
   return m;
 }

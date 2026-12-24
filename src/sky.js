@@ -1,3 +1,4 @@
+import { lite } from './device.js';
 import { TEX } from './pbr.js';
 // Day/night cycle for the Côte d'Azur in high summer (lat 43.5° N).
 import * as THREE from 'three';
@@ -96,7 +97,11 @@ export class DaySky {
           // The Riviera's own sky, measured on photographs of the Esterel
           // corniche: a clean azure that deepens overhead. The photographed
           // sky only lends its clouds.
-          float whiteness = smoothstep(.80,1.0,photo.r/max(photo.b,1e-3));
+          vec3 hue = photo;
+          // the small sky stores colour in squares: read it from a wider patch
+          ${lite ? `if (daylight > 0.0) hue = texture2D(noonMap,polar+vec2(.0044,.0019)).rgb+texture2D(noonMap,polar+vec2(-.0044,-.0019)).rgb
+            +texture2D(noonMap,polar+vec2(-.0016,.0068)).rgb+texture2D(noonMap,polar+vec2(.0016,-.0068)).rgb;` : ''}
+          float whiteness = smoothstep(.80,1.0,hue.r/max(hue.b,1e-3));
           float up1 = clamp(direction.y,0.,1.);
           vec3 azure = mix(vec3(.33,.77,1.72),vec3(.045,.21,.96),pow(up1,.42));
           azure = mix(vec3(.46,.88,1.60),azure*.84,smoothstep(0.,.05,up1));

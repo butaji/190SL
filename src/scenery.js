@@ -135,7 +135,9 @@ function treeGeoms() {
     const trunk = trunkGeo(0.1, 0.16, 1.2, 8, 0.25);
     // sprays rise from the trunk: cards hug the surface and stand near-vertical
     const at = (r) => { const t = Math.pow(r(), 0.85) * 0.97, a = r() * Math.PI * 2, rr = prof(t) * (0.80 + r() * 0.24) * (1 + 0.07 * Math.sin(a * 5 + t * 9)); return [new THREE.Vector3(Math.cos(a) * rr, t * 10 + 0.8, Math.sin(a) * rr), new THREE.Vector3(Math.cos(a), 0.25, Math.sin(a)).normalize()]; };
-    T.cypress = { parts: [[shrink(canopyAO(colorize(clean(c), 0x46573a), 1, 8), 0.93, 0.8)], [colorize(clean(trunk), 0x6b665c)], [cards([{ at, n: lite ? 420 : 860 }], 0, 0.58, 3, 0x3d4f45, 3, 0.18, true)]], mats: ['core', 'bark', 'leaf'], r: 0.5 };
+    T.cypress = { parts: [[shrink(canopyAO(colorize(clean(c), 0x5e7254), 1, 8), 0.93, 0.8)], [colorize(clean(trunk), 0x6b665c)], [cards([{ at, n: lite ? 420 : 860 }], 0, 0.58, 3, 0x3d4f45, 3, 0.18, true)]], mats: ['core', 'bark', 'leaf'], r: 0.5 };
+    // twice as long: tells the leaf shader that these leaves lie pressed flat
+    { const n = T.cypress.parts[2][0].attributes.normal; for (let i = 0; i < n.array.length; i++) n.array[i] *= 2; }
   }
   // stone (umbrella) pine: flat-topped tiers of leaf cards on their shells.
   // No solid core: sky shows through, and branches read through the gaps.
@@ -1099,7 +1101,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
       mesh.setMatrixAt(i,tmpM.compose(tmpP.set(it.x,it.y-.46,it.z),tmpQ,tmpS.set(s,1.26+it.rise*.49,s)));
       // the corniche is cut through red porphyry, the hills behind through limestone
       const v=.82+stoneRandom()*.3;
-      if(coastZ(it.x)-it.z<330) mesh.setColorAt(i,cc.setRGB(.98*v,.56*v,.36*v)); else mesh.setColorAt(i,cc.setRGB(v,v,v));
+      if(coastZ(it.x)-it.z<330) mesh.setColorAt(i,cc.setRGB(1.02*v,.60*v,.32*v)); else mesh.setColorAt(i,cc.setRGB(v,v,v));
     },true);
   }
   tmpE.order = 'XYZ';
@@ -1110,7 +1112,8 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
     tmpQ.setFromEuler(tmpE.set(r() * 3, r() * 6, r() * 3));
     const y = world.heightRaw(it.x, it.z) - it.s * 0.35;
     m.setMatrixAt(i, tmpM.compose(tmpP.set(it.x, y, it.z), tmpQ, tmpS.set(it.s * (1 + r() * 0.6), it.s * (0.55 + r() * 0.3), it.s * (1 + r() * 0.5))));
-    if (it.ledge) m.setColorAt(i, cc.setRGB(0.73,0.7,0.63));
+    if (!world.desert && coastZ(it.x) - it.z < 330) m.setColorAt(i, cc.setRGB(0.70, 0.47, 0.33));
+    else if (it.ledge) m.setColorAt(i, cc.setRGB(0.73,0.7,0.63));
     world.addObstacle && it.s > 0.9 && world.addObstacle({ x: it.x, z: it.z, r: it.s * 0.8 });
   }, true);
 }
@@ -1139,10 +1142,10 @@ function weathered(m, tiles) {
         vec2 wp = vec2(dot(vAge.xz, vAlong), vAge.y);   // along each wall's own face
         float cloud = an(wp * 0.33) * 0.6 + an(wp * 1.3 + 4.0) * 0.4, streak = an(vec2(wp.x * 5.2, wp.y * 0.28)) * an(vec2(wp.x * 1.1, wp.y * 0.5) + 7.0);
         // thrown stucco: grains of sand and trowel swirls, down to a pixel fine
-        float gpx = length(fwidth(wp)), lv = log2(max(gpx * 1.2, 0.004)), fs = exp2(-floor(lv)), grain = (mix(an(wp * fs), an(wp * fs * 0.5 + 3.0), fract(lv)) - 0.5) * mix(0.8, 0.34, smoothstep(0.02, 0.09, gpx)) + (an(wp * 9.0) - 0.5) * 0.24 + (an(wp * 27.0) - 0.5) * 0.34 * (1.0 - smoothstep(0.02, 0.05, gpx)) + (an(wp * 85.0) - 0.5) * 0.44 * (1.0 - smoothstep(0.006, 0.016, gpx));
-        diffuseColor.rgb *= (0.62 + 0.20 * cloud) * (1.0 + grain);
-        diffuseColor.rgb *= 1.0 - 0.26 * smoothstep(0.26, 0.66, streak);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.34))) * vec3(1.04, 1.0, 0.93), 0.35 * smoothstep(0.55, 0.8, cloud));`));
+        float gpx = length(fwidth(wp)), lv = log2(max(gpx * 1.2, 0.004)), fs = exp2(-floor(lv)), grain = (mix(an(wp * fs), an(wp * fs * 0.5 + 3.0), fract(lv)) - 0.5) * mix(0.5, 0.10, smoothstep(0.008, 0.05, gpx)) + (an(wp * 9.0) - 0.5) * 0.054 + (an(wp * 27.0) - 0.5) * 0.34 * (1.0 - smoothstep(0.02, 0.05, gpx)) + (an(wp * 85.0) - 0.5) * 0.44 * (1.0 - smoothstep(0.006, 0.016, gpx));
+        diffuseColor.rgb *= (0.685 + 0.07 * cloud) * (1.0 + grain);
+        diffuseColor.rgb *= 1.0 - 0.13 * smoothstep(0.3, 0.7, streak);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.34))) * vec3(1.04, 1.0, 0.93), 0.15 * smoothstep(0.55, 0.8, cloud));`));
   };
   m.customProgramCacheKey = () => 'aged' + tiles;
   return m;

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from './util.js';
-import { ROAD_W } from './world.js';
+import { ROAD_W, coastZ } from './world.js';
 import { texURL } from './device.js';
 
 const BASE = 'tex/scans/';
@@ -92,6 +92,9 @@ const MEAN = { boulder_01: [0.252, 0.212, 0.178], boulder_02: [0.209, 0.166, 0.1
 const UNIT = { boulder_01: 1.8, boulder_02: 1.8, pebble_09: 3, stones: 0.35, shrub_02: 0.9, shrub_03: 2.2, shrub_04: 1.6, weed_02: 2.5 };
 
 // Limestone tints: pale grey-cream, with some warmer and darker stones.
+// by the sea the ground is red porphyry, and so are the stones lying on it
+const PORPHYRY = [0xc79a7a, 0xb58668, 0xcfa587, 0xa87a5e];
+const ROCKS = new Set(['boulder_01', 'boulder_02', 'pebble_09', 'stones']);
 const LIMESTONE = [0xe6dccb, 0xd6cab2, 0xc9bca2, 0xbdb29b, 0xddd0bb];
 const SHRUB_TINT = [[0.86, 0.9, 0.78], [0.95, 0.98, 0.86], [0.78, 0.86, 0.7], [1.0, 0.95, 0.8]];
 
@@ -111,6 +114,7 @@ function place(world, scene, detailMeshes, rocks) {
   const C = 135;
   const bucket = new Map();
   const put = (key, x, y, z, s, yaw, col) => {
+    if (!world.desert && ROCKS.has(key) && coastZ(x) - z < 330) col = PORPHYRY[bucket.size % PORPHYRY.length];
     const ck = key + '|' + Math.floor(x / C) + ',' + Math.floor(z / C);
     let b = bucket.get(ck);
     if (!b) bucket.set(ck, (b = { key, items: [] }));

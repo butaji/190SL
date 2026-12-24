@@ -16,6 +16,7 @@ for f, w in jobs.items():
     if im.width > w: im = im.resize((w, im.height * w // im.width), Image.LANCZOS)
     out = 'tex/lite/' + f.rsplit('.', 1)[0] + '.webp'; os.makedirs(os.path.dirname(out), exist_ok=True)
     normal = f.rsplit('.', 1)[0].endswith(('_n', '_gl'))
-    im.save(out, quality=84 if normal else 78, method=6, alpha_quality=90)
+    # skies: the shader tells cloud from blue by hue, which coarse chroma turns into squares
+    im.save(out, quality=84 if normal else 100 if 'afternoon' in f else 78, method=6, alpha_quality=90)
     total[0] += os.path.getsize('tex/' + f); total[1] += os.path.getsize(out)
 print('KB', total[0] // 1024, '->', total[1] // 1024)
