@@ -502,7 +502,7 @@ function plateBark() {
   const tex = (fill, srgb) => { const t = new THREE.CanvasTexture(canvasTex(N, M, (g) => { const im = g.createImageData(N, M); for (let y = 0; y < M; y++) for (let x = 0; x < N; x++) fill(im.data, (y * N + x) * 4, x, y); g.putImageData(im, 0, 0); }));
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = lite ? 4 : 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   const map = tex((d, o, x, y) => {
-    const h = at(x, y), c = cell[who[y * N + x]], face = smoothstep(0.35, 0.85, h), lit = 0.40 + 0.60 * smoothstep(0.0, 0.5, h), g = (0.86 + 0.28 * q()) * (0.86 + 0.28 * c.tone) * lit;
+    const h = at(x, y), c = cell[who[y * N + x]], face = smoothstep(0.35, 0.85, h), lit = 0.52 + 0.48 * smoothstep(0.0, 0.5, h), g = (0.86 + 0.28 * q()) * (0.86 + 0.28 * c.tone) * lit;
     d[o] = Math.min(255, (150 + 22 * face) * g); d[o + 1] = Math.min(255, (104 + 50 * face) * g); d[o + 2] = Math.min(255, (78 + 62 * face) * g); d[o + 3] = 255;
   }, true);
   const bump = tex((d, o, x, y) => {
@@ -515,7 +515,7 @@ const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b
 export function barkMaterial(plane = false) {
   if (_bark[plane]) return _bark[plane];
   const m = _bark[plane] = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, ...(plane ? { map: TEX.treeBark || TEX.bark, normalMap: TEX.treeBark_n || TEX.bark_n } : plateBark()) });
-  m.color.setScalar(plane ? 1.0 : 1.55);
+  m.color.setScalar(plane ? 1.0 : 1.8);
   m.normalScale.set(1.6, 1.6);
   m.onBeforeCompile = (sh) => {
     const limb = !plane;
@@ -533,7 +533,7 @@ export function barkMaterial(plane = false) {
       { vec3 other = texture2D(map, vMapUv * vec2(1.0, 0.37) + vec2(0.31, 0.17)).rgb;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * other, ${plane ? '0.45' : '0.12'});
         // the branches: thin scaly bark, without the trunk's plates wrapped round them in rings
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vec3(0.42, 0.33, 0.27) * (0.6 + 0.8 * pbN(vBarkQ * vec2(14.0, 11.0))), vLimb);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vec3(0.40, 0.34, 0.285) * (0.6 + 0.8 * pbN(vBarkQ * vec2(14.0, 11.0))), vLimb);
         float g = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
         ${lite ? '' : `// within a few metres: the flakes and splits of each plate
         float nearBark = 1.0 - smoothstep(4.0, 15.0, length(vViewPosition));
@@ -546,7 +546,7 @@ export function barkMaterial(plane = false) {
           skin = mix(skin, vec3(0.27, 0.25, 0.21), smoothstep(0.58, 0.63, shed));
           diffuseColor.rgb = skin * (0.6 + 2.2 * g);
         #else
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.04, 1.0, 0.95) * g, 0.10 + 0.45 * old);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.08, 1.0, 0.90) * g, 0.38 + 0.42 * old);
           diffuseColor.rgb *= mix(0.80, 1.14, smoothstep(0.22, 0.6, plates)) * (0.85 + 0.3 * old);
         #endif
       }`);
