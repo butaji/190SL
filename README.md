@@ -194,6 +194,7 @@ Limitation: the environment map supplies most of the ambient light and cannot be
   part of the leaves, solid surfaces are drawn before leaves so they can hide them, and the scene
   lists only the plants in range.
 - **Emblems** (`src/emblems.js`): ridged star in its drum, enamel bonnet badge, ring and raised
+- **Years** (`src/models.js`): the car can be chosen as a 1955 Sport, 1955, 1956, 1957, 1959, 1960 or 1961, with the tail lamps, door chrome, plate lamps, overriders, hardtop window, boot handle and indicators of that year.
   "190 SL" script on the boot, modelled after photographs of the cars.
 - **Weight and grip** (`src/feel.js`): the camera hangs on a loose spring, so it swings wide in a
   bend, dips under braking and settles late. From about half of the available grip a fine tremble,

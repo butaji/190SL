@@ -57,26 +57,41 @@ const look = (arr, z) => { const f = clamp((z - Z0) / DZ, 0, ZN - 1.001); const 
 // fitted to the CC BY 4.0 four-view drawing from getoutlines.com, scaled to
 // the 2.40 m wheelbase (and 1.74 m overall width), then corrected in height
 // against side and front photographs of a 1956 car with the wheels as scale
-const T_TOP = bake([[-2.1, 0.45], [-2.02, 0.56], [-1.9, 0.6], [-1.75, 0.665], [-1.5, 0.745], [-1.2, 0.83], [-0.95, 0.87], [-0.5, 0.88], [0.0, 0.875], [0.45, 0.885], [0.68, 0.887], [0.9, 0.88], [1.3, 0.846], [1.65, 0.812], [1.85, 0.78], [2.0, 0.74], [2.12, 0.715], [2.2, 0.65]]);
-const T_W = bake([[-2.1, 0.4], [-1.95, 0.6], [-1.7, 0.7], [-1.4, 0.76], [-1.0, 0.78], [-0.6, 0.785], [0.0, 0.79], [0.6, 0.8], [1.1, 0.785], [1.45, 0.755], [1.7, 0.7], [1.9, 0.6], [2.2, 0.48]]);
-const T_BOT = bake([[-2.1, 0.39], [-2.0, 0.335], [-1.85, 0.3], [-1.6, 0.27], [-1.3, 0.235], [-0.9, 0.215], [1.7, 0.2], [1.95, 0.22], [2.08, 0.27], [2.2, 0.34]]);
+const T_TOP = bake([[-2.0, 0.45], [-1.92, 0.57], [-1.86, 0.65], [-1.78, 0.715], [-1.65, 0.77], [-1.5, 0.815], [-1.3, 0.865], [-1.1, 0.905], [-0.95, 0.925], [-0.6, 0.905], [-0.3, 0.888], [0.0, 0.882], [0.45, 0.885], [0.68, 0.887], [0.9, 0.88], [1.3, 0.846], [1.65, 0.812], [1.85, 0.78], [2.0, 0.74], [2.12, 0.715], [2.2, 0.65]]);
+const T_W = bake([[-1.983, 0.4], [-1.855, 0.6], [-1.642, 0.7], [-1.385, 0.76], [-1.0, 0.78], [-0.6, 0.785], [0.0, 0.79], [0.6, 0.8], [1.1, 0.785], [1.45, 0.755], [1.7, 0.7], [1.9, 0.6], [2.2, 0.48]]);
+const T_BOT = bake([[-1.92, 0.41], [-1.86, 0.365], [-1.7, 0.335], [-1.4, 0.3], [-1.2, 0.262], [-0.5, 0.235], [1.2, 0.235], [1.9, 0.25], [2.08, 0.285], [2.2, 0.36]]);
 // front fender pod: centre y, vertical radius, lateral radius
 const F_YC = bake([[-0.5, 0.54], [0.6, 0.53], [1.6, 0.53], [2.2, 0.52]]);
 const F_RY = bake([[-0.5, 0.2], [0.0, 0.29], [0.6, 0.3], [1.4, 0.288], [1.8, 0.282], [2.2, 0.28]]);
 const F_RX = bake([[-0.2, 0.1], [0.1, 0.13], [0.5, 0.15], [0.9, 0.163], [1.3, 0.168], [1.7, 0.172], [2.2, 0.175]]);
 // rear fender pod: falls away towards the tail lamps
-const R_YC = bake([[-2.1, 0.55], [-1.8, 0.565], [-1.3, 0.585], [-0.3, 0.57]]);
-const R_RY = bake([[-2.1, 0.2], [-1.85, 0.172], [-1.65, 0.205], [-1.45, 0.245], [-1.25, 0.288], [-0.95, 0.31], [-0.6, 0.31], [-0.25, 0.22]]);
-const R_RX = bake([[-2.1, 0.12], [-1.9, 0.135], [-1.7, 0.15], [-1.5, 0.175], [-1.3, 0.205], [-1.1, 0.222], [-0.8, 0.205], [-0.4, 0.17], [-0.25, 0.13]]);
+const R_YC = bake([[-1.983, 0.55], [-1.727, 0.565], [-1.3, 0.585], [-0.3, 0.57]]);
+const R_RY = bake([[-1.98, 0.09], [-1.845, 0.115], [-1.7, 0.155], [-1.55, 0.2], [-1.4, 0.23], [-1.25, 0.248], [-0.95, 0.272], [-0.6, 0.285], [-0.25, 0.22]]);
+const R_RX = bake([[-1.983, 0.12], [-1.812, 0.135], [-1.642, 0.15], [-1.471, 0.175], [-1.3, 0.205], [-1.1, 0.222], [-0.8, 0.205], [-0.4, 0.17], [-0.25, 0.13]]);
 
 // fender crowns sit right above the headlamps and tail lamps (front view of
 // the drawing: lamp centres at x 0.69 / 0.66)
 export const F_X = 0.64, R_X = 0.6253;
 const F_END = 2.11, F_CAP = 0.2;    // front pod nose (headlamp face)
-export const R_END = -1.953; const R_CAP = 0.3;   // rear pod tail (tail lamp)
+export const R_END = -1.85; const R_CAP = 0.25;   // rear pod tail (tail lamp)
 const F_START = -0.2, R_START = -0.25;
 
-export const LAMP = { head: { x: 0.64, y: 0.64, r: 0.106 }, turn: { x: 0.64, y: 0.472, r: 0.039 }, grille: { y: 0.52, a: 0.44, b: 0.115, z: 2.13, k: 0.5, deep: 0.085 } };
+export const LAMP = { head: { x: 0.65, y: 0.635, r: 0.106 }, turn: { x: 0.65, y: 0.468, r: 0.039 }, grille: { y: 0.52, a: 0.45, b: 0.122, z: 2.13, k: 0.5, deep: 0.085 } };
+
+// The grille mouth, measured on front photographs: a top edge that arches down
+// to tight corners, sides that draw in towards a flatter bottom.
+// `mouthPoint` walks its edge, `mouthN` is 1 on the edge and grows outwards.
+const ARCHED = 0.047, FOOT = 0.107, DRAWN = 0.13;
+export function mouthPoint(a, k = 1) {
+  const c = Math.cos(a), s = Math.sin(a), n = s > 0 ? 10 : 5;
+  const r = k * Math.pow(Math.abs(c) ** n + Math.abs(s) ** n, -1 / n), X = c * r, Y = s * r, g = LAMP.grille;
+  return Y > 0 ? [X * g.a, g.y + Y * (g.b - ARCHED * X * X)] : [X * g.a * (1 - DRAWN * Y * Y), g.y + Y * FOOT];
+}
+export function mouthN(ax, y) {
+  const g = LAMP.grille, d = y - g.y;
+  if (d > 0) { const X = ax / g.a, Y = d / Math.max(0.03, g.b - ARCHED * X * X); return Math.pow(X ** 10 + Y ** 10, 0.1); }
+  const Y = Math.min(2, -d / FOOT), X = ax / (g.a * (1 - DRAWN * Y * Y)); return Math.pow(X ** 5 + Y ** 5, 0.2);
+}
 
 function pod(x, y, z, xc, yc, rx, ry, zEnd, cap, zStart, front) {
   // elongated superellipse tube with blunt rounded ends
@@ -87,7 +102,13 @@ function pod(x, y, z, xc, yc, rx, ry, zEnd, cap, zStart, front) {
   if (ts > 0) { if (ts >= 1) return 1; sf *= Math.sqrt(1 - ts * ts); }
   rx *= sf; ry *= sf;
   if (rx < 1e-3) return 1;
-  const dx = (x - xc) / rx, dy = (y - yc) / ry;
+  const dx = (x - xc) / rx;
+  // below its middle a wing drops almost straight to the sill
+  if (y < yc) {
+    const n = Math.pow(Math.pow(Math.abs(dx), 4) + Math.pow((yc - y) / Math.max(0.02, (yc - look(T_BOT, z)) * sf), 4), 0.25);
+    return (n - 1) * Math.min(rx, ry) * 0.9;
+  }
+  const dy = (y - yc) / ry;
   const n = Math.pow(Math.pow(Math.abs(dx), 2.3) + Math.pow(Math.abs(dy), 2.3), 1 / 2.3);
   return (n - 1) * Math.min(rx, ry) * 0.9;
 }
@@ -96,9 +117,10 @@ function hull(ax, y, z) {
   const w = look(T_W, z), top = look(T_TOP, z), bot = look(T_BOT, z);
   const xn = ax / Math.max(w, 0.2);
   // tumblehome at the top, tuck under at the bottom
-  const we = w - 0.032 * smooth(0.6, 0.95, y) - 0.06 * smooth(0.42, 0.22, y);
+  const we = w - 0.032 * smooth(0.6, 0.95, y) - 0.03 * smooth(0.42, 0.22, y);
   // crown, and the 190 SL hood power bulge
-  let yt = top - 0.05 * xn * xn;
+  // the boot is domed right across and stands above the rear wings
+  let yt = top - (0.05 + 0.115 * smooth(-0.7, -1.0, z) * smooth(-1.82, -1.4, z)) * xn * xn;
   // the bulge tapers from 0.2 m at the scuttle to a rounded nose at 2.06 (top view)
   const bz = smooth(0.7, 0.95, z) * (1 - smooth(1.9, 2.08, z));
   const bw = lerp(0.2, 0.085, smooth(0.8, 2.0, z));
@@ -108,7 +130,7 @@ function hull(ax, y, z) {
   d = smax(d, bot - y, 0.12);
   // nose and tail in plan / elevation
   const zf = 2.155 - 0.168 * Math.pow(ax / 0.5, 2) - 0.11 * smooth(0.42, 0.24, y) - 0.06 * smooth(0.7, 0.85, y);
-  const zr = -1.985 + 0.09 * Math.pow(ax / 0.55, 2) + 0.12 * smooth(0.46, 0.26, y);
+  const zr = -1.885 + 0.09 * Math.pow(ax / 0.55, 2) + 0.12 * smooth(0.46, 0.26, y);
   d = smax(d, z - zf, 0.12);
   d = smax(d, zr - z, 0.14);
   return d;
@@ -120,7 +142,8 @@ function base(x, y, z, arches = true) {
   const ff = pod(ax, y, z, F_X, look(F_YC, z), look(F_RX, z), look(F_RY, z), F_END, F_CAP, F_START, true);
   const rf = pod(ax, y, z, R_X, look(R_YC, z), look(R_RX, z), look(R_RY, z), R_END, R_CAP, R_START, false);
   d = smin(d, ff, 0.11);
-  d = smin(d, rf, 0.11);
+  // the rear wings stand apart from the boot in a tighter valley
+  d = smin(d, rf, 0.11 - 0.055 * smooth(-0.75, -1.1, z));
   // cockpit tub (rounded in plan, rolled edge)
   {
     const zc = (COWL_Z + COCKPIT_REAR) / 2, hl = (COWL_Z - COCKPIT_REAR) / 2 - 0.13;
@@ -142,7 +165,7 @@ function base(x, y, z, arches = true) {
   }
   return d;
 }
-const ARCH = [[AXLE_F, 0.39], [AXLE_R, 0.38]];
+const ARCH = [[AXLE_F, 0.37], [AXLE_R, 0.365]];
 
 // The 190 SL "eyebrows": long horizontal blades over each wheel, tangent to
 // the top of the arch, with a rounded start and a pointed tail.
@@ -187,7 +210,7 @@ export function sdf(x, y, z) {
   // grille mouth
   {
     const g = LAMP.grille;
-    const n = Math.pow(Math.pow(ax / g.a, 4) + Math.pow(Math.abs(y - g.y) / g.b, 4), 0.25);
+    const n = mouthN(ax, y);
     // the grille face follows the nose round in plan
     const cut = smax((n - 1) * g.b, g.z - g.deep - g.k * ax * ax - z, 0.02);
     d = smax(d, -cut, 0.024);

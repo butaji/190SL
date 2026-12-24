@@ -68,7 +68,7 @@ export function patchPaint(mat, axles) {
         { float ax = abs(vDP.x);
           float f = length(vDP.zy - vec2(${axles.front.toFixed(4)}, 0.327)), r = length(vDP.zy - vec2(${axles.rear.toFixed(4)}, 0.327));
           cavity = max(step(ax, 0.762) * step(f, 0.402) * step(vDP.y, 0.66), step(ax, 0.785) * step(r, 0.392) * step(vDP.y, 0.60));
-          vec2 m = vec2(ax / ${axles.mouthA}, abs(vDP.y - ${axles.mouthY}) / ${axles.mouthB}); m *= m;
+          vec2 m = vec2(ax / ${axles.mouthA}, 0.0); float up = vDP.y - ${axles.mouthY}; m.y = up > 0.0 ? up / max(0.03, ${axles.mouthB} - 0.047 * m.x * m.x) : -up / 0.107; if (up < 0.0) m.x /= 1.0 - 0.13 * min(1.5, m.y * m.y); m = pow(m, vec2(up > 0.0 ? 5.0 : 2.5));
           cavity = max(cavity, step(dot(m, m), vDP.z < ${(axles.mouth - 0.006).toFixed(4)} - 0.5 * ax * ax ? 1.12 : 0.94) * step(vDP.z, ${(axles.mouth + 0.012).toFixed(4)} - 0.5 * ax * ax) * step(1.0, vDP.z));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.006), cavity);
           // the cabin side of the same shell: plain leather door panels,
@@ -256,7 +256,7 @@ export function makeTyreMaterial() {
     for (let j = 0; j < h; j += 6) { x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(0, j, w, 1); }
   }));
   bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
-  const mat = new THREE.MeshStandardMaterial({ color: 0x35322f, roughness: 0.74, bumpMap: bump, bumpScale: 0.04 });
+  const mat = new THREE.MeshStandardMaterial({ color: 0x45423f, roughness: 0.78, bumpMap: bump, bumpScale: 0.04 });
   mat.userData.finishKey = 'tyre';
   patch(mat, (sh) => {
     sh.vertexShader = sh.vertexShader

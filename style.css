@@ -126,6 +126,11 @@ button { font: inherit; cursor: pointer; color: inherit; }
 .chip.on { background: #fbf7ea; }
 .chip.on i { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 0 2px #fbf7ea, 0 0 0 4px var(--go); }
 .chip.on i::before { margin: 0; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+.years { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.years button { min-height: 52px; padding: 6px 10px; border: 0; border-radius: 5px; background: #fbf7ea; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.years b { display: block; font-weight: 600; }
+.years small { display: block; font-size: 12px; line-height: 1.25; opacity: 0.75; }
+.years .on { box-shadow: inset 0 0 0 2px var(--ink); }
 .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .preset { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 4px 10px; border: 0; border-radius: 5px; background: #fbf7ea; color: var(--ink); font: 600 15px var(--cond); }
 .preset:hover { background: #fff; }

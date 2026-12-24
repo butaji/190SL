@@ -17,6 +17,7 @@ import { badges } from './badges.js';
 import { TyreEffects } from './tyres.js';
 import { Feel, AMOUNT } from './feel.js';
 import { CarBatch } from './batch.js';
+import { MODELS, modelOf } from './models.js';
 import { Rain } from './rain.js';
 import { carFrame } from './finish.js';
 import { CarReflections } from './reflections.js';
@@ -145,7 +146,7 @@ const stats=profiler(renderer,composer,()=>{
 
 // ------------------------------------------------------------------ state
 const saved = (() => { try { return JSON.parse(localStorage.getItem('190sl-config') || '{}'); } catch { return {}; } })();
-const cfg = Object.assign({ handling: 'touring', motion: 'natural', volume: 70, engineVolume: 50, musicOn: true, weather: 'clear', paint: 'DB 040', leather: 'Red', top: 'Beige canvas', hard: 'Body colour', whitewall: true, roof: 'open', passenger: true, start: 17, day: 12 }, saved);
+const cfg = Object.assign({ handling: 'touring', motion: 'natural', volume: 70, engineVolume: 50, musicOn: true, weather: 'clear', model: '1957', paint: 'DB 040', leather: 'Red', top: 'Beige canvas', hard: 'Body colour', whitewall: true, roof: 'open', passenger: true, start: 17, day: 12 }, saved);
 const save = () => { try { localStorage.setItem('190sl-config', JSON.stringify(cfg)); } catch {} };
 // crash damage persists between drives and visits
 const DKEY = '190sl-damage';
@@ -431,6 +432,7 @@ function nearestRoadIndex(x, z) {
 }
 
 function applyConfig() {
+  car.setModel(cfg.model);
   car.setPaint(PAINTS.find((p) => p.code === cfg.paint) || PAINTS[0]);
   car.setLeather(LEATHERS.find((l) => l.name === cfg.leather) || LEATHERS[0]);
   car.setSoftTop(SOFTTOPS.find((t) => t.name === cfg.top) || SOFTTOPS[0]);
@@ -455,6 +457,7 @@ function buildGarageUI() {
   $('#leathers').innerHTML = sw(LEATHERS, 'leather', 'name', (l) => `${l.name}<small>leather ${l.code}</small>`);
   $('#tops').innerHTML = sw(SOFTTOPS, 'top', 'name', (t) => t.name);
   $('#hards').innerHTML = sw(HARDTOPS, 'hard', 'name', (h) => h.name);
+  $('#models').innerHTML = MODELS.map((m) => `<button data-model="${m.id}"><b>${m.name}</b><small>${m.note}</small></button>`).join('');
   $('#presets').innerHTML = PRESETS.map((p, i) => `<button class="preset" data-i="${i}" style="--c:${PAINTS.find((x) => x.code === p.paint).hex};--l:${LEATHERS.find((x) => x.name === p.leather).hex}"><i></i>${p.name}</button>`).join('');
   syncControls();
 }
@@ -529,6 +532,7 @@ function syncControls() {
   });
   document.querySelectorAll('.chip').forEach((b) => b.classList.toggle('on', cfg[b.dataset.k] === b.dataset.v));
   document.querySelectorAll('[data-roof]').forEach((b) => b.classList.toggle('on', car.target.roof === b.dataset.roof));
+  document.querySelectorAll('[data-model]').forEach((b) => { const on = b.dataset.model === car.model.id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   $('#ww').checked = cfg.whitewall;
   $('#passenger').checked = !!cfg.passenger;
   const start = world.desert ? sky.time : cfg.start;
@@ -541,7 +545,7 @@ function syncControls() {
   const words = {
     paint: p.name, leather: cfg.leather, top: cfg.top, hard: cfg.hard, look: look ? look.name : 'Your own',
     roof: { open: 'Open', soft: 'Soft top', hard: 'Hardtop' }[car.target.roof],
-    ww: cfg.whitewall ? 'On' : 'Off', passenger: cfg.passenger ? 'On' : 'Off',
+    model: modelOf(cfg.model).name, ww: cfg.whitewall ? 'On' : 'Off', passenger: cfg.passenger ? 'On' : 'Off',
     time: fmtTime(start), day: cfg.day ? cfg.day + ' min' : 'Stopped',
     weather: { clear: 'Clear', rain: 'Rain', wet: 'After rain' }[cfg.weather],
     steer: cfg.handling === 'sport' ? 'Direct' : 'Assisted', motion: { calm: 'Low', natural: 'Normal', strong: 'High' }[cfg.motion],
@@ -554,6 +558,8 @@ document.addEventListener('click', (e) => {
   if (c) { cfg[c.dataset.k] = c.dataset.v; applyConfig(); syncControls(); if (c.dataset.k === 'hard' && car.target.roof !== 'hard') setRoof('hard'); if (c.dataset.k === 'top' && car.target.roof !== 'soft') setRoof('soft'); return; }
   const p = e.target.closest('.preset');
   if (p) { const pr = PRESETS[+p.dataset.i]; cfg.paint = pr.paint; cfg.leather = pr.leather; cfg.top = pr.top; applyConfig(); syncControls(); return; }
+  const y = e.target.closest('[data-model]');
+  if (y) { cfg.model = y.dataset.model; if (modelOf(cfg.model).aero) cfg.roof = 'open'; applyConfig(); reflections.invalidate(); syncControls(); return; }
   if (e.target.dataset.handling) {
     cfg.handling = e.target.dataset.handling;
     save(); syncControls(); return;
@@ -594,7 +600,7 @@ cells.forEach((c) => c.addEventListener('click', () => openCell(c)));
 $('#atelier-btn').addEventListener('click', () => openGarage());
 $('#rnext').addEventListener('click', () => audio.next());
 document.querySelectorAll('.keysrow button').forEach((b) => b.classList.add('key'));
-$('#k-roof').addEventListener('click', () => setRoof(car.cycleRoof()));
+$('#k-roof').addEventListener('click', () => setRoof(car.bareScreen ? 'soft' : car.cycleRoof()));
 $('#k-cam').addEventListener('click', () => cycleCam());
 $('#k-photo').addEventListener('click', () => photo?.toggle());
 function toggleRain() {
@@ -619,6 +625,7 @@ function cycleLights() { lightsMode = { auto: 'on', on: 'off', off: 'auto' }[lig
 $('#rmute').addEventListener('click', () => toggleMusic());
 
 function setRoof(m) {
+  if (car.bareScreen && m !== 'open') { toast('The Sport was sold without a roof'); return; }
   car.setRoof(m); cfg.roof = m; save(); syncControls();
   toast({ open: 'Top down — le vent dans les cheveux', soft: 'Soft top up', hard: 'Hardtop on' }[m]);
 }
@@ -744,7 +751,7 @@ addEventListener('keydown', (e) => {
   if (k === 'enter' && mode === 'garage') { e.preventDefault(); startDriving(); return; }
   if (k === 'g' || k === 'escape') { if (mode === 'drive') openGarage(); else if (mode === 'garage' && k === 'g') startDriving(); return; }
   if (k === 'v' && !world.desert) toggleRain();
-  if (k === 'r') setRoof(car.cycleRoof());
+  if (k === 'r') setRoof(car.bareScreen ? 'soft' : car.cycleRoof());
   if (k === 'c') cycleCam();
   if (k === 'v' && mode==='drive' && world.desert) setGuided(!guided);
   if (k === 'l') cycleLights();
@@ -1096,7 +1103,7 @@ function updateFx(dt, lightsOn) {
   }
   lens.setSources(src);
   // dusty windscreen lit by a low sun, seen from the driver's seat
-  if (camMode === 'cockpit' && mode === 'drive' && !guided && sunUp > 0) {
+  if (camMode === 'cockpit' && mode === 'drive' && !guided && sunUp > 0 && !car.bareScreen) {
     const m = car.cab.matrixWorld;
     const glass = car.wsCorners.map((p) => { tmpV.copy(p).applyMatrix4(m).project(camera); return new THREE.Vector2(tmpV.x * 0.5 + 0.5, tmpV.y * 0.5 + 0.5); });
     tmpV.copy(camera.position).addScaledVector(sky.sunDir, 1000).project(camera);
