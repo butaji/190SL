@@ -153,7 +153,7 @@ function roadDetail(mat) {
           vec2 rq = vGIW.xz; float rpx = length(fwidth(rq));
           // grit is as fine as the pixels allow and never blotchy
           float chips = clamp(gritOn(vec2(vLat, vMapUv.y * 64.0), 0.006), -0.6, 0.6);
-          diffuseColor.rgb *= 1.0 + chips * mix(0.8, 0.27, smoothstep(0.004, 0.05, rpx)); // from a car the grains melt into one grey
+          diffuseColor.rgb *= 1.0 + chips * mix(mix(0.85, 0.54, smoothstep(0.004, 0.05, rpx)), 0.24, smoothstep(0.04, 0.16, rpx)); // from a car the grains melt into one grey
           // repairs: rectangles of younger, darker asphalt with a tar seam
           float al = vMapUv.y * 64.0, cell = floor(al / 17.0);
           vec4 h = textureLod(tNoise, (vec2(cell, 3.0) + 0.5) / 256.0, 0.0), h2 = textureLod(tNoise, (vec2(cell, 9.0) + 0.5) / 256.0, 0.0);
@@ -165,12 +165,12 @@ function roadDetail(mat) {
           diffuseColor.rgb *= (1.0 - 0.24 * mend) * (1.0 - 0.5 * seam);
           vec2 cq = rq + 0.5 * vec2(bkNoise(rq * 1.3), bkNoise(rq.yx * 1.3 + 9.0))
             + 0.22 * vec2(bkNoise(rq * 5.3 + 3.0), bkNoise(rq.yx * 5.3 + 17.0)) + 0.07 * vec2(bkNoise(rq * 17.0), bkNoise(rq.yx * 17.0 + 5.0));
-          float cw = 0.013 + rpx * 0.6;
+          float cw = 0.005 + rpx * 0.6; // hairlines, a finger wide at most
           float cr = 1.0 - smoothstep(0.0, cw, abs(bkNoise(cq * 0.62) - 0.5));
           float cr2 = 1.0 - smoothstep(0.0, cw * 1.6, abs(bkNoise(cq * 1.9 + 40.0) - 0.5));
           float tired = smoothstep(0.46, 0.62, bkFbm(rq / 31.0 + 7.0));
-          float cracks = max(cr * (0.25 + 0.75 * tired), cr2 * tired * 0.8) * min(1.0, 0.026 / cw) * (1.0 - edge) * (1.0 - mend);
-          diffuseColor.rgb *= 1.0 - 0.82 * clamp(cracks, 0.0, 1.0);
+          float cracks = max(cr * (0.25 + 0.75 * tired), cr2 * tired * 0.8) * min(1.0, 0.014 / cw) * (1.0 - edge) * (1.0 - mend);
+          diffuseColor.rgb *= 1.0 - 0.66 * clamp(cracks, 0.0, 1.0);
           // the verge: no clean ribbon, but weeds and leaf litter creeping in
           float ragged = smoothstep(0.40, 0.56, bkFbm(rq / 2.3) + 0.34 * smoothstep(3.7, 4.5, abs(vLat)) - 0.08) * edge;
           float stones = bkNoise(rq * 17.0) * 0.6 + bkNoise(rq * 41.0) * 0.4;
@@ -354,6 +354,8 @@ export class World {
         wd = 1-wr; ws = 0;
         c.copy(dust).lerp(red,clamp(0.21+n1*0.6,0,0.7)).lerp(rock,wr);
         c.multiplyScalar(0.78+0.22*n2);
+        // sun-baked iron earth; the bare faces stand brighter than on the coast
+        const lit = lerp(1, 1.45, wr); c.r *= 1.62 * lit; c.g *= 1.02 * lit; c.b *= 0.47 * lit;
       }
       spl[k * 3] = wd; spl[k * 3 + 1] = wr; spl[k * 3 + 2] = ws;
       col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;

@@ -306,6 +306,7 @@ spray from `pine_tree_01` and a simplified mesh and maps from
 
 The KTX2 loader and supporting modules come from three.js r170. The vendored
 Basis Universal transcoder is distributed under the [Apache 2.0 license](vendor/three/addons/libs/basis/LICENSE).
+`tools/neutral.py` takes the colour cast out of a surface scan, so the tints in the code decide the colour; run it on any new scan first.
 Run `sh tools/textures.sh` with Basis Universal 1.16.3 to rebuild the 15 compressed
 maps from the original JPGs. Colour maps use ETC1S and data maps use linear UASTC.
 

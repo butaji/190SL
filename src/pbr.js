@@ -408,6 +408,8 @@ export function terrainMaterial() {
       // patchy macro variation so big slopes are not one flat colour
       float mac = pbN(vTW.xz / 23.0) * 0.6 + pbN(vTW.xz / 7.0) * 0.4;
       diffuseColor.rgb *= mix(det, vec3(1.0), fade * 0.6) * (0.59 + 0.76 * mac);
+      // measured: a sunlit bank gives back about a third of the light, never white
+      diffuseColor.rgb *= 1.0 - 0.48 * wr;
       diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.85);
       { // the dry grass itself, worn through to earth here and there
         float eyeD = length(vTW - cameraPosition);
@@ -473,7 +475,7 @@ export function leafMaterial() {
       float leaves = foliage(vLeafQ, 0.05);
       // scale leaves pressed flat, as on a cypress, hold far less light and
       // shade than loose needles or broad leaves
-      float calm = 1.0 - 0.5 * vPressed;
+      float calm = 1.0 - 0.65 * vPressed;
       if (calm < 0.99) diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vColor.rgb * texture2D(map, vMapUv, 5.0).rgb, 0.75 * (1.0 - calm));
       // a card seen edge-on is a smear, not a leaf: let it go
       vec3 cardN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
@@ -485,7 +487,7 @@ export function leafMaterial() {
         float tear = leafHash(floor(vMapUv * 14.0 + fract(vLeafQ.yx * 0.11))) - 0.5, tear2 = leafHash(floor(vMapUv * 31.0) + 7.0) - 0.5;
         diffuseColor.a *= 1.0 - 0.95 * smoothstep(0.10, 0.62, out2 + 0.55 * tear + 0.45 * tear2) * smoothstep(0.2, 2.2, mipLod);
         // the light side and the dark side of every sprig, lost when it is averaged
-        diffuseColor.rgb *= 1.0 + calm * (0.05 * tear + 0.18 * tear2) * smoothstep(1.0, 4.0, mipLod); }
+        diffuseColor.rgb *= 1.0 + calm * (0.05 * tear + 0.12 * tear2) * smoothstep(1.0, 4.0, mipLod); }
       // Leaves smaller than a pixel: a share of the pixels equal to their cover
       // is kept, picked by a pattern fixed to the card, about a pixel fine. A
       // plain threshold melts the needles of a tuft into one scrap of paper.
@@ -497,7 +499,7 @@ export function leafMaterial() {
       diffuseColor.a = 1.0;
       // and what is left keeps the light and dark of needles over gaps, which
       // averaging had smoothed into cloth
-      { diffuseColor.rgb *= mix(1.0, 0.36 + 1.28 * speck, 0.58 * calm * smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.35 * smoothstep(3.0, 6.0, mipLod))); }
+      { diffuseColor.rgb *= mix(1.0, 0.36 + 1.28 * speck, 0.34 * calm * smoothstep(-0.8, 0.8, mipLod) * (1.0 - 0.35 * smoothstep(3.0, 6.0, mipLod))); }
       // the sheet's palest leaves would burn out in the sun
       { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb *= min(1.0, (0.13 + 0.5 * lum) / max(lum, 1e-3)); }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>

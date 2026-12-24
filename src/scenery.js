@@ -195,7 +195,7 @@ function treeGeoms() {
     // sunlit outer cards on each tier's shell, fewer darker cards inside for depth
     const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.76, 1.03]), n: lite ? 100 : 195 }));   // tufts close to a round shell; fewer and larger on small machines
     const inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.15, 0.85]), n: lite ? 18 : 36 }));
-    T.pine = { parts: [wood, [cards(outer, 0, lite ? 0.88 : 0.64, 0, 0x554f43, 5, 1.5), cards(inner, 0, 1.2, 0, 0x4d493e, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
+    T.pine = { parts: [wood, [cards(outer, 0, lite ? 0.88 : 0.64, 0, 0x4e5139, 5, 1.5), cards(inner, 0, 1.2, 0, 0x454833, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
   }
   // olive
   {
@@ -1227,9 +1227,9 @@ function buildHouses(world, scene, houses, r) {
     g.setAttribute('pane', new THREE.BufferAttribute(a, 3));
   };
   // sun-faded limewash, old mixed tiles and chalky shutter paint
-  const wallCols = [0xdcbd97, 0xe6d0b2, 0xebe2cd, 0xd6b3a0, 0xe4d2ae, 0xe2d7c2, 0xcfb996, 0xeae4d8];
+  const wallCols = [0xdeb67a, 0xe6cd9a, 0xe8dcc2, 0xd59b7e, 0xe4c385, 0xdfcba6, 0xcda56c, 0xe8dfcf];
   const shutCols = [0x8398a8, 0x93a08c, 0x6f8b8a, 0x6a8296, 0x9a95a6, 0x7b8468, 0xaaa07c, 0x4f6d58];
-  const roofCols = [0xb58a74, 0xc49c82, 0xa97e6a, 0xc2a48a, 0xa58574];
+  const roofCols = [0xbd7c5c, 0xc98c6a, 0xb07253, 0xc89672, 0xa8755c];
   const lit = [];
   for (const h of houses) {
     const m = new THREE.Matrix4().makeRotationY(h.rot).setPosition(h.x, 0, h.z);
@@ -1242,7 +1242,7 @@ function buildHouses(world, scene, houses, r) {
     const y0 = Math.min(yG, ...[-1,1].flatMap(a => [-1,1].map(b => ground(a*h.w/2,b*h.d/2)))) - 1.5;
     const H = yTop - y0;
     const stone = h.kind === 'stone' || h.kind === 'church' || (h.kind === 'mas' && r() < 0.5);
-    const wc = stone ? [0xc9b99b, 0xbfae8e, 0xd2c4a6][Math.floor(r() * 3)] : wallCols[Math.floor(r() * wallCols.length)];
+    const wc = stone ? [0xc4ae88, 0xb9a57f, 0xccb994][Math.floor(r() * 3)] : wallCols[Math.floor(r() * wallCols.length)];
     const W = stone ? stones : walls;
     const piece = (g, col, arr = W, sc = 2.6) => arr.push(boxUV(colorize(clean(g), col), sc).applyMatrix4(m));
     // Darken the limewash where the eaves shelter it and where rain
@@ -1566,7 +1566,7 @@ function dryStone() {
       let w = h * (0.9 + 1.9 * q()); if (TW - x0 - w < 0.12) w = TW - x0;
       // now and then two thin stones share the height of one
       const split = h > 0.16 && q() < 0.28 ? 0.35 + 0.3 * q() : 0;
-      const one = (a, b) => ({ x: x0 + w / 2, y: y0 + h * (a + b) / 2, w: w / 2, h: h * (b - a) / 2, tone: 0.66 + 0.34 * q(), warm: q(), tx: (q() - 0.5) * 0.5, ty: (q() - 0.5) * 0.5, deep: q() * 0.12, turn: (q() - 0.5) * 0.22, seed: q() * 50 });
+      const one = (a, b) => ({ x: x0 + w / 2, y: y0 + h * (a + b) / 2, w: w / 2, h: h * (b - a) / 2, tone: 0.80 + 0.20 * q(), warm: q(), tx: (q() - 0.5) * 0.5, ty: (q() - 0.5) * 0.5, deep: q() * 0.12, turn: (q() - 0.5) * 0.22, seed: q() * 50 });
       row.push(...(split ? [one(0, split), one(split, 1)] : [one(0, 1)])); x0 += w;
     }
     courses.push({ y0, h, shift, row }); y0 += h;
@@ -1598,7 +1598,7 @@ function dryStone() {
     const s = who[y * NX + x], h = at(x, y), open = smooth(0.0, 0.013, h), X = x / NX, Y = y / NY;
     const vein = 0.86 + 0.28 * noise(X * 30 + s.seed, Y * 46), grit = 0.93 + 0.14 * q();
     // pale crusts of lichen and darker weathering, over limestone from grey to honey
-    const crust = smooth(0.62, 0.74, noise(X * 19 + 7, Y * 13 + 3)) * open * 0.35, k = (0.40 + 0.60 * open) * s.tone * vein * grit;
+    const crust = smooth(0.62, 0.74, noise(X * 19 + 7, Y * 13 + 3)) * open * 0.35, k = (0.58 + 0.42 * open) * s.tone * vein * grit;
     const w = s.warm * s.warm;
     d[o] = Math.min(255, lerp(196 + 14 * w, 214, crust) * k); d[o + 1] = Math.min(255, lerp(188 - 2 * w, 212, crust) * k); d[o + 2] = Math.min(255, lerp(174 - 34 * w, 190, crust) * k); d[o + 3] = 255;
   }, true);
@@ -1606,7 +1606,8 @@ function dryStone() {
     const gx = (at(x - 1, y) - at(x + 1, y)) / (2 * step) * 0.9 + (q() - 0.5) * 0.22, gy = (at(x, y - 1) - at(x, y + 1)) / (2 * step) * 0.9 + (q() - 0.5) * 0.22, l = Math.hypot(gx, gy, 1);
     d[o] = 127.5 + 127.5 * gx / l; d[o + 1] = 127.5 - 127.5 * gy / l; d[o + 2] = 127.5 + 127.5 / l; d[o + 3] = 255;
   });
-  return new THREE.MeshStandardMaterial({ map, normalMap: bump, vertexColors: true, roughness: 0.96 });
+  const m = new THREE.MeshStandardMaterial({ map, normalMap: bump, normalScale: new THREE.Vector2(0.65, 0.65), vertexColors: true, roughness: 0.96 });
+  m.color.setScalar(1.35); return m;
 }
 // loose rubble: a few broken blocks, reused for copings and fallen stones
 function rubble(seed) {
@@ -1633,14 +1634,14 @@ function buildRoadside(world, scene, r, lights) {
       const slope = (R[(i+1)%R.length].y - R[(i+R.length-1)%R.length].y) / 4;
       const g = new THREE.BoxGeometry(0.42, 0.85, 4.1).rotateX(-Math.atan(slope));
       g.rotateY(Math.atan2(p.tx, p.tz)).translate(x, p.y + 0.125, z);
-      walls.push(boxUV(colorize(clean(g), [0xc9bc9f, 0xbfb196, 0xd0c4a8][i % 3]), 2.4));
+      walls.push(boxUV(colorize(clean(g), [0xa39a88, 0x989080, 0xaca390][i % 3]), 2.4));
       const cap = new THREE.BoxGeometry(0.52, 0.08, 4.12).rotateX(-Math.atan(slope));
       cap.rotateY(Math.atan2(p.tx, p.tz)).translate(x, p.y + 0.58, z);
-      walls.push(boxUV(colorize(clean(cap), 0xe6ddc8), 2.4));
+      walls.push(boxUV(colorize(clean(cap), 0xb5ad9d), 2.4));
       // gravel between the asphalt and the foot of the wall, over the drop
       const bed = new THREE.BoxGeometry(1.5, 0.3, 4.14).rotateX(-Math.atan(slope));
       bed.rotateY(Math.atan2(p.tx, p.tz)).translate(p.x + p.nx * (ROAD_W + 0.72) * s, p.y - 0.135, p.z + p.nz * (ROAD_W + 0.72) * s);
-      beds.push(boxUV(colorize(clean(bed), 0x978669), 1.6));
+      beds.push(boxUV(colorize(clean(bed), 0x7d766b), 1.6));
     }
   }
   if (walls.length) {
