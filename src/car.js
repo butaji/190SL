@@ -814,8 +814,7 @@ export class Car {
     box.scale.set(1, 0.7, 1.2); box.position.set(0.2, 0.275, -1.5);
 
     // chrome sill strip between the arches, and stone guards ahead of the rear wheels
-    // polished aluminium: a softened mirror that keeps some light of its own
-    const guardMat = new THREE.MeshStandardMaterial({ color: 0xe9eaea, metalness: 0.55, roughness: 0.3, side: THREE.DoubleSide });
+    // polished sheet: it mirrors the road beside it, softened by years of grit
     for (const s of [-1, 1]) {
       const sp = [];
       for (let i = 0; i <= 24; i++) { const z = lerp(AXLE_F - 0.345, AXLE_R + 0.52, i / 24); sp.push(V(s * (xS(0.27, z) + 0.004), 0.27, z)); }
@@ -836,7 +835,7 @@ export class Car {
       const gg = new THREE.BufferGeometry();
       gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
       gg.setIndex(gi); gg.computeVertexNormals();
-      add(gg, guardMat, b, false);
+      add(gg, m.brushed, b, false);
       add(sweep(lip, circle(0.0042, 8)), m.chrome, b, false);
     }
 
