@@ -1,6 +1,20 @@
 import * as THREE from 'three';
 import { probe } from './finish.js';
 
+// One infinite or undefined pixel would spread over the whole car once the
+// cube is blurred. The sun itself reads about 28, so 64 cuts nothing real.
+const cleaner = new THREE.ShaderMaterial({
+  uniforms: { map: { value: null } }, depthTest: false, depthWrite: false, toneMapped: false,
+  vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+  fragmentShader: `uniform sampler2D map;
+    float safe(float v) { return v > 64. ? 64. : v >= 0. ? v : 0.; }
+    void main() { vec4 c = texelFetch(map, ivec2(gl_FragCoord.xy), 0); gl_FragColor = vec4(safe(c.r), safe(c.g), safe(c.b), 1.); }`,
+});
+const copy = new THREE.Scene(), flat = new THREE.Camera();
+const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cleaner);
+sheet.frustumCulled = false;
+copy.add(sheet);
+
 // Keep the sky's diffuse lighting on the landscape. Only the car needs a
 // local environment. Freeze the probe origin while recording its six faces.
 export class CarReflections {
@@ -22,8 +36,9 @@ export class CarReflections {
   configure(size) {
     this.bind(null);
     probe.on.value = 0; probe.cube.value = null;
-    this.target?.dispose();
-    this.target = size ? new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter }) : null;
+    this.target?.dispose(); this.raw?.dispose();
+    this.target = size ? new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false }) : null;
+    this.raw = size ? new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }) : null;
     if (size) {
       this.camera = new THREE.CubeCamera(0.12, 40000, this.target);
       this.camera.coordinateSystem = this.renderer.coordinateSystem;
@@ -80,10 +95,13 @@ export class CarReflections {
           this.lastHour = hour;
           this.rain = rain;
         }
+        renderer.setRenderTarget(this.raw);
+        renderer.render(scene, camera.children[this.face]);
+        cleaner.uniforms.map.value = this.raw.texture;
         // the mip chain is made once, with the last face
         target.texture.generateMipmaps = this.face === 5;
         renderer.setRenderTarget(target, this.face);
-        renderer.render(scene, camera.children[this.face]);
+        renderer.render(copy, flat);
         if (++this.face === 6) {
           this.face = 0;
           // Three's PMREM cache filters the complete cube once, on next use.
