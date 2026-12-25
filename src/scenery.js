@@ -109,6 +109,13 @@ function cards(blobs, per, size, cell, color, seed, jitter = 1, upright = false)
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return g;
 }
+// Sprays of one crown differ in light: some stand out in the sun, most sit in
+// the shade of others. Without this a crown glows like a lampshade.
+function dapple(g, lo, hi, seed) {
+  const c = g.attributes.color, r = rng(seed);
+  for (let i = 0; i < c.count; i += 6) { const k = lo + (hi - lo) * r() ** 1.35; for (let j = i; j < i + 6; j++) c.setXYZ(j, c.getX(j) * k, c.getY(j) * k, c.getZ(j) * k); }
+  return g;
+}
 // Six vertices to a card; returns how many draw enough of it for a shadow.
 function shuffleCards(g) {
   const n = g.attributes.position.count / 6, r = rng(77), order = Array.from({ length: n }, (_, i) => i);
@@ -211,7 +218,7 @@ function treeGeoms() {
     for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + Math.sin(p.getY(i) * 2.2) * 0.18);
     trunk.computeVertexNormals();
     const shells = bl.map((b) => ({ at: shell(b.c, b.r, [0.75, 1.0]), n: 105 }));
-    T.olive = { parts: [[colorize(clean(trunk), 0x9a948a)], [cards(shells, 0, 0.84, 2, 0x64635b, 7)]], mats: ['bark', 'leaf'], r: 0.4 };
+    T.olive = { parts: [[colorize(clean(trunk), 0x9a948a)], [dapple(cards(shells, 0, 0.84, 2, 0x605f55, 7), 0.74, 1.16, 71)]], mats: ['bark', 'leaf'], r: 0.4 };
   }
   // plane tree (platane): a tall trunk forking into three or four great
   // limbs, each carrying its own masses of leaves with sky between them
@@ -236,7 +243,7 @@ function treeGeoms() {
         bl.push({ c, r: [rad * 1.15, rad * 0.88, rad * 1.15] });
       }
     }
-    T.plane = { parts: [wood, [cards(bl, 92, 0.94, 1, 0x666a48, 13)]], mats: ['bark', 'leaf'], r: 0.55, pale: true };
+    T.plane = { parts: [wood, [dapple(cards(bl, 92, 0.94, 1, 0x585d3d, 13), 0.34, 1.28, 131)]], mats: ['bark', 'leaf'], r: 0.55, pale: true };
   }
   // holm oak: several dark stems from one root, and a dense evergreen crown
   // that hangs almost to the scrub below it
@@ -413,7 +420,7 @@ export function buildScenery(world, scene) {
       for (let k = 0; k < segs; k++) {
         const along = -fl / 2 + (k + 0.5) * (fl / segs);
         const x = cx + off * Math.cos(a) - along * Math.sin(a), z = cz + off * Math.sin(a) + along * Math.cos(a);
-        if (!freeOfRoad(x, z, 2)) continue;
+        if (!freeOfRoad(x, z, 2) || slopeAt(x, z) > 0.42) continue; // no farmer ploughs a cliff
         candidateRows.push([x, world.heightRaw(x, z) - 0.05, z, a, f]);
       }
     }
@@ -520,16 +527,25 @@ export function buildScenery(world, scene) {
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
       g.setIndex(idx); g.computeVertexNormals(); return g;
     };
-    const g = lavenderHedge(build(mound(6, 4, 0.62, 0.0)), L, BUSH), fine = mound(lite ? 16 : 24, 5, 0.42, 0.22);
+    const g = lavenderHedge(build(mound(6, 4, 0.62, 0.0)), L, BUSH), fine = mound(lite ? 16 : 24, 5, 0.16, 0);
     // stems fan out from the heart of each bush, a flower head on every tip
     for (let b = 0; b < 8; b++) for (let i = 0; i < (lite ? 52 : 120); i++) {
       const z0 = -L / 2 + (b + 0.5) * BUSH, th = lr() * 6.283, tilt = Math.sqrt(lr()) * 1.25, dx = Math.cos(th) * Math.sin(tilt), dz = Math.sin(th) * Math.sin(tilt), dy = Math.cos(tilt);
-      const len = 0.50 + 0.16 * lr() - 0.05 * tilt, f = lr() * 6.283, w = 0.0045, hw = 0.008 + 0.004 * lr(), h = 0.055 + 0.05 * lr(), o = fine.pos.length / 3, ax = Math.cos(f), az = Math.sin(f), t = 0.7 + 0.6 * lr();
+      const len = 0.50 + 0.16 * lr() - 0.05 * tilt, f = lr() * 6.283, w = 0.0045, hw = 0.010 + 0.005 * lr(), h = 0.055 + 0.05 * lr(), o = fine.pos.length / 3, ax = Math.cos(f), az = Math.sin(f), t = 0.7 + 0.6 * lr();
       const at = (l) => [dx * l * 0.72, dy * l + 0.02, z0 + dz * l * 0.72], v = (l, k) => { const p = at(l); fine.pos.push(p[0] + ax * k, p[1], p[2] + az * k); };
       v(0.06, w * 1.5); v(0.06, -w * 1.5); v(len, 0); v(len - 0.01, 0); v(len + h * 0.45, hw); v(len + h * 0.45, -hw); v(len + h, 0);
-      const gr = [0.10 * t, 0.12 * t, 0.075 * t], vi = lr() < 0.12 ? [0.30, 0.24, 0.30] : [0.21, 0.145, 0.43];
+      const gr = [0.17 * t, 0.205 * t, 0.10 * t], vi = lr() < 0.12 ? [0.30, 0.25, 0.28] : [0.27, 0.19, 0.44];
       fine.col.push(...gr, ...gr, ...gr); for (const q of [0.8, 1, 1, 1.35]) fine.col.push(...vi.map((c) => c * t * q));
       fine.idx.push(o, o + 1, o + 2, o + 3, o + 5, o + 4, o + 4, o + 5, o + 6);
+    }
+    // below the flowers the bush is a cushion of narrow grey-green leaves
+    for (let b = 0; b < 8; b++) for (let i = 0; i < (lite ? 34 : 110); i++) {
+      const z0 = -L / 2 + (b + 0.5) * BUSH, th = lr() * 6.283, tilt = 0.25 + 1.2 * Math.sqrt(lr()), len = 0.20 + 0.16 * lr(), w = lite ? 0.012 : 0.008, t = 0.55 + 0.8 * lr(), o = fine.pos.length / 3;
+      const dx = Math.cos(th) * Math.sin(tilt), dz = Math.sin(th) * Math.sin(tilt), ax = -Math.sin(th) * w, az = Math.cos(th) * w, r0 = 0.05 + 0.10 * lr();
+      const bx = dx * r0, bz = z0 + dz * r0 * 1.4, by = 0.03 + 0.10 * lr();
+      fine.pos.push(bx + ax, by, bz + az, bx - ax, by, bz - az, bx + dx * len, by + Math.cos(tilt) * len, bz + dz * len);
+      for (const q of [0.45, 0.45, 1.15]) fine.col.push(0.20 * t * q, 0.235 * t * q, 0.145 * t * q);
+      fine.idx.push(o, o + 1, o + 2);
     }
     const nearG = build(fine);
     // violet specks over green, as fine as the eye can part them
@@ -1808,16 +1824,42 @@ function buildRoadside(world, scene, r, lights) {
     }
   }
   // bornes kilométriques (white with red tops) every 500 m
-  const bornes = [], tops = [];
-  for (let i = 0; i < R.length; i += 250) {
-    const p = R[i], d = ROAD_W + 1.8;
-    const x = p.x - p.nx * d, z = p.z - p.nz * d, y = world.heightRaw(x, z);
-    const base = new THREE.BoxGeometry(0.42, 0.55, 0.22).translate(0, 0.27, 0).rotateY(Math.atan2(p.tx, p.tz)).translate(x, y, z);
-    const top = new THREE.CylinderGeometry(0.21, 0.21, 0.22, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(0, 0.55, 0).rotateY(Math.atan2(p.tx, p.tz)).translate(x, y, z);
-    bornes.push(colorize(clean(base), 0xf1eee6)); tops.push(colorize(clean(top), 0xc0201c));
-    world.addObstacle({ x, z, r: 0.3 });
+  {
+    const stones = [], count = Math.ceil(R.length / 250), W = 256, H = 384, paint = rng(98), step = Math.hypot(R[1].x - R[0].x, R[1].z - R[0].z);
+    const towns = PLACES.map((t) => ({ name: t.name, i: R.reduce((m, p, i) => (Math.hypot(p.x - t.x, p.z - t.z) < Math.hypot(R[m].x - t.x, R[m].z - t.z) ? i : m), 0) }));
+    // limewashed stone with a red cap for a national road, lettered by hand
+    const sheet = canvasTex(W * count, H, (x) => {
+      for (let n = 0; n < count; n++) {
+        const ox = n * W, i = n * 250, to = towns.map((t) => ({ ...t, d: (t.i - i + R.length) % R.length })).filter((t) => t.d * step > 250).sort((p, q) => p.d - q.d)[0] || towns[0];
+        x.save(); x.beginPath(); x.rect(ox, 0, W, H); x.clip(); x.translate(ox, 0);
+        x.fillStyle = '#d9d2c1'; x.fillRect(0, 0, W, H);
+        x.fillStyle = '#9c2f26'; x.fillRect(0, 0, W, 118);
+        x.fillStyle = '#23211e'; x.textAlign = 'center'; x.font = 'bold 40px sans-serif'; x.fillText('N 98', W / 2, 172);
+        const words = to.name.toUpperCase().replace('SAINT-AMOUR-DES-LAVANDES', 'ST-AMOUR'); x.font = `bold ${Math.min(38, 330 / words.length)}px sans-serif`; x.fillText(words, W / 2, 226);
+        x.font = 'bold 52px sans-serif'; x.fillText(String(Math.max(1, Math.round(to.d * step / 1000))), W / 2 - 18, 288); x.font = 'bold 24px sans-serif'; x.fillText('km', W / 2 + 34, 288);
+        // flaked paint, runs of rust and rain, moss and road dirt at the foot
+        for (let k = 0; k < 420; k++) { const px = paint() * W, py = paint() * H, q = 1 + 5 * paint() ** 4; x.fillStyle = paint() < 0.6 ? `rgba(126,116,98,${0.15 + 0.5 * paint()})` : `rgba(240,234,220,${0.1 + 0.3 * paint()})`; x.beginPath(); x.ellipse(px, py, q * (0.6 + paint()), q, paint() * 3, 0, 7); x.fill(); }
+        for (let k = 0; k < 26; k++) { const px = paint() * W, py = 90 + paint() * 60, l = 40 + 190 * paint(), g = x.createLinearGradient(0, py, 0, py + l); g.addColorStop(0, `rgba(88,66,48,${0.10 + 0.16 * paint()})`); g.addColorStop(1, 'rgba(88,72,50,0)'); x.fillStyle = g; x.fillRect(px, py, 2 + 7 * paint(), l); }
+        const foot = x.createLinearGradient(0, H * 0.72, 0, H); foot.addColorStop(0, 'rgba(96,84,60,0)'); foot.addColorStop(1, 'rgba(78,70,48,.72)'); x.fillStyle = foot; x.fillRect(0, H * 0.7, W, H * 0.3);
+        for (let k = 0; k < 90; k++) { x.fillStyle = `rgba(84,88,52,${0.12 + 0.3 * paint()})`; x.beginPath(); x.arc(paint() * W, H - 80 * paint() ** 2.2, 2 + 6 * paint(), 0, 7); x.fill(); }
+        x.restore();
+      }
+    });
+    const map = new THREE.CanvasTexture(sheet); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+    const outline = new THREE.Shape(); outline.moveTo(-0.2, 0); outline.lineTo(0.2, 0); outline.lineTo(0.2, 0.5); outline.absarc(0, 0.5, 0.2, 0, Math.PI, false); outline.lineTo(-0.2, 0);
+    for (let n = 0; n < count; n++) {
+      const p = R[n * 250], d = ROAD_W + 1.8, x = p.x - p.nx * d, z = p.z - p.nz * d;
+      const g = new THREE.ExtrudeGeometry(outline, { depth: 0.2, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 2, curveSegments: 10 }).translate(0, 0, -0.1).toNonIndexed();
+      const q = g.attributes.position, uv = g.attributes.uv, nn = g.attributes.normal;
+      for (let i = 0; i < q.count; i++) {
+        // the lettering reads the right way round on both faces
+        const u = clamp((nn.getZ(i) < 0 ? -q.getX(i) : q.getX(i)) / 0.45 + 0.5, 0.01, 0.99); uv.setXY(i, (n + u) / count, clamp(q.getY(i) / 0.725, 0.004, 0.996));
+      }
+      stones.push(g.rotateZ((paint() - 0.5) * 0.07).rotateX((paint() - 0.5) * 0.09).rotateY(Math.atan2(p.tx, p.tz) + 0.06).translate(x, world.heightRaw(x, z) - 0.06, z));
+      world.addObstacle({ x, z, r: 0.3 });
+    }
+    const mesh = new THREE.Mesh(mergeGeometries(stones), new THREE.MeshStandardMaterial({ map, roughness: 0.88 })); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
   }
-  scene.add(new THREE.Mesh(mergeGeometries(bornes.concat(tops)), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })));
   // The telephone line that follows every road of the period: creosoted poles
   // with porcelain insulators, and wires sagging between them.
   {

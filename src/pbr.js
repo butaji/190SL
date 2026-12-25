@@ -378,6 +378,10 @@ export function terrainMaterial() {
       // a bare face is broken into blocks, taller than wide: each tilts its own
       // way to the light, and the joints between them lie in shade
       vec2 tip = vec2(0.0);
+      // the inland cliffs are pale limestone: smoother than the red coast, few
+      // deep cracks, washed with ochre where water runs down them
+      float pale = wr * (1.0 - smoothstep(1.2, 1.45, vColor.r / max(vColor.g, 0.01)));
+      det = mix(det, vec3(1.0), 0.35 * pale);
       if (wr > 0.05) {
         vec2 f = ur * 5.0; float fpx = length(fwidth(f)), joint = 1.0;
         f += 2.6 * vec2(pbN(f * 0.17), pbN(f * 0.17 + 31.0)) + 0.5 * vec2(pbN(f * 0.9 + 7.0), pbN(f * 0.9 + 53.0)); f.x += 0.35 * f.y;
@@ -393,10 +397,10 @@ export function terrainMaterial() {
           tip += (h - 0.5) * keep * (i == 0 ? 1.15 : 0.6);
           joint *= mix(1.0, mix(0.42, 1.0, smoothstep(0.0, 0.13 + fpx / size.x, b - a)) * (0.84 + 0.32 * h.y), keep * (i == 0 ? 1.0 : 0.75));
         }
-        det *= mix(1.0, joint * 1.18, wr); tip *= wr;
+        det *= mix(1.0, joint * 1.18, wr * (1.0 - 0.35 * pale)); tip *= wr * (1.0 - 0.5 * pale);
       }
       // ledges, clefts and their shade on a bare face
-      if (wr > 0.05) { float led = dot(two(tRock, ur * vec2(0.23, 0.55), ur * 0.9 + 0.17, 0.45), vec3(0.6667)); det *= mix(1.0, clamp(led * led * 2.0, 0.24, 1.7), 0.5 * wr);
+      if (wr > 0.05) { float led = dot(two(tRock, ur * vec2(0.23, 0.55), ur * 0.9 + 0.17, 0.45), vec3(0.6667)); det *= mix(1.0, clamp(led * led * 2.0, 0.24, 1.7), 0.5 * wr * (1.0 - 0.6 * pale));
         // red banks by the sea are loose broken stone: each piece with its own
         // tone and lit edge, dark gaps between, a few large among many small
         float scree = smoothstep(1.7, 2.3, vColor.r / max(vColor.g, 0.01)) * smoothstep(0.05, 0.4, wr);
@@ -429,7 +433,8 @@ export function terrainMaterial() {
       float mac = pbN(vTW.xz / 23.0) * 0.6 + pbN(vTW.xz / 7.0) * 0.4;
       diffuseColor.rgb *= mix(det, vec3(1.0), fade * 0.6) * (0.59 + 0.76 * mac);
       // measured: a sunlit bank gives back about a third of the light, never white
-      diffuseColor.rgb *= 1.0 - 0.48 * wr;
+      diffuseColor.rgb *= (1.0 - 0.48 * wr) * (1.0 + 1.05 * pale);
+      if (pale > 0.0) { float run = pbN(ur * vec2(2.3, 0.35)) * 0.6 + pbN(ur * vec2(6.1, 0.9) + 11.0) * 0.4; diffuseColor.rgb *= mix(vec3(1.0), vec3(1.03, 0.90, 0.68), pale * smoothstep(0.45, 0.68, run)) * mix(1.0, 0.62, pale * smoothstep(0.60, 0.74, pbN(ur * vec2(3.7, 0.5) + 27.0))); }
       diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.85);
       { // the dry grass itself, worn through to earth here and there
         float eyeD = length(vTW - cameraPosition);
@@ -644,9 +649,13 @@ export function barkMaterial(plane = false) {
           // plane trees shed: cream, olive and grey patches with crisp edges
           // measured round the trunk; along x+z one side of it showed bars
           vec2 girth = vec2(length(vBarkP.xz) < 1.0 ? atan(vBarkP.z, vBarkP.x) * 0.42 : vBarkP.x - vBarkP.z, vBarkP.y) + vBarkQ - vec2(vBarkP.x + vBarkP.z, vBarkP.y);
-          float shed = pbN(girth * vec2(3.6, 1.9)) * 0.62 + pbN(girth * vec2(8.0, 6.0)) * 0.38;
-          vec3 skin = mix(vec3(0.60, 0.55, 0.40), vec3(0.34, 0.35, 0.24), smoothstep(0.46, 0.52, shed));
-          skin = mix(skin, vec3(0.27, 0.25, 0.21), smoothstep(0.58, 0.63, shed));
+          // each flake falls on its own: two patterns that know nothing of each
+          // other, so no patch is ever ringed by the next
+          float shed = pbN(girth * vec2(7.0, 3.8)) * 0.66 + pbN(girth * vec2(21.0, 13.0)) * 0.34;
+          float older = pbN(girth * vec2(9.0, 5.2) + 31.0) * 0.62 + pbN(girth * vec2(25.0, 16.0) + 7.0) * 0.38;
+          vec3 skin = mix(vec3(0.60, 0.54, 0.41), vec3(0.46, 0.40, 0.31), smoothstep(0.47, 0.51, older));
+          skin = mix(skin, vec3(0.31, 0.30, 0.21), smoothstep(0.545, 0.575, shed));
+          skin = mix(skin, vec3(0.40, 0.37, 0.32), 0.55 * smoothstep(0.50, 0.75, pbN(girth * vec2(1.1, 0.6) + 3.0)));
           diffuseColor.rgb = skin * (0.6 + 2.2 * g);
         #else
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.08, 1.0, 0.90) * g, 0.38 + 0.42 * old);

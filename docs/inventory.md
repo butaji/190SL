@@ -1,0 +1,42 @@
+# Everything the player can see
+
+Taken from the code and the running scene. "Scored" objects have photographs to
+measure against; their numbers are in the table of [realism.md](realism.md).
+The others are judged by eye until there are photographs of the same thing.
+
+**What 100 means.** 100 would be the photograph itself. Two different real
+photographs of one kind of object average about 62 by the same rule, so the
+column "Real photo" is the honest target for each row.
+
+## Scored
+- **Car, outside:** headlamp, front indicator, grille and star, front bumper,
+  front overrider, bonnet, front wing, windscreen, door and flank, stone guard
+  and sill, rear wing, rear bumper, tail lamp, boot lid and badge, soft top,
+  front wheel, rear wheel, cabin seen from outside
+- **Car, inside:** dials, dash panel with radio and clock, dash roll and hood,
+  steering wheel, inside mirror, seats, gear lever and floor, door trim
+- **Road:** asphalt, gravel verge
+- **Plants:** dry grass, bushes, pine crowns, cypress, palm crowns, palm trunks,
+  plane crowns, plane bark, olive trees, lavender plants
+- **Ground and stone:** rock and red earth, limestone cliffs, stone walls,
+  far hillsides
+- **Sky and water:** clear sky, clouds, sea
+- **Buildings:** house fronts
+
+## Not scored yet
+| Object | Why | What the eye says |
+|---|---|---|
+| Driver, passenger | no photograph of the period with a clear licence | good at driving distance |
+| Walkers by the road | the same | clothing right, faces plain |
+| Other cars (three shapes) | invented shapes of the period, no single model to compare | paint and glass good, panels simple |
+| Milestones | no photograph yet | redone: lettered, painted, weathered |
+| Telephone poles and wires | photographs are too small | good |
+| Tiled roofs, shutters, balconies, café, awnings | only seen at an angle or modern in the photographs | good far off, plain close up |
+| Church, lighthouse, town signs, festoon lights | no photograph of a match | not examined yet |
+| Pine and oak trunks | photographs too dark | good |
+| Lavender fields from afar | one edited photograph only | rows too even and tube-like |
+| Sailing boats, beach | no photograph from the road | not examined yet |
+| Souvenirs on the road | belongs to the game, not to 1957 | left as they are |
+| Sunset, night, stars, moon, headlamp beams | photographs were all taken by day | not examined yet |
+| Rain, dust, tyre smoke, skid marks, crash damage | moving effects, no still photograph | not examined yet |
+| Sierra desert route | no photographs collected | good at a distance |
