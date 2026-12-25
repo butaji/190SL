@@ -12,7 +12,7 @@ import { faceCanvas, TACH, SPEED } from './hud.js';
 import { modelOf, has } from './models.js';
 import { bodyGeometry, browGeometry, BROWS, sdf, mouthPoint, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
 import { headBeams } from './fx.js';
-import { tailGlow, patchPaint, patchLamp, patchLens, patchChrome, patchSilver, patchLeather, patchFitting, seatHide, patchSurround, makeTyreMaterial } from './finish.js';
+import { tailGlow, patchPaint, patchLamp, patchBowl, patchLens, patchChrome, patchSilver, patchLeather, patchFitting, seatHide, patchSurround, makeTyreMaterial } from './finish.js';
 import { buildDash, buildWheel } from './dash.js';
 import { Wreck } from './wreck.js';
 import { starGeometry, ringStar, ringGeometry, scriptGeometry, enamelBadge } from './emblems.js';
@@ -339,7 +339,7 @@ export class Car {
     this.mats.silver.userData.trim = this.mats.paint.userData.trim; patchSilver(this.mats.silver);
     patchLeather(this.mats.leather); patchLeather(this.mats.leatherDark); patchFitting(this.mats.bright, this.mats.leather);
     for (const k of ['paint', 'paintPlain', 'hard', 'chrome', 'brushed', 'darkChrome']) patchSurround(this.mats[k], k.startsWith('paint') || k === 'hard');
-    patchLamp(this.mats.head, 3.6); patchLamp(this.mats.turn, 1.3); patchLens(this.mats.clearLens, false); patchLens(this.mats.tail, true);
+    patchBowl(this.mats.head); patchLamp(this.mats.turn, 1.3); patchLens(this.mats.clearLens, false); patchLens(this.mats.tail, true);
     this.mats.tyre = makeTyreMaterial();
     this.damage = intact();
     this.state = { roof: 'open', fold: 1, hard: 1, win: 0, lights: 0, brake: 0, steer: 0, spin: 0 };
@@ -484,7 +484,7 @@ export class Car {
       ringGeometry([[r, -0.02], [r, -0.002], [r + 0.003, 0.003], [r + 0.008, 0.005], [RING - 0.001, 0.001], [RING, -0.004], [RING, -0.016], [RING - 0.004, -0.018]].reverse(), 80)
         .deleteAttribute('uv').toNonIndexed()]), m.chrome, b);
     star.position.set(0, G.y, front);
-    const drum = add(new THREE.CylinderGeometry(r + 0.004, r + 0.004, H, 64, 1, true).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2b2d2f, roughness: 0.55, metalness: 0.1, side: THREE.DoubleSide }), b, false);
+    const drum = add(new THREE.CylinderGeometry(r + 0.004, r + 0.004, H, 64, 1, true).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0c0d0e, roughness: 0.8, metalness: 0, side: THREE.DoubleSide }), b, false);
     drum.position.set(0, G.y, front - 0.012 - H / 2);
 
     // ---------- lamps ----------
