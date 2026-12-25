@@ -340,7 +340,9 @@ export function patchSurround(mat, paint) {
           ${paint ? '' : `// the body as an ellipsoid; rays that start inside it are on its skin
           vec3 h = vec3(0.8, 0.45, 2.08), o = (p - vec3(0.0, 0.56, -0.27)) / h, v = d / h;
           float a = dot(v, v), b = dot(o, v), c = dot(o, o) - 1.0, q = b * b - a * c;
-          if (c > 0.0 && b < 0.0) k *= mix(1.0, 0.22, smoothstep(0.0, 0.25 * a, q));`}
+          if (c > 0.0 && b < 0.0) k *= mix(1.0, 0.22, smoothstep(0.0, 0.25 * a, q));
+          // the door mirror stands over a bright wing, not over dark road
+          if (p.y > 0.79 && abs(p.x) > 0.72 && p.z > 0.2 && p.z < 0.5) k = max(k, 0.7);`}
           return k;
         }`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
@@ -395,12 +397,18 @@ export function patchSurround(mat, paint) {
               vec3 inCar = mix(vec3(0.10), (uHide + 0.06) * (0.55 + 1.6 * smoothstep(0.35, 0.86, h.y)), seatIn) * lum;
               clearcoatRadiance = mix(clearcoatRadiance * 1.7, inCar * 0.95, smoothstep(top + 0.05, top - 0.03, h.y)); } }
           iblIrradiance = mix(vec3(dot(iblIrradiance, vec3(0.2126, 0.7152, 0.0722))), iblIrradiance, 0.5) * 1.25 * mix(0.42, 1.0, smoothstep(-0.45, 0.75, cn.y)); // a side sees dark ground, a shoulder the sky: that fall of light is the shape
+          // the blue in it leans to cyan, as in the photographs, never to violet
+          clearcoatRadiance.g += 0.1 * max(clearcoatRadiance.b - clearcoatRadiance.r, 0.0); iblIrradiance.g += 0.12 * max(iblIrradiance.b - iblIrradiance.r, 0.0); radiance.g += 0.12 * max(radiance.b - radiance.r, 0.0);
           if (metalness > 0.3) radiance = mix(radiance, iblIrradiance * 0.3183, 0.42); // the wide glow of the flakes` : `// chrome in the photographs runs from near black to white: the captured
           // surroundings have less range than the real ones, so give it back
           float back = clamp(pow(max(dot(radiance, vec3(0.2126, 0.7152, 0.0722)), 1e-3) / 0.32, 0.45), 0.35, 1.9);
           // but the road in a bumper is never brighter than the road
           radiance *= mix(back, min(back, 1.0) * 0.6, below);
-          radiance = mix(radiance, vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.02, 1.0, 0.96), 0.55 * max(below, smoothstep(0.0, 0.25, rw.y)));`}
+          radiance = mix(radiance, vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.02, 1.0, 0.96), 0.55 * max(below, smoothstep(0.0, 0.25, rw.y)));
+          // photographed chrome holds a pale sky, blue leaning to cyan: ours was
+          // twice as blue and violet with it
+          radiance = mix(radiance, vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), 0.42) * mix(0.86, 1.0, below);
+          radiance.g += 0.12 * max(radiance.b - radiance.r, 0.0);`}
         }`);
   });
 }

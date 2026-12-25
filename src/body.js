@@ -153,6 +153,9 @@ function base(x, y, z, arches = true) {
   d = smin(d, ff, 0.11);
   // the rear wings stand apart from the boot in a tighter valley
   d = smin(d, rf, 0.11 - 0.055 * smooth(-0.5, -0.9, z));
+  // the wing swells forward round the headlamp to carry its bezel
+  if (z > 1.75) { const r = Math.hypot(ax - LAMP.head.x, y - LAMP.head.y); if (r < 0.3) d = smin(d, smax(r - 0.127, z - 2.074, 0.02), 0.001 + 0.084 * smooth(1.76, 2.02, z));
+    if (r < 0.2) d = smax(d, -smax(r - 0.097, 2.06 - z, 0.008), 0.005); } // the bowl sits in a recess
   // the sill: one straight rolled edge between the arches
   { const q = [ax - 0.755, Math.abs(y - 0.33) - 0.074, Math.abs(z - 0.27) - 0.95], o = q.map((v) => Math.max(v, 0)); d = smin(d, Math.hypot(...o) + Math.min(Math.max(...q), 0) - 0.02, 0.05); }
   if (z > -0.7 && z < 1.3) d = smax(d, 0.246 - y, 0.02);
