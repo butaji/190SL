@@ -448,7 +448,7 @@ export function terrainMaterial() {
           // (the vertex colour is multiplied in just after this, so take it out)
           diffuseColor.rgb = mix(diffuseColor.rgb, s * 1.9 * shadeV / max(vColor.rgb, vec3(0.04)), mat * (0.55 + 0.43 * smoothstep(0.3, 0.5, worn)));
         }
-        diffuseColor.rgb *= 1.0 + clamp(grit(flat2, 0.006) * mix(1.15, 0.6, mat), -0.6, 0.7) * (1.0 - smoothstep(40.0, 140.0, eyeD));
+        diffuseColor.rgb *= 1.0 + clamp(grit(flat2, 0.006) * mix(1.15, 0.6, mat) * (1.0 + 0.7 * (1.0 - smoothstep(8.0, 30.0, eyeD))), -0.62, 0.8) * (1.0 - smoothstep(40.0, 140.0, eyeD));
       }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { float k = 1.0 - fade;
@@ -458,6 +458,35 @@ export function terrainMaterial() {
         normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }`);
   };
   m.customProgramCacheKey = () => 'terrain-splat';
+  return m;
+}
+
+// Scanned rocks are pulled tall to fill a road cut or blown up to boulders, and
+// their own picture is drawn out into fibres. Keep only the broad light and shade of the scan and
+// lay the stone itself on afresh, in true size, from whichever side faces out.
+export function outcropMaterial(map = TEX.coast_diff) {
+  const skirt = map === TEX.coast_diff;   // that scan brought a flat sheet of beach with it
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.92 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.tRock = sampler('rock'); sh.uniforms.nRock = sampler('rock_n');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOW, vON; varying float vLow;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vLow = position.y;
+      vOW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+      vON = mat3(modelMatrix) * (mat3(instanceMatrix) * (normal / vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz))));`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vOW, vON; varying float vLow; uniform sampler2D tRock, nRock;\nvec3 rockN; vec2 rockUv; vec3 rockAx;')
+      .replace('#include <map_fragment>', `
+        vec3 on = abs(normalize(vON)); vec3 frayed = on + 0.10 * (texture2D(tRock, vOW.xz * 0.21).rgb - 0.3);
+        rockAx = frayed.y > max(frayed.x, frayed.z) ? vec3(0.0, 1.0, 0.0) : frayed.x > frayed.z ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
+        rockUv = rockAx.y > 0.5 ? vOW.xz : rockAx.x > 0.5 ? vOW.zy : vOW.xy;
+        vec3 fineRock = mix(texture2D(tRock, rockUv / 2.3).rgb, texture2D(tRock, rockUv.yx / 5.9 + 0.31).rgb, 0.4);
+        ${skirt ? 'if (vLow + 0.35 * (0.5 - fineRock.g) < 0.31 * smoothstep(0.35, 0.75, normalize(vON).y)) discard;' : ''}
+        diffuseColor.rgb *= texture2D(map, vMapUv, ${lite ? '2.0' : '4.0'}).rgb * clamp(mix(vec3(1.0), fineRock * 2.0, 1.25), 0.18, 2.4);`)
+      .replace('#include <normal_fragment_maps>', `
+        rockN = texture2D(nRock, rockUv / 2.3).xyz * 2.0 - 1.0;
+        { vec3 wn = normalize(vON), bend = rockAx.y > 0.5 ? vec3(rockN.x, 0.0, rockN.y) : rockAx.x > 0.5 ? vec3(0.0, rockN.y, rockN.x) : vec3(rockN.x, rockN.y, 0.0);
+          normal = normalize((viewMatrix * vec4(normalize(wn + bend * 0.9), 0.0)).xyz); }`);
+  };
+  m.customProgramCacheKey = () => 'outcrop' + skirt;
   return m;
 }
 

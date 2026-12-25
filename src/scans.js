@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from './util.js';
 import { ROAD_W, coastZ } from './world.js';
 import { texURL } from './device.js';
+import { outcropMaterial } from './pbr.js';
 
 const BASE = 'tex/scans/';
 let LIB = null; // { geo: {key: BufferGeometry}, mat: {key: Material}, radius: {key: r} }
@@ -62,8 +63,8 @@ export async function loadScans(renderer) {
         if (m.kind === 'foliage') {
           mat[key] = new THREE.MeshStandardMaterial({ map, alphaTest: m.alphaTest ?? 0.45, side: THREE.DoubleSide, roughness: m.roughness ?? 0.8, metalness: 0 });
         } else {
-          const normalMap = m.normal ? await tex(m.normal, false).catch(() => null) : null;
-          mat[key] = new THREE.MeshStandardMaterial({ map, normalMap, roughness: m.roughness ?? 0.86, metalness: 0 });
+          const normalMap = m.normal && !key.startsWith('boulder') ? await tex(m.normal, false).catch(() => null) : null;
+          mat[key] = key.startsWith('boulder') ? outcropMaterial(map) : new THREE.MeshStandardMaterial({ map, normalMap, roughness: m.roughness ?? 0.86, metalness: 0 });
           // bring every scan to the same pale Provence limestone
           const mean = MEAN[key] || [0.25, 0.21, 0.18];
           mat[key].color.setRGB(0.40 / mean[0], 0.365 / mean[1], 0.31 / mean[2]);

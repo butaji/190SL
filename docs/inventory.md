@@ -57,12 +57,12 @@ None of these has a score of its own yet, and most have not been examined up clo
   frame of the soft top, the driver's scarf
 - **Road:** centre and edge lines, cracks and patches, loose stones
 - **Coast road:** stone parapet, dry-stone banks (rebuilt from photographs: field stones of every size with chips in the gaps) and their fallen ends
-- **Plants:** holm oaks, scanned shrubs and weeds, dark scrub on the slopes,
+- **Plants:** holm oaks, scanned shrubs and weeds, maquis on the slopes (redrawn: six rounded bushes instead of ragged cutouts),
   bougainvillea, window-box flowers
-- **Stone:** scanned boulders (were blown out white in the sun, now weathered grey), verge stones, rock formations in road cuts
+- **Stone:** scanned boulders (were blown out white in the sun, now weathered grey; stone laid on in true size, no smeared texture), verge stones, rock formations in road cuts
 - **Buildings:** villas, cottages, chimneys, gutters, doors, cellar grilles,
   bunting in the square
-- **Coast:** beach sand, shore foam, parasols and towels
+- **Coast:** beach sand, shore foam, whitecaps (new), parasols and towels
 - **Distance:** outer mountains beyond the map, flat pictures of far trees
 - **Sierra:** desert bunches, abandoned lookout, salt flats
 - **Weather:** rain on the glass and lens, haze

@@ -100,7 +100,9 @@ function terrainDetail(mat, desert) {
           float leaves = foliage(sq, 0.07);
           base *= mix(1.0, 0.62 + 0.76 * leaves, 0.75 * (1.0 - ws) * smoothstep(6.0, 30.0, eye));
           // between the tufts lie last year's leaves and shadow
-          base *= 1.0 - ${desert ? '0.0' : '0.5'} * smoothstep(0.46, 0.26, leaves) * open * (1.0 - smoothstep(30.0, 90.0, eye));
+          // (soft-edged close by, where real tufts and stones do the work)
+          float hard = smoothstep(10.0, 34.0, eye);
+          base *= 1.0 - ${desert ? '0.0' : 'mix(0.24, 0.5, hard)'} * smoothstep(mix(0.62, 0.46, hard), mix(0.12, 0.26, hard), leaves) * open * (1.0 - smoothstep(30.0, 90.0, eye));
           // painted shrubs only where they can be seen: far beyond the real ones
           vec4 low = vec4(0.0), tall = vec4(0.0);
           if (eye > ${desert ? '78.0' : '95.0'}) {
@@ -586,6 +588,19 @@ export class World {
           g += vec2(vn(q2+vec2(e,0.0))-vn(q2-vec2(e,0.0)), vn(q2+vec2(0.0,e))-vn(q2-vec2(0.0,e))) * 0.3;
           return g;
         }
+        // small breaking crests: a few to the hectare, each living some seconds.
+        // From a low shore road one is a short bright dash, wider than it is tall;
+        // it is kept a pixel high and its cell grows with the distance to match.
+        float crests(vec2 p, vec2 view, float across, float along){
+          float s = 11.0 * exp2(max(0.0, ceil(log2(max(along, 0.01) / 2.6))));
+          vec2 c = floor(p / s), h = vec2(h21(c + 9.0), h21(c + 21.0));
+          float life = fract(h21(c + 3.7) * 9.0 + time * 0.045), born = step(0.80, h21(c + floor(h21(c + 3.7) * 9.0 + time * 0.045)));
+          vec2 d = (fract(p / s) - 0.5 - (h - 0.5) * 0.55) * s;
+          float u = dot(d, vec2(-view.y, view.x)), v = dot(d, view);
+          float wide = (0.5 + 1.1 * h.x) * sqrt(s / 11.0) + across, tall = max(0.22, along * 0.55);
+          float r = length(vec2(u / wide, v / tall)) + (vn(p * 2.7) - 0.5) * 0.7;
+          return born * smoothstep(0.0, 0.12, life) * (1.0 - smoothstep(0.3, 0.75, life)) * (1.0 - smoothstep(0.55, 1.05, r)) * (1.0 - smoothstep(30.0, 70.0, along));
+        }
         void main(){
           vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
           float fade = clamp(1.0 - dist/1800.0, 0.15, 1.0);
@@ -627,6 +642,8 @@ export class World {
           float foamBand = (1.0-smoothstep(.12,1.6+.24*sin(time+vn(vW.xz*.2)*5.),depth)) * (0.55 + 0.45*sin(time*1.6 - depth*4.0 + vn(vW.xz*0.3)*6.0));
           float foamTex = vn(vW.xz*2.0 + time*0.3) * vn(vW.xz*0.7 - time*0.2);
           col = mix(col, vec3(0.95) * (lightCol*0.6 + skyCol*0.4) * ambient, clamp(foamBand * (0.4 + foamTex*1.4), 0.0, 0.9) * step(0.02, depth));
+          float crest = crests(vW.xz + time * vec2(.9, .6), normalize(V.xz), length(dFdx(vW.xz)), length(dFdy(vW.xz))) * smoothstep(3.0, 9.0, depth) * clamp(0.35 + 0.15 * length(wind), 0.0, 0.9);
+          col = mix(col, vec3(0.9) * (lightCol*0.5 + skyCol*0.45) * ambient, crest);
           float f = (1.0 - exp(-pow(fogDensity * dist, 2.0))) * mix(1.0, 0.27, day);   // a crisp horizon in clear air
           float towards = smoothstep(-0.1, 1.0, dot(-V, lightDir));
           vec3 aerial = mix(fogCol * vec3(0.9, 0.97, 1.1), fogCol * vec3(1.1, 0.99, 0.86), towards);

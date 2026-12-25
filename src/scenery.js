@@ -1,5 +1,5 @@
 import { lite } from './device.js';
-import { treeSprite, behindRidge } from './stream.js';
+import { treeSprite, maquisSprite, behindRidge } from './stream.js';
 import { sway } from './weather.js';
 // Trees, lavender, Provençal houses, the perched village, harbour café,
 // lighthouse, sailing boats and roadside furniture.
@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, smooth, noise, rng, canvasTex } from './util.js';
 import { coastZ, ROAD_W, HALF, PLACES } from './world.js';
-import { TEX, boxUV, detailMaterial, leafMaterial, barkMaterial, palmMaterial, tuftTexture, noiseTexture, NOISE } from './pbr.js';
+import { TEX, boxUV, detailMaterial, leafMaterial, barkMaterial, palmMaterial, outcropMaterial, tuftTexture, noiseTexture, NOISE, FOLIAGE } from './pbr.js';
 import { SUN } from './gi.js';
 import { placeScans } from './scans.js';
 
@@ -344,7 +344,14 @@ const foliageMaterial = () => {
   _foliage = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   _foliage.onBeforeCompile = (sh) => {
     sh.uniforms.leafSun = { value: SUN.dir }; sh.uniforms.leafSunCol = { value: SUN.col };
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 leafSun, leafSunCol;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+    sh.uniforms.tNoise = { value: noiseTexture() };
+    // up close the heart is leaves too, deeper in and darker
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHeart, vHeartN;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vHeart = position; vHeartN = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 leafSun, leafSunCol; varying vec3 vHeart, vHeartN;\n' + FOLIAGE)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        { vec2 hq = abs(vHeartN.x) > abs(vHeartN.z) ? vHeart.zy : vHeart.xy; float lf = foliage(hq * vec2(1.0, 0.55), 0.022);
+          diffuseColor.rgb *= mix(1.0, 0.42 + 0.46 * lf, 1.0 - smoothstep(60.0, 190.0, length(vViewPosition))); }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       reflectedLight.directDiffuse *= mix(0.055, 1.0, smoothstep(0.05, 0.4, leafSun.y) * smoothstep(0.4, 2.0, leafSunCol.g));`);
   };
   _foliage.customProgramCacheKey = () => 'crown-heart';
@@ -903,6 +910,8 @@ function plantMaquis(world, scene, sprite, slopeAt, houses, fieldsAt, detailMesh
     if (!chunks.has(k)) chunks.set(k, []);
     chunks.get(k).push([x, y, z, (0.9 + 1.9 * size ** 2.2 + 0.7 * Math.max(0, thicket)) * (lite ? 1.35 : 1), tone]);
   }
+  sprite.geo.computeBoundingBox(); const bb = sprite.geo.boundingBox;
+  sprite = maquisSprite(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.min.y);
   tmpQ.identity();
   for (const list of chunks.values()) {
     const m = new THREE.InstancedMesh(sprite.geo, sprite.mat, list.length);
@@ -996,7 +1005,14 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
   const tn = tg.attributes.normal; for (let i = 0; i < tn.count; i++) tn.setXYZ(i, 0, 1, 0);
   const tm = new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.22, side: THREE.DoubleSide, roughness: 0.95 });
   // lit like the ground they grow from, whichever side faces the camera
-  tm.onBeforeCompile = (sh) => { sway(sh, 0.035); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); };
+  tm.onBeforeCompile = (sh) => { sway(sh, 0.035);
+    // up close the modelled blades stand in for the flat pictures; and the
+    // picture's empty parts are black, which must not bleed into the blades
+    sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        transformed *= smoothstep(8.0, 19.0, distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition));
+      #endif`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb /= max(texture2D(map, vMapUv).a, 0.2);').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); };
   const cA = new THREE.Color(0x94805a), cB = new THREE.Color(0x877848), cC = new THREE.Color(0xa89672), cG = new THREE.Color(0x626a3a), cc = new THREE.Color();
   chunked(tufts, tg, tm, (m, it, i) => {
     tmpQ.setFromEuler(tmpE.set((scatter() - 0.5) * 0.2, it.a, (scatter() - 0.5) * 0.2));
@@ -1089,7 +1105,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
         tmpQ.setFromEuler(e.set((q() - 0.5) * 0.6, q() * 6.3, (q() - 0.5) * 0.6));
         m.setMatrixAt(i, tmpM.compose(tmpP.set(it.x, it.y + it.size * 0.2, it.z), tmpQ, tmpS.set(it.size * (0.8 + 0.6 * q()), it.size, it.size)));
         const v = 0.55 + 0.55 * ((it.tone * 9.1) % 1);
-        m.setColorAt(i, it.red ? cc.setRGB(0.54 * v, 0.35 * v, 0.25 * v) : cc.setRGB(0.60 * v, 0.55 * v, 0.46 * v));
+        m.setColorAt(i, it.red ? cc.setRGB(0.42 * v, 0.27 * v, 0.19 * v) : cc.setRGB(0.36 * v, 0.33 * v, 0.28 * v));
       });
       m.receiveShadow = true; m.layers.set(1); m.userData.limit = lite ? 22 : 38;
       m.computeBoundingSphere(); scene.add(m); detailMeshes.push(m);
@@ -1203,10 +1219,9 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
   }
   // Place the long edge of the scanned formation along the road cut.
   if (TEX.outcrop && TEX.coast_diff && TEX.coast_nor_gl) {
-    const mat = new THREE.MeshStandardMaterial({map:TEX.coast_diff,normalMap:TEX.coast_nor_gl,
-      roughness:.89});
+    const mat = outcropMaterial();
     // the scan is dark beach rock: lift it to the local pale limestone
-    mat.color.setRGB(3.4,3.95,5.4);
+    mat.color.setRGB(2.5,2.85,3.8);
     const sites = [], stoneRandom = rng(1946);
     for (let i=0; i<R.length; i+=5) {
       const p=R[i];
@@ -1223,11 +1238,11 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
       mesh.setMatrixAt(i,tmpM.compose(tmpP.set(it.x,it.y-.46,it.z),tmpQ,tmpS.set(s,1.26+it.rise*.49,s)));
       // the corniche is cut through red porphyry, the hills behind through limestone
       const v=.82+stoneRandom()*.3;
-      if(coastZ(it.x)-it.z<330) mesh.setColorAt(i,cc.setRGB(1.02*v,.60*v,.32*v)); else mesh.setColorAt(i,cc.setRGB(v,v,v));
+      if(coastZ(it.x)-it.z<330) mesh.setColorAt(i,cc.setRGB(1.38*v,.83*v,.45*v)); else mesh.setColorAt(i,cc.setRGB(v,v,v));
     },true);
   }
   tmpE.order = 'XYZ';
-  const rg = boxUV(colorize(clean(lumpy(new THREE.IcosahedronGeometry(1, 2), 0.35, 1.4, 3)), 0xcfc4ad), 1.6);
+  const rg = boxUV(colorize(clean(lumpy(new THREE.IcosahedronGeometry(1, 2), 0.22, 1.4, 3)), 0xcfc4ad), 1.6);
   rg.translate(0, 0.25, 0);
   const rm = detailMaterial('rock', { roughness: 0.92, normal: 1.4 });
   chunked(placeScans(world, scene, detailMeshes, rocks.filter((k) => world.roadQuery(k.x, k.z).d > ROAD_W + 1.3 + k.s * 1.3)), rg, rm, (m, it, i) => {
@@ -1777,7 +1792,7 @@ function dryStone() {
     // calm pale faces: a slow stain, rust where water stood, grey crusts, a few hairline cracks
     const stain = tiled(X, Y, 5, 7, s.seed), rust = smooth(0.35, 0.8, tiled(X, Y, 4, 5, 60 + s.seed)) * s.warm * 0.7, crust = smooth(0.45, 0.75, tiled(X, Y, 16, 16, 90)) * 0.30;
     const crack = 1 - 0.30 * (1 - smooth(0, 0.022, Math.abs(tiled(X, Y, 5, 4, 33 + s.seed)))) * (s.seed > 32 ? 1 : 0);
-    const low = Math.min(at(x - 5, y), at(x + 5, y), at(x, y - 5), at(x, y + 5)), k = (0.40 + 0.60 * open) * (0.86 + 0.14 * smooth(0, 0.022, low)) * s.tone * (1 + 0.09 * stain + 0.06 * tiled(X, Y, 28, 36, 70)) * crack * (0.95 + 0.10 * q());
+    const low = Math.min(at(x - 5, y), at(x + 5, y), at(x, y - 5), at(x, y + 5)), k = (0.47 + 0.53 * open) * (0.86 + 0.14 * smooth(0, 0.022, low)) * s.tone * (1 + 0.09 * stain + 0.06 * tiled(X, Y, 28, 36, 70)) * crack * (0.95 + 0.10 * q());
     const w = s.warm ** 3;
     d[o] = Math.min(255, lerp(200 + 10 * w + 8 * rust, 186, crust) * k); d[o + 1] = Math.min(255, lerp(191 - 8 * w - 22 * rust, 183, crust) * k); d[o + 2] = Math.min(255, lerp(177 - 34 * w - 52 * rust, 172, crust) * k); d[o + 3] = 255;
   }, true);
@@ -1790,10 +1805,10 @@ function dryStone() {
 }
 // loose rubble: a few broken blocks, reused for copings and fallen stones
 function rubble(seed) {
-  const q = rng(seed), g = new THREE.BoxGeometry(1, 1, 1, 2, 2, 2).toNonIndexed(), p = g.attributes.position, move = new Map(), v = new THREE.Vector3();
+  const q = rng(seed), g = new THREE.BoxGeometry(1, 1, 1, 3, 3, 3).toNonIndexed(), p = g.attributes.position, move = new Map(), v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
-    const k = [p.getX(i), p.getY(i), p.getZ(i)].map((n) => Math.round(n * 2)).join();
-    if (!move.has(k)) { v.fromBufferAttribute(p, i); const out = v.length() / 0.5; v.multiplyScalar(1 - 0.17 * (out - 1)); v.x += (q() - 0.5) * 0.17; v.y += (q() - 0.5) * 0.17; v.z += (q() - 0.5) * 0.17; move.set(k, v.clone()); }
+    const k = [p.getX(i), p.getY(i), p.getZ(i)].map((n) => Math.round(n * 6)).join();
+    if (!move.has(k)) { v.fromBufferAttribute(p, i); const out = v.length() / 0.5; v.multiplyScalar(1 - 0.24 * Math.max(0, out - 1.15)); v.x += (q() - 0.5) * 0.10; v.y += (q() - 0.5) * 0.14; v.z += (q() - 0.5) * 0.10; move.set(k, v.clone()); }
     const m = move.get(k); p.setXYZ(i, m.x, m.y, m.z);
   }
   g.computeVertexNormals(); g.deleteAttribute('uv'); return g;
@@ -1841,8 +1856,8 @@ function buildRoadside(world, scene, r, lights) {
     };
     const stone = (p, o, y, s, a, b, c, yaw) => {
       const g = shapes[Math.floor(w() * 5)].clone(), d = (ROAD_W + o) * s, k = 0.62 + 0.38 * w();
-      g.scale(a, b, c).rotateX((w() - 0.5) * 0.35).rotateZ((w() - 0.5) * 0.35).rotateY(yaw + (w() - 0.5) * 0.5);
-      colorize(g, tint.setRGB(0.40 * k, 0.375 * k, (0.335 - 0.06 * w()) * k)).translate(p.x + p.nx * d, p.y + y, p.z + p.nz * d); loose.push(boxUV(g, 0.9));
+      g.scale(a, b, c).rotateX((w() - 0.5) * 0.16).rotateZ((w() - 0.5) * 0.16).rotateY(yaw + (w() - 0.5) * 0.24);
+      colorize(g, tint.setRGB(0.30 * k, 0.283 * k, (0.255 - 0.05 * w()) * k)).translate(p.x + p.nx * d, p.y + y, p.z + p.nz * d); loose.push(boxUV(g, 0.9));
     };
     for (const s of [-1, 1]) {
       let run = [];
@@ -1876,7 +1891,7 @@ function buildRoadside(world, scene, r, lights) {
             const h = (k === 0 || k === n - 1 ? 0.62 : 1) * (0.8 + Math.min(1.1, up * 0.24)) + 0.12 * noise(i * 0.9, 2), nx = run[Math.min(n - 1, k + 1)];
             const h2 = (k + 1 >= n - 1 ? 0.62 : 1) * (0.8 + Math.min(1.1, nx.up * 0.24)) + 0.12 * noise(nx.i * 0.9, 2), yaw = Math.atan2(p.tx, p.tz);
             if (k < n - 1) for (let t = 0; t < 1;) {
-              const len = 0.24 + 0.30 * w(), f = Math.min(1, t + len / 4), hh = 0.09 + 0.09 * w();
+              const len = 0.24 + 0.30 * w(), f = Math.min(1, t + len / 4), hh = 0.15 + 0.12 * w();
               const at = { x: lerp(p.x, nx.p.x, f), y: lerp(p.y, nx.p.y, f), z: lerp(p.z, nx.p.z, f), nx: p.nx, nz: p.nz };
               stone(at, 2.84 + (w() - 0.5) * 0.06, lerp(h, h2, f) + hh * 0.28, s, 0.54 + 0.10 * w(), hh, len * 1.04, yaw); t += len / 2;
             }

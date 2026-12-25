@@ -98,9 +98,10 @@ export class DaySky {
           // corniche: a clean azure that deepens overhead. The photographed
           // sky only lends its clouds.
           vec3 hue = photo;
-          // the small sky stores colour in squares: read it from a wider patch
-          ${lite ? `if (daylight > 0.0) hue = texture2D(noonMap,polar+vec2(.0044,.0019)).rgb+texture2D(noonMap,polar+vec2(-.0044,-.0019)).rgb
-            +texture2D(noonMap,polar+vec2(-.0016,.0068)).rgb+texture2D(noonMap,polar+vec2(.0016,-.0068)).rgb;` : ''}
+          // the photograph stores colour in squares: read it from a wider patch
+          if (daylight > 0.0) hue = texture2D(noonMap,polar+vec2(.0044,.0019)).rgb+texture2D(noonMap,polar+vec2(-.0044,-.0019)).rgb
+            +texture2D(noonMap,polar+vec2(-.0016,.0068)).rgb+texture2D(noonMap,polar+vec2(.0016,-.0068)).rgb${lite ? '' : `
+            +texture2D(noonMap,polar+vec2(.0028,-.0034)).rgb+texture2D(noonMap,polar+vec2(-.0028,.0034)).rgb+texture2D(noonMap,polar+vec2(-.0052,.0040)).rgb+texture2D(noonMap,polar+vec2(.0052,-.0040)).rgb`};
           float whiteness = smoothstep(.80,1.0,hue.r/max(hue.b,1e-3));
           float up1 = clamp(direction.y,0.,1.);
           vec3 azure = mix(vec3(.13,.55,1.66),vec3(.11,.42,1.32),pow(up1,.42));

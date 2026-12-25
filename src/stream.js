@@ -124,7 +124,7 @@ export function treeSprite(def) {
       else {
         // wood goes first; the leaf material's gain is taken out of its colour
         // and the bark over it, which is far darker than the plain vertex colour
-        if(!def.solid) color.multiplyScalar(1/LEAF_GAIN); if(!def.pale) { color.r*=.42; color.g*=.35; color.b*=.29; }
+        if(!def.solid) color.multiplyScalar(1/LEAF_GAIN); const bark=def.solid?[1,1,1]:def.pale?[.36,.31,.23]:[.42,.35,.29]; color.r*=bark[0]; color.g*=bark[1]; color.b*=bark[2];
         ctx.beginPath(); for(const q of v) ctx.lineTo(q[0],q[1]);
         ctx.fillStyle=ctx.strokeStyle=color.getStyle(); ctx.fill(); ctx.stroke();
       }
@@ -177,3 +177,52 @@ ${def.solid?'':`diffuseColor.a*=mix(1.15,1.2*smoothstep(.02,.42,leaves),.8);
   mat.customProgramCacheKey=()=>'sprite'+width.toFixed(3);
   return {geo:new THREE.PlaneGeometry(width,height).translate(0,box.min.y+height/2,0),mat};
 }
+
+// Bushes of the maquis seen from across a slope: six of them on one sheet, each
+// a few round cushions of small leaves, sunlit on top, dark underneath and in
+// the folds between. Every plant picks its own and may stand mirrored.
+export function maquisSprite(width, height, base) {
+  const N=6, S=192, canvas=document.createElement('canvas'); canvas.width=S*N; canvas.height=S;
+  const c=canvas.getContext('2d'); let seed=5; const q=()=>((seed=(seed*16807)%2147483647)/2147483647);
+  for(let n=0;n<N;n++) {
+    c.save(); c.beginPath(); c.rect(n*S,0,S,S); c.clip(); c.translate(n*S,0);
+    const lobes=[], count=4+Math.floor(q()*4), tall=0.62+0.3*q();
+    for(let i=0;i<count;i++) {
+      const t=(i+0.5)/count*2-1+(q()-0.5)*0.25, r=S*(0.17+0.09*q())*(1-0.25*Math.abs(t));
+      lobes.push({x:S/2+t*S*0.29,y:S-r*0.7-(1-t*t)*S*0.42*tall*q()**0.5,r,hue:q()});
+    }
+    lobes.push({x:S*(0.42+0.16*q()),y:S*0.72,r:S*0.26,hue:q()});
+    lobes.sort((a,b)=>a.y-b.y);   // higher cushions stand behind
+    for(const l of lobes) for(let k=0;k<620;k++) {
+      // leaves on the front of a ball, thin at the rim
+      const a=q()*6.283, d=Math.sqrt(q())*(1+0.10*q()), nx=Math.cos(a)*d, ny=Math.sin(a)*d, y=l.y+ny*l.r, x=l.x+nx*l.r;
+      if(y>S+3||x<2||x>S-2) continue;
+      const nz=Math.sqrt(Math.max(0,1-d*d)), up=Math.max(0,-ny*0.72+nz*0.55+nx*0.12), foot=Math.min(1,(S-y)/(S*0.30));
+      const v=(0.34+0.80*up**1.1)*(0.50+0.50*foot)*(0.62+0.76*q());
+      const g=[lerp3(84,104,l.hue),lerp3(98,104,l.hue),lerp3(56,62,l.hue)];
+      c.fillStyle=`rgb(${g.map(h=>Math.min(255,Math.round(h*v*1.45))).join()})`;
+      c.beginPath(); c.ellipse(x,y,1.3+1.5*q(),0.9+0.9*q(),q()*3.14,0,7); c.fill();
+    }
+    c.restore();
+  }
+  const map=new THREE.CanvasTexture(canvas); map.colorSpace=THREE.SRGBColorSpace; map.anisotropy=2;
+  const mat=new THREE.MeshStandardMaterial({map,alphaTest:.4,alphaToCoverage:true,roughness:1});
+  mat.color.setRGB(.40,.44,.42);
+  mat.onBeforeCompile=sh=>{
+    sh.vertexShader=sh.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+      { vec2 h=fract(instanceMatrix[3].xz*vec2(.371,.593)); float u=h.x<.5?1.-uv.x:uv.x; vMapUv.x=(floor(h.y*${N}.)+.008+u*.984)/${N}.; }`)
+      .replace('#include <project_vertex>',`
+      vec4 mvPosition=modelViewMatrix*instanceMatrix[3];
+      mvPosition.xy+=position.xy*vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));
+      gl_Position=projectionMatrix*mvPosition;`)
+      .replace('#include <defaultnormal_vertex>', `vec3 transformedNormal=normalize(normalMatrix*vec3(0.,1.,0.)*.75+vec3(position.x*${(1.5/width).toFixed(4)},0.,.35));`);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <alphatest_fragment>',`
+      // the sheet is black where nothing grows: take that back out of the rim
+      diffuseColor.rgb/=max(diffuseColor.a,.25);
+      diffuseColor.a*=1.+.25*clamp(log2(length(fwidth(vMapUv*vec2(${N}.,1.)))*140.),0.,3.);
+      #include <alphatest_fragment>`);
+  };
+  mat.customProgramCacheKey=()=>'maquis'+width.toFixed(3);
+  return {geo:new THREE.PlaneGeometry(width,height).translate(0,base+height/2,0),mat};
+}
+const lerp3=(a,b,t)=>a+(b-a)*t;
