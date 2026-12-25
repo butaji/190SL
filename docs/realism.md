@@ -66,14 +66,14 @@ measured crop, not better water. The honest value is about 64.
 | 6 | car: tail lamp | **61** | 60 | 63 | 83 | 50 | 3 | 0.85 | 1 | 25 | 62 |
 | 7 | car: door and flank | **63** | 66 | 57 | 81 | 60 | 5 | 0.90 | 3 | 19 | 61 |
 | 8 | car: windscreen | **52** | 52 | 38 | 52 | 64 | 4 | 0.90 | 2 | 19 | 55 |
-| 9 | cabin: steering wheel | **71** | 71 | 71 | 86 | 63 | 4 | 0.85 | 2 | 17 | 67 |
-| 10 | palm trunks | **74** | 88 | 77 | 72 | - | 1 | 0.70 | 1 | 17 | 61 |
-| 11 | cabin: dials | **66** | 67 | 74 | 80 | 55 | 3 | 0.90 | 2 | 15 | 64 |
+| 9 | palm trunks | **74** | 88 | 77 | 72 | - | 1 | 0.70 | 1 | 17 | 61 |
+| 10 | cabin: steering wheel | **72** | 71 | 74 | 86 | 63 | 4 | 0.85 | 2 | 15 | 67 |
+| 11 | cabin: dials | **66** | 67 | 76 | 79 | 55 | 3 | 0.90 | 2 | 15 | 64 |
 | 12 | car: rear wing | **69** | 71 | 66 | 81 | 66 | 5 | 0.70 | 3 | 14 | 66 |
 | 13 | car: cabin seen from outside | **61** | 60 | 57 | 68 | 59 | 5 | 0.85 | 3 | 14 | 63 |
-| 14 | cabin: inside mirror | **44** | 49 | 41 | 54 | 43 | 1 | 0.90 | 1 | 14 | 47 |
-| 15 | cabin: dash roll and hood | **67** | 63 | 62 | 83 | 62 | 5 | 0.90 | 2 | 14 | 65 |
-| 16 | stone walls | **66** | 64 | 62 | 72 | - | 4 | 0.90 | 2 | 14 | 46 |
+| 14 | stone walls | **66** | 64 | 62 | 72 | - | 4 | 0.90 | 2 | 14 | 46 |
+| 15 | cabin: inside mirror | **45** | 49 | 43 | 56 | 43 | 1 | 0.90 | 1 | 13 | 47 |
+| 16 | cabin: dash roll and hood | **67** | 63 | 64 | 83 | 62 | 5 | 0.90 | 2 | 12 | 65 |
 | 17 | car: stone guard and sill | **64** | 66 | 69 | 86 | 52 | 1 | 0.90 | 1 | 11 | 58 |
 | 18 | sea | **64** | 60 | 64 | 63 | - | 4 | 0.90 | 2 | 11 | 59 |
 | 19 | plane crowns | **64** | 59 | 54 | 76 | - | 4 | 0.90 | 2 | 10 | 58 |
@@ -87,17 +87,17 @@ measured crop, not better water. The honest value is about 64.
 | 27 | house fronts | **65** | 61 | 64 | 67 | - | 3 | 0.90 | 3 | 5 | 65 |
 | 28 | lavender plants | **76** | 77 | 65 | 88 | - | 1 | 0.90 | 2 | 5 | 79 |
 | 29 | plane bark | **80** | 76 | 71 | 91 | - | 1 | 0.90 | 1 | 5 | 75 |
-| 30 | rock and red earth | **72** | 53 | 73 | 73 | - | 5 | 0.90 | 2 | 4 | 64 |
-| 31 | cabin: gear lever and floor | **58** | 59 | 73 | 76 | 43 | 1 | 0.85 | 2 | 4 | 46 |
+| 30 | cabin: gear lever and floor | **58** | 59 | 73 | 76 | 43 | 1 | 0.85 | 2 | 5 | 46 |
+| 31 | rock and red earth | **72** | 53 | 73 | 73 | - | 5 | 0.90 | 2 | 4 | 64 |
 | 32 | car: rear bumper | **71** | 60 | 73 | 87 | 64 | 5 | 0.85 | 2 | 4 | 71 |
 | 33 | far hillsides | **71** | 62 | 62 | 82 | - | 7 | 0.90 | 3 | 4 | 69 |
 | 34 | clouds | **66** | 53 | 60 | 74 | - | 7 | 0.90 | 3 | 4 | 68 |
-| 35 | cabin: dash panel, radio and clock | **69** | 61 | 74 | 79 | 62 | 4 | 0.90 | 2 | 4 | 66 |
-| 36 | cabin: door trim | **53** | 48 | 53 | 63 | 51 | 2 | 0.85 | 2 | 4 | 41 |
-| 37 | limestone cliffs | **78** | 69 | 82 | 74 | - | 4 | 0.90 | 2 | 4 | 59 |
+| 35 | cabin: dash panel, radio and clock | **69** | 61 | 75 | 79 | 61 | 4 | 0.90 | 2 | 4 | 66 |
+| 36 | limestone cliffs | **78** | 69 | 82 | 74 | - | 4 | 0.90 | 2 | 4 | 59 |
+| 37 | cabin: door trim | **54** | 48 | 54 | 64 | 51 | 2 | 0.85 | 2 | 3 | 41 |
 | 38 | olive trees | **79** | 73 | 86 | 73 | - | 2 | 0.90 | 2 | 3 | 74 |
 | 39 | car: front indicator | **64** | 56 | 72 | 79 | 52 | 1 | 0.90 | 1 | 2 | 61 |
-| 40 | cabin: seats | **58** | 45 | 63 | 70 | 50 | 4 | 0.85 | 3 | 2 | 53 |
+| 40 | cabin: seats | **58** | 45 | 62 | 70 | 50 | 4 | 0.85 | 3 | 2 | 53 |
 | 41 | car: front wing | **71** | 61 | 70 | 75 | 70 | 4 | 0.85 | 3 | 2 | 74 |
 | 42 | palm crowns | **75** | 60 | 69 | 80 | - | 2 | 0.90 | 2 | 2 | 74 |
 | 43 | car: headlamp | **68** | 52 | 72 | 79 | 61 | 2 | 0.90 | 2 | 2 | 66 |
@@ -106,4 +106,4 @@ measured crop, not better water. The honest value is about 64.
 | 46 | car: grille and star | **74** | 59 | 79 | 81 | 69 | 2 | 0.90 | 3 | 1 | 71 |
 
 Overall, weighted by reach: **69.8**
-Geometric mean of all 46 objects: **67.3**. When measuring began: 64.0. A different real photograph by the same rule: 62.8.
+Geometric mean of all 46 objects: **67.4**. When measuring began: 64.0. A different real photograph by the same rule: 62.8.

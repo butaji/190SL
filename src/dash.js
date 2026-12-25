@@ -52,12 +52,12 @@ function ribbed() {
 // The chrome ashtray let into the roll: a barrel outline, a broad bevel, and a
 // flat front that carries the rolling lid.
 function ashtray(rings) {
-  const rows = [], N = 28;
+  const rows = [], N = 64;
   for (const [sx, sy, z] of rings) {
     const row = [];
     for (let i = 0; i <= N; i++) {
-      const a = i / N * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), u = Math.sign(c) * Math.abs(c) ** 0.42;
-      row.push(V(u * 0.067 * sx, Math.sign(s) * Math.abs(s) ** 0.42 * 0.0255 * (1 - 0.2 * u * u) * sy, z));
+      const a = i / N * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), u = Math.sign(c) * Math.abs(c) ** 0.24;
+      row.push(V(u * 0.067 * sx, Math.sign(s) * Math.abs(s) ** 0.24 * 0.026 * (1 - 0.3 * u * u) * sy, z));
     }
     rows.push(row);
   }
@@ -94,13 +94,14 @@ export function buildDash(car, { add, b, m, sweep, circle, rrect, roundPoly, gau
 
   const at = (o, x, y, z = 0) => { o.position.set(x, y, face(x) - z); return o; };
   const disc = (r, r2, h, mat, x, y, z) => { const o = at(add(new THREE.CylinderGeometry(r, r2, h, 24), mat, b, false), x, y, z); o.rotation.x = -Math.PI / 2; return o; };
-  // cap towards the driver: a pull knob on a chrome stem
-  const pull = (x, y, r = 0.0115) => {
-    disc(r * 0.95, r * 1.15, 0.006, m.chrome, x, y, 0.003);
-    disc(r * 0.5, r * 0.6, 0.02, m.chrome, x, y, 0.014);
-    disc(r, r * 0.8, 0.008, m.chrome, x, y, 0.026);
-    disc(r * 0.84, r * 0.9, 0.003, m.black, x, y, 0.031);
+  // knobs are domes of dark brown plastic, each held in a flared chrome cup
+  const brown = new THREE.MeshPhysicalMaterial({ color: 0x573524, roughness: 0.36, clearcoat: 0.6, clearcoatRoughness: 0.14 });
+  const lathe = (pts, mat, x, y, z) => { const o = at(add(new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), 28), mat, b, false), x, y, z); o.rotation.x = -Math.PI / 2; return o; };
+  const knob = (x, y, r, h) => {
+    lathe([[r * 1.25, 0], [r * 1.2, 0.003], [r * 0.85, 0.005], [r * 0.5, 0.0065], [r * 0.44, h * 0.45], [r * 0.52, h * 0.66], [r * 0.86, h * 0.86], [r, h * 0.97], [r * 1.01, h], [r * 0.93, h + 0.0006]], m.chrome, x, y, 0);
+    lathe([[r * 0.94, h - 0.0004], [r * 0.86, h + 0.0017], [r * 0.62, h + 0.0034], [r * 0.32, h + 0.0043], [0, h + 0.0046]], brown, x, y, 0);
   };
+  const pull = (x, y, r = 0.0122) => knob(x, y, r, 0.026);
   // ---- instruments
   car.needles = {}; car.gaugeFaces = [];
   const pointer = new THREE.MeshStandardMaterial({ color: 0xd8d0b8, roughness: 0.4 });
@@ -141,7 +142,7 @@ export function buildDash(car, { add, b, m, sweep, circle, rrect, roundPoly, gau
   for (const s of [-1, 1]) { disc(0.0042, 0.0052, 0.003, m.chrome, 0.317 + s * 0.034, 0.965, 0.001); disc(0.006, 0.007, 0.004, m.chrome, 0.317 + s * 0.015, 0.826, 0.002); disc(0.0042, 0.0042, 0.002, s < 0 ? m.tail : m.amber, 0.317 + s * 0.015, 0.826, 0.0045); }
   disc(0.0055, 0.0065, 0.004, m.chrome, 0.317, 0.902, 0.002); disc(0.0036, 0.0036, 0.002, m.black, 0.317, 0.902, 0.0045);
   // ---- radio: ribbed chrome fascia, black glass, five black keys, two knobs
-  const RY = 0.804, bakelite = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.3 });
+  const RY = 0.804, bakelite = brown;
   at(add(new RoundedBoxGeometry(0.184, 0.056, 0.012, 3, 0.005), m.chrome, b, false), 0, RY, 0.002);
   const ribs = at(add(new THREE.PlaneGeometry(0.173, 0.046), new THREE.MeshStandardMaterial({ map: ribbed(), color: 0xe4e6e8, metalness: 0.35, roughness: 0.3 }), b, false), 0, RY, 0.0085); ribs.rotation.y = Math.PI;
   at(add(new RoundedBoxGeometry(0.106, 0.026, 0.006, 2, 0.002), m.chrome, b, false), 0, RY + 0.0085, 0.008);
@@ -149,16 +150,15 @@ export function buildDash(car, { add, b, m, sweep, circle, rrect, roundPoly, gau
   glass.material.emissiveMap = glass.material.map;
   car.radioDial = glass.material;
   for (let i = -2; i <= 2; i++) at(add(new RoundedBoxGeometry(0.0185, 0.015, 0.012, 2, 0.0025), bakelite, b, false), i * 0.0197, RY - 0.0135, 0.012);
-  for (const s of [-1, 1]) {
-    disc(0.0095, 0.0125, 0.014, m.chrome, s * 0.0745, RY + 0.003, 0.014);
-    disc(0.0115, 0.0105, 0.007, m.chrome, s * 0.0745, RY + 0.003, 0.024);
-    disc(0.01, 0.0105, 0.002, m.black, s * 0.0745, RY + 0.003, 0.0282);
-  }
+  for (const s of [-1, 1]) knob(s * 0.0745, RY + 0.003, 0.0126, 0.03);
   // ---- pull knobs, ignition lock and heater slide just above the chrome line
-  const LOW = STRIP + 0.016;
+  const LOW = STRIP + 0.016, satin = new THREE.MeshStandardMaterial({ color: 0xd6d6d2, metalness: 0.45, roughness: 0.34 });
   for (const x of [0.195, 0.088, -0.087]) pull(x, LOW);
-  disc(0.012, 0.014, 0.012, m.chrome, 0.138, LOW, 0.006); disc(0.0085, 0.0085, 0.002, m.brushed, 0.138, LOW, 0.0125);
-  at(add(new THREE.BoxGeometry(0.0016, 0.009, 0.002), m.black, b, false), 0.138, LOW, 0.0135);
+  disc(0.012, 0.014, 0.012, m.chrome, 0.138, LOW, 0.006); disc(0.0085, 0.0085, 0.002, satin, 0.138, LOW, 0.0125);
+  // the key, its ring, and a leather fob hanging from it
+  { const key = at(add(new RoundedBoxGeometry(0.0022, 0.0125, 0.017, 3, 0.001), satin, b, false), 0.138, LOW, 0.022); key.rotation.z = 0.35;
+    const ring = at(add(new THREE.TorusGeometry(0.0105, 0.0008, 8, 36), m.chrome, b, false), 0.139, LOW - 0.0135, 0.027); ring.rotation.set(0.12, 0.5, 0);
+    const fob = at(add(new RoundedBoxGeometry(0.013, 0.044, 0.003, 3, 0.0014), m.leatherDark, b, false), 0.14, LOW - 0.045, 0.027); fob.rotation.set(0, 0.35, 0.05); }
   const slide = (x, y, w) => {
     at(add(new RoundedBoxGeometry(w, 0.019, 0.012, 3, 0.005), m.chrome, b, false), x, y, 0.004);
     for (const s of [-1, 1]) at(add(new RoundedBoxGeometry(w * 0.86, 0.0045, 0.004, 1, 0.001), m.black, b, false), x, y + s * 0.0042, 0.0095);
@@ -175,8 +175,9 @@ export function buildDash(car, { add, b, m, sweep, circle, rrect, roundPoly, gau
   for (let i = 0; i < q.count; i++) q.setXYZ(i, q.getX(i) * 0.049, q.getY(i) * (q.getY(i) < 0 ? 0.0035 : 0.013) - 0.004 * q.getX(i) ** 2, q.getZ(i) * 0.017);
   pullLip.computeVertexNormals();
   at(add(pullLip, m.chrome, b, false), -0.306, 0.818, 0);
-  disc(0.0115, 0.0135, 0.007, m.chrome, -0.306, 0.788, 0.003); disc(0.0075, 0.0075, 0.002, m.brushed, -0.306, 0.788, 0.007);
-  at(add(new THREE.BoxGeometry(0.002, 0.008, 0.002), m.black, b, false), -0.306, 0.788, 0.008);
+  disc(0.0115, 0.0135, 0.007, m.chrome, -0.306, 0.788, 0.003); disc(0.0088, 0.0088, 0.002, satin, -0.306, 0.788, 0.007);
+  disc(0.0026, 0.0026, 0.0006, m.black, -0.306, 0.7905, 0.0084);
+  at(add(new THREE.BoxGeometry(0.0022, 0.0085, 0.002), m.black, b, false), -0.306, 0.788, 0.008);
   // ---- on the roll: ashtray with its rolling lid, and the small padded block
   // three separate bands, so that the edges between them stay sharp
   for (const band of [[[1, 1, 0.17], [1, 1, 0.146]], [[1, 1, 0.146], [0.93, 0.8, 0.137], [0.84, 0.56, 0.131]], [[0.84, 0.56, 0.131], [0.78, 0.4, 0.1275], [0, 0, 0.126]]]) add(ashtray(band), m.chrome, b, false).position.y = 0.886;

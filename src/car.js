@@ -12,7 +12,7 @@ import { faceCanvas, TACH, SPEED } from './hud.js';
 import { modelOf, has } from './models.js';
 import { bodyGeometry, browGeometry, BROWS, sdf, mouthPoint, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
 import { headBeams } from './fx.js';
-import { tailGlow, patchPaint, patchLamp, patchLens, patchChrome, patchSilver, patchLeather, patchFitting, patchSurround, makeTyreMaterial } from './finish.js';
+import { tailGlow, patchPaint, patchLamp, patchLens, patchChrome, patchSilver, patchLeather, patchFitting, seatHide, patchSurround, makeTyreMaterial } from './finish.js';
 import { buildDash, buildWheel } from './dash.js';
 import { Wreck } from './wreck.js';
 import { starGeometry, ringStar, ringGeometry, scriptGeometry, enamelBadge } from './emblems.js';
@@ -1341,7 +1341,7 @@ export class Car {
     this.setHardtop(this.hardSpec);
   }
   setLeather(l) {
-    this.mats.leather.color.set(l.hex);
+    this.mats.leather.color.set(l.hex); seatHide.value.copy(this.mats.leather.color);
     this.mats.leatherDark.color.set(l.hex).multiplyScalar(0.6);
     const c = new THREE.Color(l.hex);
     // charcoal rubber mats and haircord, only a breath of the trim colour

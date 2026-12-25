@@ -21,7 +21,7 @@ function patch(mat, fn) {
   const prev = mat.onBeforeCompile, own = Object.hasOwn(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey() : '';
   mat.onBeforeCompile = (sh, r) => { if (prev) prev(sh, r); fn(sh); };
   // every finish names its own program, or two alike in all else would share one
-  const key = own + '|' + mat.userData.finishKey + fn.toString().length;
+  const key = own + '|' + mat.userData.finishKey + (mat.userData.surround || '') + fn.toString().length;
   mat.customProgramCacheKey = () => key;
 }
 
@@ -78,7 +78,7 @@ export function patchPaint(mat, axles) {
           // carpet on the floor, the kick panels and the toe board
           float cabin = step(ax, 0.7) * step(0.32, vDP.y) * step(vDP.y, mix(0.8, 0.872, smoothstep(-0.85, -0.6, vDP.z))) * step(-1.01, vDP.z) * step(vDP.z, 0.7) * step(0.44, r);
           float rug = max(step(vDP.y, 0.45), step(ax > 0.55 ? 0.5 : 0.24, vDP.z) * step(vDP.y, 0.7)); // trimmed up to the dash, and above it by the screen
-          vec3 lining = mix(uTrim, uRug * (0.75 + 0.5 * mix(vnoise(vDP * 620.0) * 0.7 + 0.3 * vnoise(vDP * 210.0), fhash(floor(vDP * 260.0)), smoothstep(0.0007, 0.0018, length(fwidth(vDP))))), rug);
+          vec3 lining = mix(uTrim, uRug * (0.75 + 0.5 * mix(vnoise(vDP * 620.0) * 0.7 + 0.3 * vnoise(vDP * 210.0), clamp((vnoise(vDP * 300.0) - 0.5) * 1.4 + 0.5, 0.0, 1.0), smoothstep(0.0007, 0.0018, length(fwidth(vDP))))), rug);
           diffuseColor.rgb = mix(diffuseColor.rgb, lining, cabin * (1.0 - cavity));
           metalnessCabin = 1.0 - cabin; cavity = max(cavity, cabin); }
 
@@ -255,15 +255,17 @@ export function patchLens(mat, red) {
   });
 }
 
+// the hide of the seats, which everything polished in the cabin looks at
+export const seatHide = { value: new THREE.Color(0x8e1c1c) };
 export function patchSurround(mat, paint) {
   mat.userData.surround = paint ? 'paint' : 'metal';
   patch(mat, (sh) => {
-    sh.uniforms.uCarInv = carFrame;
+    sh.uniforms.uCarInv = carFrame; sh.uniforms.uHide = seatHide;
     sh.uniforms.tSharp = probe.cube; sh.uniforms.uSharp = probe.on; sh.uniforms.uProbe = probe.at;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <envmap_physical_pars_fragment>', mirrored)
       .replace('#include <common>', `#include <common>
-        uniform mat4 uCarInv; uniform samplerCube tSharp; uniform float uSharp; uniform vec3 uProbe;
+        uniform mat4 uCarInv; uniform samplerCube tSharp; uniform float uSharp; uniform vec3 uProbe, uHide;
         float roadH(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float roadN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(roadH(i), roadH(i + vec2(1, 0)), f.x), mix(roadH(i + vec2(0, 1)), roadH(i + vec2(1, 1)), f.x), f.y); }
@@ -312,6 +314,15 @@ export function patchSurround(mat, paint) {
           // soft glow of the pigment below only tints it
           radiance = mix(vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), radiance, 0.55) * 0.95;
           clearcoatRadiance *= 1.45;
+          // the glossy dashboard looks back into the cabin: two lit seat backs with
+          // a dark gap between them, and bright sky over their tops
+          { vec3 dd = toCar * rw;
+            if (cp.z > 0.05 && cp.z < 0.36 && cp.y > 0.6 && cp.y < 0.93 && abs(cp.x) < 0.72 && dd.z < -0.05) {
+              vec2 h = cp.xy + dd.xy * ((-0.25 - cp.z) / dd.z); float top = 0.9 - 0.06 * pow(abs(abs(h.x) - 0.33) / 0.27, 4.0);
+              float seatIn = smoothstep(0.31, 0.23, abs(abs(h.x) - 0.33)) * smoothstep(top + 0.04, top - 0.04, h.y);
+              float lum = dot(iblIrradiance, vec3(0.2126, 0.7152, 0.0722)) * 0.42;
+              vec3 inCar = mix(vec3(0.10), (uHide + 0.06) * (0.55 + 1.6 * smoothstep(0.35, 0.86, h.y)), seatIn) * lum;
+              clearcoatRadiance = mix(clearcoatRadiance * 1.7, inCar * 0.95, smoothstep(top + 0.05, top - 0.03, h.y)); } }
           iblIrradiance = mix(vec3(dot(iblIrradiance, vec3(0.2126, 0.7152, 0.0722))), iblIrradiance, 0.5) * 1.25;` : `// chrome in the photographs runs from near black to white: the captured
           // surroundings have less range than the real ones, so give it back
           float back = clamp(pow(max(dot(radiance, vec3(0.2126, 0.7152, 0.0722)), 1e-3) / 0.32, 0.45), 0.35, 1.9);
