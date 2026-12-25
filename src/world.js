@@ -535,6 +535,12 @@ export class World {
         float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
         float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
           return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
+        // ripples as fine as a pixel can hold at any distance: two neighbouring
+        // sizes cross-fade, so nothing pops or shimmers as the car moves
+        float rip(vec2 p,float size){
+          float l = log2(max(size, 0.12)), k = floor(l), a = exp2(-k);
+          return mix(vn(p*a + k*17.0), vn(p*a*0.5 + (k+1.0)*17.0), l - k) - 0.5;
+        }
         vec2 waveGrad(vec2 p,float dist){
           vec2 g = vec2(0.0);
           vec2 dirs[5]; dirs[0]=vec2(0.8,0.6); dirs[1]=vec2(-0.5,0.86); dirs[2]=vec2(0.2,-0.98); dirs[3]=vec2(-0.9,-0.3); dirs[4]=vec2(0.6,-0.8);
@@ -577,11 +583,13 @@ export class World {
           float caustic = pow(1.-abs(vn(vW.xz*1.3+g*2.)-.5),18.);
           lit += shallow*caustic*.28*sunAmt*(1.-smoothstep(.4,4.,depth));
           float swell = vn(vW.xz*.054+g*.8);
-          float glitter = smoothstep(.64,.96,vn(vW.xz*vec2(.31,.74)+time*.25));
+          vec2 wp = vW.xz + time*vec2(.5,.32);
+          float ripple = rip(wp, footprint*1.3)*.5 + rip(wp*1.03+40., footprint*3.2)*.42 + rip(wp*.97+90., footprint*8.)*.4;
           lit *= .77+.53*swell;
           refl *= mix(vec3(.4,.76,.97),vec3(.88,1.,1.1),swell);
           vec3 col = mix(lit, refl, fres*.84);
-          col += skyCol * glitter * .38 * (1.-smoothstep(130.,640.,dist));
+          // faces turned to the sky are pale, those turned to us show the deep water
+          col *= 1.0 + ripple * mix(.34, .62, day);
           vec3 H = normalize(lightDir + V);
           float spec = pow(max(dot(N, H), 0.0), 420.0) * 22.0 + pow(max(dot(N, H), 0.0), 60.0) * 0.5;
           col += lightCol * spec * step(0.0, lightDir.y + 0.03);

@@ -133,13 +133,14 @@ export class DaySky {
       const u1 = r() * 2 - 1, th = r() * Math.PI * 2, s = Math.sqrt(1 - u1 * u1);
       const y = Math.abs(u1) * 0.98 + 0.02;
       pos.push(Math.cos(th) * s * 15000, y * 15000, Math.sin(th) * s * 15000);
-      const t = r(); const c = new THREE.Color().setHSL(0.6 - t * 0.5, 0.4, 0.75 + r() * 0.25);
+      const t = r(); const c = new THREE.Color().setHSL(0.6 - t * 0.5, 0.4, 0.86).multiplyScalar(0.07 + 0.93 * r() ** 6); // many faint, a few bright
       col.push(c.r, c.g, c.b);
     }
     const sg = new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     sg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     this.starMat = new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, fog: false });
+    this.starMat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('gl_PointSize = size;', 'gl_PointSize = size * (0.75 + 0.9 * color.g);'); };
     this.stars = new THREE.Points(sg, this.starMat);
     this.stars.frustumCulled = false;
     scene.add(this.stars);

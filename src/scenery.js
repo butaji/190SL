@@ -1396,8 +1396,42 @@ function buildHouses(world, scene, houses, r) {
       piece(tower, wc);
       const cap = new THREE.ConeGeometry(tw * 0.75, 3, 4).rotateY(Math.PI / 4).translate(h.w / 2 - tw / 2, yTop + th - 9.5 + 1.5, h.d / 2 - tw / 2);
       roofs.push(boxUV(colorize(clean(cap), 0xa8533a), 2.2).applyMatrix4(m));
-      const bell = new THREE.BoxGeometry(tw + 0.05, 2.2, 0.9).translate(h.w / 2 - tw / 2, yTop + th - 12, h.d / 2 - tw / 2);
-      winDark.push(colorize(clean(bell), 0x1c1a18).applyMatrix4(m));
+      // Romanesque: bare walls, a deep round-arched portal under a round window,
+      // slits of windows between buttresses, open arches for the bell
+      const arch = (P, w, ht) => { P.moveTo(-w/2,0); P.lineTo(w/2,0); P.lineTo(w/2,ht-w/2); P.absarc(0,ht-w/2,w/2,0,Math.PI,false); P.lineTo(-w/2,0); return P; };
+      const disc = (P, d) => { P.absarc(0,0,d/2,0,Math.PI*2,false); return P; };
+      const opening = (draw, size, rim, x, y, out, yaw, dark = 0x1a1815) => {
+        const outer = draw(new THREE.Shape(), size.map((v) => v + rim * 2)); outer.holes.push(draw(new THREE.Path(), size));
+        const at = (g, z) => g.translate(x,y,out+z).rotateY(yaw);
+        piece(at(new THREE.ExtrudeGeometry(outer,{depth:0.2,bevelEnabled:false,curveSegments:14}),-0.03),0xddceb2,stones,2);
+        winDark.push(colorize(clean(at(new THREE.ShapeGeometry(draw(new THREE.Shape(),size),14),0.075)),dark).applyMatrix4(m));
+      };
+      const A = (P, v) => arch(P, v[0], v[1]), C = (P, v) => disc(P, v[0]);
+      const sill = Math.max(ground(0,-h.d/2-0.6), y0+0.6) + 0.12;
+      opening(A,[1.9,3.5],0.5,0,sill,h.d/2,Math.PI,0x7a5233);
+      // plank door in two leaves, with iron straps
+      const slat = (w, ht, x, y, z, col) => winDark.push(colorize(clean(new THREE.BoxGeometry(w,ht,0.03).translate(x,y,z)),col).applyMatrix4(m));
+      for (let k=-4; k<=4; k++) slat(k ? 0.018 : 0.045, 2*(1.28+Math.sqrt(0.9-(k*0.2)**2)*0.5), k*0.2, sill+1.28+Math.sqrt(0.9-(k*0.2)**2)*0.5, -h.d/2-0.08, 0x24170f);
+      for (const y of [0.55,1.5,2.4]) for (const x of [-0.5,0.5]) slat(0.8,0.06,x,sill+y,-h.d/2-0.1,0x1c1a19);
+      opening(A,[1.1,1.1],0.12,0,sill+4.35,h.d/2,Math.PI);
+      opening(C,[1.7],0.34,0,yTop-2.4,h.d/2,Math.PI);
+      piece(new THREE.BoxGeometry(4.6,sill-0.4-y0,1.2).translate(0,(y0+sill-0.4)/2,-h.d/2-0.6),0xb7a58b,stones,2);
+      for (const j of [1,2,3]) piece(new THREE.BoxGeometry(3.4+j*0.5,0.17,0.45*j).translate(0,sill-0.1-(j-1)*0.17,-h.d/2-0.225*j),0xcbbb9c,stones,2);
+      for (const side of [-1,1]) {
+        for (const z of [-4.6,0,4.6]) opening(A,[0.55,2.5],0.22,z,yTop-5,h.w/2,side*Math.PI/2);
+        for (const z of [-6.9,-2.3,2.3]) {
+          const bh = yTop-2.2-y0;
+          piece(new THREE.BoxGeometry(0.75,bh,0.95).translate(side*(h.w/2+0.37),y0+bh/2,z),wc);
+          piece(new THREE.BoxGeometry(0.95,0.14,1.1).rotateZ(-side*0.5).translate(side*(h.w/2+0.38),yTop-2.12,z),0xb7a58b,stones,2);
+        }
+      }
+      const tx = h.w/2-tw/2, tz = h.d/2-tw/2, bellY = yTop+th-13.4;
+      for (let k=0; k<4; k++) {
+        const yaw = k*Math.PI/2, c = Math.cos(yaw), n = Math.sin(yaw);
+        // the tower stands off centre: turn its middle into the face's own frame
+        opening(A,[1.15,2.5],0.2,tx*c-tz*n,bellY,tx*n+tz*c+tw/2,yaw);
+      }
+      for (const dy of [bellY-0.5,yTop+th-9.62]) piece(new THREE.BoxGeometry(tw+0.3,0.2,tw+0.3).translate(tx,dy,tz),0xd6c7ae,stones,2);
     }
     // Put the entrance on the facade closest to the ground floor.
     const faces = [-1,1].flatMap(face => [0,1].map(side => {
@@ -1447,7 +1481,7 @@ function buildHouses(world, scene, houses, r) {
         }
       }
       // Small barred cellar openings break up downhill retaining walls.
-      for (let j=0; j<cols; j++) {
+      for (let j=0; j<cols && h.kind !== 'church'; j++) {
         const u=(j-(cols-1)/2)*fw/cols;
         if (at(u,depth/2)>yG-1.48 || (facade===front && j===entry)) continue;
         const vent = (w,h,d,x,z,col) => fit(unitBox,w,h,d,u+x,yG-.75,depth/2+z,col);
@@ -1477,6 +1511,9 @@ function buildHouses(world, scene, houses, r) {
           continue;
         }
         if (y < at(u,depth/2)+0.9 || detail() < 0.07) continue;
+        // the church has openings of its own: only use up the same draws, so the
+        // houses after it stay as they were
+        if (h.kind === 'church') { r(); r(); detail2(); continue; }
         const win = new THREE.BoxGeometry(0.9, 1.3, 0.08);
         const sh1 = new THREE.BoxGeometry(0.48, 1.36, 0.06), sh2 = sh1.clone();
         const open = r() < 0.78;
@@ -1629,6 +1666,28 @@ function buildFestoon(world, scene, pts, lights) {
   (world.flares = world.flares || []).push({ pos: pl.position.clone(), col: new THREE.Color(1.0, 0.68, 0.38), size: 0.3, gain: 0.8 });
 }
 
+// Limewashed masonry: courses show through the paint, rust runs down from the
+// gallery, salt and damp darken the foot.
+function towerTexture() {
+  const q = rng(1907), t = new THREE.CanvasTexture(canvasTex(1024, 1024, (x, w, h) => {
+    x.fillStyle = '#e9e4d8'; x.fillRect(0, 0, w, h);
+    const course = h / 48;
+    for (let j = 0; j < 48; j++) for (let i = 0; i < 24; i++) {
+      const u = (i + (j % 2) * 0.5) * w / 24, v = 0.5 + (q() - 0.5) * 0.9;
+      x.fillStyle = v > 0.5 ? `rgba(255,252,242,${(v - 0.5) * 0.5})` : `rgba(120,108,88,${(0.5 - v) * 0.42})`; x.fillRect(u, j * course, w / 24 - 2, course - 2);
+      x.fillStyle = `rgba(96,86,70,${0.10 + 0.16 * q()})`; x.fillRect(u, (j + 1) * course - 2, w / 24, 2); x.fillRect(u + w / 24 - 2, j * course, 2, course);
+      if (q() < 0.05) { x.fillStyle = 'rgba(158,140,110,0.6)'; x.beginPath(); x.ellipse(u + q() * 30, (j + q()) * course, 6 + 16 * q(), 4 + 8 * q(), q() * 3, 0, 7); x.fill(); }
+    }
+    for (let i = 0; i < 90; i++) {
+      const u = q() * w, len = h * (0.05 + 0.4 * q() * q()), rust = q() < 0.45, g = x.createLinearGradient(0, 0, 0, len), a = 0.10 + 0.24 * q();
+      g.addColorStop(0, rust ? `rgba(140,78,40,${a})` : `rgba(74,70,60,${a})`); g.addColorStop(1, 'rgba(110,90,70,0)');
+      x.fillStyle = g; x.fillRect(u, 0, 2 + 9 * q(), len);
+    }
+    const foot = x.createLinearGradient(0, h * 0.78, 0, h); foot.addColorStop(0, 'rgba(100,96,74,0)'); foot.addColorStop(1, 'rgba(92,88,66,0.5)');
+    x.fillStyle = foot; x.fillRect(0, h * 0.78, w, h * 0.22);
+  }));
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+}
 function signTexture(name) {
   const c = canvasTex(512, 160, (x, w, h) => {
     x.fillStyle = '#f5f2ea'; x.fillRect(0, 0, w, h);
@@ -1637,6 +1696,13 @@ function signTexture(name) {
     let fs = 62; x.font = `bold ${fs}px "Arial Narrow", Arial, sans-serif`;
     while (x.measureText(name.toUpperCase()).width > w - 70 && fs > 20) { fs -= 2; x.font = `bold ${fs}px "Arial Narrow", Arial, sans-serif`; }
     x.fillText(name.toUpperCase(), w / 2, h / 2 + 2);
+    // bolts, chipped enamel, rust and road dust
+    const q = rng(name.length * 97 + name.charCodeAt(0));
+    const chip = (u, v, k) => { x.fillStyle = 'rgba(120,62,34,0.35)'; x.fillRect(u - k * 0.3, v, k * 0.6, 10 + 34 * q()); for (const [c, m] of [['#8a4c2c', 1], ['#3a241b', 0.6]]) { x.fillStyle = c; x.beginPath(); for (let a = 0; a < 9; a++) { const d = k * m * (0.6 + 0.5 * q()); x.lineTo(u + Math.cos(a * 0.7) * d, v + Math.sin(a * 0.7) * d); } x.fill(); } };
+    for (const v of [30, h - 30]) { chip(w / 2, v, 7); x.fillStyle = '#8d8a80'; x.beginPath(); x.arc(w / 2, v, 5, 0, 7); x.fill(); }
+    for (let i = 0; i < 9; i++) { const side = q() < 0.7; chip(side ? (q() < 0.5 ? 4 + 14 * q() : w - 4 - 14 * q()) : q() * w, side ? q() * h : (q() < 0.5 ? 6 : h - 6), 3 + 8 * q() * q()); }
+    for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(112,96,68,${0.05 + 0.12 * q()})`; x.fillRect(q() * w, q() * h, 2 + 26 * q(), 1 + 3 * q()); }
+    const dust = x.createLinearGradient(0, h * 0.4, 0, h); dust.addColorStop(0, 'rgba(150,130,95,0)'); dust.addColorStop(1, 'rgba(150,130,95,0.32)'); x.fillStyle = dust; x.fillRect(0, 0, w, h);
   });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
@@ -1985,7 +2051,7 @@ function buildCoastExtras(world, scene, r, port, lights) {
   const ly = world.heightRaw(lx, lz);
   const lh = new THREE.Group();
   lh.position.set(lx, ly - 0.5, lz);
-  const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 3, 22, 24), new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.8 }));
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 3, 22, lite ? 32 : 64), new THREE.MeshStandardMaterial({ map: towerTexture(), roughness: 0.88 }));
   tower.position.y = 11; lh.add(tower);
   const band = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 1, 24), new THREE.MeshStandardMaterial({ color: 0xb8322a }));
   band.position.y = 22; lh.add(band);
@@ -1995,6 +2061,10 @@ function buildCoastExtras(world, scene, r, port, lights) {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1.7, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2b2b2b, metalness: 0.6, roughness: 0.4 }));
   dome.position.y = 24.7; lh.add(dome);
   // Gallery railings, lantern mullions, entry, staggered tower windows.
+  // a dressed stone foot and a corbelled ring that carries the gallery
+  const dressed = new THREE.MeshStandardMaterial({ color: 0xb9ab91, roughness: 0.92 }), blocks = [new THREE.CylinderGeometry(3.25, 3.4, 1.3, 40).translate(0, 0.65, 0), new THREE.CylinderGeometry(3.05, 3.25, 0.18, 40).translate(0, 1.39, 0), new THREE.CylinderGeometry(2.38, 2.16, 0.5, 40).translate(0, 21.3, 0)];
+  for (let i = 0; i < 20; i++) blocks.push(new THREE.BoxGeometry(0.2, 0.42, 0.3).translate(0, 21.1, 2.2).rotateY(i * Math.PI / 10));
+  lh.add(new THREE.Mesh(mergeGeometries(blocks.map((g) => g.index ? g.toNonIndexed() : g)), dressed));
   const iron = [], openings = [];
   for (let i=0;i<16;i++) {
     const a = i*Math.PI/8;

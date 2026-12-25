@@ -32,11 +32,14 @@ column "Real photo" is the honest target for each row.
 | Milestones | no photograph yet | redone: lettered, painted, weathered |
 | Telephone poles and wires | photographs are too small | good |
 | Tiled roofs, shutters, balconies, café, awnings | only seen at an angle or modern in the photographs | good far off, plain close up |
-| Church, lighthouse, town signs, festoon lights | no photograph of a match | not examined yet |
+| Church | no photograph of a match | rebuilt: portal, round window, buttresses, bell arches |
+| Lighthouse, town signs | no photograph of a match | redone: weathered masonry; worn enamel with rust |
+| Festoon lights | no photograph of a match | not examined yet |
 | Pine and oak trunks | photographs too dark | good |
 | Lavender fields from afar | one edited photograph only | rows too even and tube-like |
 | Sailing boats, beach | no photograph from the road | not examined yet |
 | Souvenirs on the road | belongs to the game, not to 1957 | left as they are |
-| Sunset, night, stars, moon, headlamp beams | photographs were all taken by day | not examined yet |
+| Stars | photographs were all taken by day | redone: many faint, few bright |
+| Sunset, moon, headlamp beams | the same | sunset looks right; the rest not examined yet |
 | Rain, dust, tyre smoke, skid marks, crash damage | moving effects, no still photograph | not examined yet |
 | Sierra desert route | no photographs collected | good at a distance |
