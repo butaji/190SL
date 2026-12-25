@@ -17,15 +17,6 @@ import { buildDash, buildWheel } from './dash.js';
 import { Wreck } from './wreck.js';
 import { starGeometry, ringStar, ringGeometry, scriptGeometry, enamelBadge } from './emblems.js';
 
-// The only spotlights are the headlamps. Their lens throws most of the light
-// far down the road and little at the ground close by, so the lit patch fades in
-// from the bumper instead of burning white there.
-{
-  const at = 'light.color = spotLight.color * spotAttenuation;', chunk = THREE.ShaderChunk.lights_pars_begin;
-  if (!chunk.includes(at)) console.warn('headlamp profile: chunk has changed');
-  THREE.ShaderChunk.lights_pars_begin = chunk.replace(at, 'light.color = spotLight.color * pow( spotAttenuation, 6.0 ) * mix( 0.004, 1.0, pow( clamp( lightDistance / 26.0, 0.0, 1.0 ), 2.0 ) );');
-}
-
 // The body is modelled around its own origin; physics wants the centre of
 // mass (1.17 m behind the front axle) at the origin, so the body is shifted.
 export const SHIFT = -(AXLE_F - 1.17);

@@ -358,6 +358,21 @@ const foliageMaterial = () => {
   return _foliage;
 };
 
+// A roadside is never one plant. Species grow in patches, with strays between:
+// [red, green, blue, height], balanced so that the whole keeps its measured colour.
+const SPECIES = [
+  [0.74, 0.82, 0.78, 1.08],  // mastic: dark, glossy, tall
+  [1.10, 1.08, 1.50, 0.78],  // rosemary and lavender cotton: grey
+  [1.30, 1.24, 0.80, 0.84],  // spurge and young broom: yellow-green
+  [0.95, 1.02, 0.92, 1.00],  // kermes oak
+  [1.52, 1.14, 0.86, 0.70],  // rock rose gone brown in the summer
+];
+function speciesAt(x, z) {
+  const h = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const stray = h(x, z) < 0.35, k = stray ? h(z, x) : h(Math.floor(x / 7 + 0.8 * Math.sin(z / 9)), Math.floor(z / 7 + 0.8 * Math.sin(x / 9)));
+  return SPECIES[k < 0.32 ? 0 : k < 0.52 ? 1 : k < 0.70 ? 2 : k < 0.92 ? 3 : 4];
+}
+
 export function buildScenery(world, scene) {
   const r = rng(1957);
   const T = treeGeoms();
@@ -796,13 +811,14 @@ transformed.xy *= mix(0.15, 1.0, smoothstep(22.0, 32.0, distance(cameraPosition,
       const mat = kind === 'core' ? foliageMaterial() : kind === 'leaf' ? leafMaterial() : kind === 'palm' ? palmMaterial() : kind === 'bark' ? barkMaterial(type === 'plane') : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: def.double ? THREE.DoubleSide : THREE.FrontSide });
       for (const items of byChunk.values()) {
         const m = new THREE.InstancedMesh(g, mat, items.length);
-        const c = new THREE.Color();
+        const c = new THREE.Color(), low = type === 'bush' || type === 'shrub';
         items.forEach(([x, y, z, s, rot, tilt], i) => {
+          const kin = low ? speciesAt(x, z) : null;
           tmpQ.setFromEuler(tmpE.set(tilt, rot, tilt * 0.5));
-          m.setMatrixAt(i, tmpM.compose(tmpP.set(x, y, z), tmpQ, tmpS.set(type === 'shrub' ? s * 1.35 : s, s * (0.96 + 0.16 * Math.sin(x * 7 + z)), s * (1 + .18*Math.cos(x-z)))));
+          m.setMatrixAt(i, tmpM.compose(tmpP.set(x, y, z), tmpQ, tmpS.set(type === 'shrub' ? s * 1.35 : s, s * (0.96 + 0.16 * Math.sin(x * 7 + z)) * (kin ? kin[3] : 1), s * (1 + .18*Math.cos(x-z)))));
           const v = 0.83 + 0.38 * Math.abs(Math.sin(x * 12.9 + z * 78.2));
           if (kind === 'bark') m.setColorAt(i, c.setRGB(v, v, v * 0.98));
-          else m.setColorAt(i, c.setRGB(v * (1 + 0.13 * Math.sin(x)), v, v * (0.96 + 0.13 * Math.cos(z))));
+          else m.setColorAt(i, c.setRGB(v * (1 + 0.13 * Math.sin(x)) * (kin ? kin[0] : 1), v * (kin ? kin[1] : 1), v * (0.96 + 0.13 * Math.cos(z)) * (kin ? kin[2] : 1)));
         });
         m.castShadow = type !== 'bush' && type !== 'shrub';
         // hard shadow edges cut a crown into plates: leaves take their shade
@@ -1716,6 +1732,32 @@ function towerTexture() {
   }));
   t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
+// The back of an enamelled plate: folded rim, two steel rails, and the clamps
+// that hold them to the post, all dulled and rust-stained by the weather.
+let _signBack, _signBackMat;
+function signBackGeometry() {
+  if (_signBack) return _signBack;
+  const at = (g, x, y, z) => g.translate(x, y, z), parts = [at(new THREE.PlaneGeometry(1.6, 0.5).rotateY(Math.PI), 0, 0, 0.056)];
+  for (const s of [-1, 1]) {
+    parts.push(at(new THREE.BoxGeometry(1.6, 0.012, 0.026), 0, s * 0.247, 0.05), at(new THREE.BoxGeometry(0.012, 0.5, 0.026), s * 0.797, 0, 0.05));
+    parts.push(at(new THREE.BoxGeometry(1.36, 0.036, 0.018), 0, s * 0.135, 0.046));
+    parts.push(at(new THREE.BoxGeometry(0.13, 0.03, 0.006), 0, s * 0.135, -0.043));
+    for (const e of [-1, 1]) parts.push(at(new THREE.BoxGeometry(0.006, 0.03, 0.09), e * 0.05, s * 0.135, 0), at(new THREE.CylinderGeometry(0.008, 0.008, 0.012, 6).rotateX(Math.PI / 2), e * 0.058, s * 0.135, -0.05));
+  }
+  return _signBack = mergeGeometries(parts);
+}
+function signBackMaterial() {
+  if (_signBackMat) return _signBackMat;
+  const r = rng(77), t = new THREE.CanvasTexture(canvasTex(512, 160, (x, w, h) => {
+    x.fillStyle = '#83837c'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${r() < 0.5 ? '40,38,34' : '170,168,158'},${0.03 + 0.06 * r()})`; x.beginPath(); x.ellipse(r() * w, r() * h, 4 + r() * 26, 2 + r() * 9, r() * 3, 0, 7); x.fill(); }
+    // rain runs down from the rails and takes the rust with it
+    for (let i = 0; i < 46; i++) { const X = r() * w, Y = r() < 0.6 ? h * 0.27 : h * 0.77, L = h * (0.1 + 0.4 * r()), g = x.createLinearGradient(0, Y, 0, Y + L); g.addColorStop(0, `rgba(112,66,36,${0.12 + 0.3 * r()})`); g.addColorStop(1, 'rgba(112,66,36,0)'); x.fillStyle = g; x.fillRect(X, Y, 1 + r() * 4, L); }
+    const e = x.createLinearGradient(0, 0, 0, h); e.addColorStop(0, 'rgba(60,40,25,.45)'); e.addColorStop(0.07, 'rgba(60,40,25,0)'); e.addColorStop(0.92, 'rgba(60,40,25,0)'); e.addColorStop(1, 'rgba(60,40,25,.5)'); x.fillStyle = e; x.fillRect(0, 0, w, h);
+  }));
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return _signBackMat = new THREE.MeshStandardMaterial({ map: t, color: 0xb8b8b8, metalness: 0.25, roughness: 0.62 });
+}
 function signTexture(name) {
   const c = canvasTex(512, 160, (x, w, h) => {
     x.fillStyle = '#f5f2ea'; x.fillRect(0, 0, w, h);
@@ -2072,8 +2114,8 @@ function buildRoadside(world, scene, r, lights) {
       post.position.y = 1.1; g.add(post);
       const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshStandardMaterial({ map: signTexture(place.name), roughness: 0.5 }));
       panel.position.set(0, 2.0, 0.065); g.add(panel);
-      const back = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshStandardMaterial({ color: 0x777777 }));
-      back.position.set(0, 2.0, 0.04); back.rotation.y = Math.PI; g.add(back);
+      const back = new THREE.Mesh(signBackGeometry(), signBackMaterial());
+      back.position.set(0, 2.0, 0); g.add(back);
       g.traverse((o) => { o.castShadow = true; });
       scene.add(g);
       world.addObstacle({ x, z, r: 0.15 });

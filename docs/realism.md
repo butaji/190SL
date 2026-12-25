@@ -56,13 +56,18 @@ windscreen's score, because more of the hedge shows through it.
 Note on the sea: a reading of 74-75 between versions was a sailing boat inside the
 measured crop, not better water. The honest value is about 64.
 
+Note on night: the headlamp profile lives in `src/headlamps.js` and must load first.
+The shadow library keeps its own copy of the lighting code; patched any later, the
+profile reached only 3 of 205 shader programs. Also let the eye settle after a night
+view before measuring a day one, or the picture reads too bright.
+
 | # | Object | Score | Real photo | Colour | Texture | Outline | Reach % | Conf. | Effort | RICE | First |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | asphalt | **79** | 79 | 86 | 74 | - | 22 | 0.90 | 1 | 193 | 79 |
-| 2 | clear sky | **73** | 70 | 76 | 71 | - | 20 | 0.90 | 1 | 119 | 74 |
-| 3 | bushes | **74** | 76 | 74 | 75 | - | 11 | 0.90 | 3 | 39 | 73 |
-| 4 | pine crowns | **71** | 77 | 70 | 72 | - | 7 | 0.90 | 3 | 33 | 70 |
-| 5 | gravel verge | **70** | 72 | 67 | 73 | - | 5 | 0.90 | 2 | 26 | 64 |
+| 1 | asphalt | **79** | 79 | 85 | 73 | - | 22 | 0.90 | 1 | 202 | 79 |
+| 2 | clear sky | **74** | 70 | 76 | 72 | - | 20 | 0.90 | 1 | 111 | 74 |
+| 3 | bushes | **76** | 76 | 75 | 77 | - | 11 | 0.90 | 3 | 34 | 73 |
+| 4 | pine crowns | **71** | 77 | 71 | 71 | - | 7 | 0.90 | 3 | 33 | 70 |
+| 5 | gravel verge | **70** | 72 | 65 | 75 | - | 5 | 0.90 | 2 | 27 | 64 |
 | 6 | car: tail lamp | **61** | 60 | 63 | 83 | 50 | 3 | 0.85 | 1 | 25 | 62 |
 | 7 | car: door and flank | **63** | 66 | 57 | 81 | 60 | 5 | 0.90 | 3 | 19 | 61 |
 | 8 | car: windscreen | **52** | 52 | 38 | 52 | 64 | 4 | 0.90 | 2 | 19 | 55 |
@@ -71,24 +76,24 @@ measured crop, not better water. The honest value is about 64.
 | 11 | cabin: dials | **66** | 67 | 76 | 79 | 55 | 3 | 0.90 | 2 | 15 | 64 |
 | 12 | car: rear wing | **69** | 71 | 66 | 81 | 66 | 5 | 0.70 | 3 | 14 | 66 |
 | 13 | car: cabin seen from outside | **61** | 60 | 57 | 68 | 59 | 5 | 0.85 | 3 | 14 | 63 |
-| 14 | stone walls | **66** | 64 | 62 | 72 | - | 4 | 0.90 | 2 | 14 | 46 |
-| 15 | cabin: inside mirror | **45** | 49 | 43 | 56 | 43 | 1 | 0.90 | 1 | 13 | 47 |
+| 14 | cabin: inside mirror | **45** | 49 | 43 | 56 | 43 | 1 | 0.90 | 1 | 13 | 47 |
+| 15 | stone walls | **67** | 64 | 62 | 74 | - | 4 | 0.90 | 2 | 12 | 46 |
 | 16 | cabin: dash roll and hood | **67** | 63 | 64 | 83 | 62 | 5 | 0.90 | 2 | 12 | 65 |
 | 17 | car: stone guard and sill | **64** | 66 | 69 | 86 | 52 | 1 | 0.90 | 1 | 11 | 58 |
 | 18 | sea | **64** | 60 | 64 | 63 | - | 4 | 0.90 | 2 | 11 | 59 |
 | 19 | plane crowns | **64** | 59 | 54 | 76 | - | 4 | 0.90 | 2 | 10 | 58 |
 | 20 | dry grass | **75** | 69 | 76 | 74 | - | 6 | 0.90 | 3 | 8 | 70 |
 | 21 | car: bonnet | **63** | 57 | 58 | 67 | 66 | 6 | 0.90 | 3 | 7 | 65 |
-| 22 | cypress | **71** | 69 | 72 | 71 | - | 2 | 0.90 | 2 | 7 | 73 |
+| 22 | cypress | **71** | 69 | 72 | 70 | - | 2 | 0.90 | 2 | 7 | 73 |
 | 23 | car: boot lid and badge | **67** | 60 | 65 | 87 | 60 | 6 | 0.70 | 2 | 7 | 67 |
 | 24 | car: soft top | **59** | 60 | 47 | 79 | 58 | 2 | 0.55 | 2 | 6 | 57 |
 | 25 | car: rear wheel | **73** | 68 | 73 | 82 | 70 | 3 | 0.90 | 2 | 6 | 71 |
 | 26 | car: front wheel | **74** | 69 | 77 | 81 | 69 | 3 | 0.90 | 2 | 6 | 76 |
-| 27 | house fronts | **65** | 61 | 64 | 67 | - | 3 | 0.90 | 3 | 5 | 65 |
+| 27 | house fronts | **64** | 61 | 63 | 66 | - | 3 | 0.90 | 3 | 6 | 65 |
 | 28 | lavender plants | **76** | 77 | 65 | 88 | - | 1 | 0.90 | 2 | 5 | 79 |
 | 29 | plane bark | **80** | 76 | 71 | 91 | - | 1 | 0.90 | 1 | 5 | 75 |
 | 30 | cabin: gear lever and floor | **58** | 59 | 73 | 76 | 43 | 1 | 0.85 | 2 | 5 | 46 |
-| 31 | rock and red earth | **72** | 53 | 73 | 73 | - | 5 | 0.90 | 2 | 4 | 64 |
+| 31 | rock and red earth | **73** | 53 | 72 | 75 | - | 5 | 0.90 | 2 | 4 | 64 |
 | 32 | car: rear bumper | **71** | 60 | 73 | 87 | 64 | 5 | 0.85 | 2 | 4 | 71 |
 | 33 | far hillsides | **71** | 62 | 62 | 82 | - | 7 | 0.90 | 3 | 4 | 69 |
 | 34 | clouds | **66** | 53 | 60 | 74 | - | 7 | 0.90 | 3 | 4 | 68 |
@@ -105,5 +110,5 @@ measured crop, not better water. The honest value is about 64.
 | 45 | car: front overrider | **62** | 51 | 69 | 83 | 50 | 1 | 0.90 | 1 | 2 | 61 |
 | 46 | car: grille and star | **74** | 59 | 79 | 81 | 69 | 2 | 0.90 | 3 | 1 | 71 |
 
-Overall, weighted by reach: **69.8**
+Overall, weighted by reach: **69.9**
 Geometric mean of all 46 objects: **67.4**. When measuring began: 64.0. A different real photograph by the same rule: 62.8.

@@ -1,3 +1,4 @@
+import './headlamps.js'; // before anything that brings in the shadow library
 import { profiler, estimateBytes } from './performance.js';
 import { sierra, overlooks, scrubland } from './sierra.js';
 import { rideAlong, director } from './ride.js';
