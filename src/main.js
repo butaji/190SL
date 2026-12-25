@@ -61,7 +61,7 @@ const stopEls = STAGES.map(([name], i) => {
   document.querySelector('#load-road .stops').appendChild(li);
   return li;
 });
-(function loadAnim() {
+const loadAnim = () => {
   const finished = document.querySelector('#loading').classList.contains('done');
   // within a stage: real progress where we have it, otherwise ease towards 90% of it
   if (stageFrac < 0.9) stageFrac += (0.9 - stageFrac) * 0.004;
@@ -79,7 +79,8 @@ const stopEls = STAGES.map(([name], i) => {
   document.querySelector('#load-road').setAttribute('aria-valuenow', Math.floor(p));
   stopEls.forEach((li, i) => { li.classList.toggle('passed', p >= stageStart[i] + STAGES[i][2] - 0.5); li.classList.toggle('here', i === stage); });
   if (!finished) requestAnimationFrame(loadAnim);
-})();
+};
+loadAnim();
 // status(i): move to stage i; status(text): only change the caption
 const status = (s) => {
   if (typeof s === 'number') { stage = Math.min(s, STAGES.length - 1); stageFrac = 0; loadShown = Math.max(loadShown, stageStart[stage]); s = STAGES[stage][1] + '…'; }
@@ -223,23 +224,10 @@ let hideUI = false;
 
 const regions = new Map();
 let places, shotDistance = 0, guided = false;
+// The old region goes before the new one is built, so a tablet never holds both.
+// Its materials wait in `retired`: the new region reuses many of their shaders.
+let retired = [];
 function landscape(desert) {
-  if (!regions.has(desert)) {
-    const land = new THREE.Group();
-    const map = new World(land, desert ? sierra : {});
-    const scenery = desert ? scrubland(map,land) : buildScenery(map,land);
-    if (!desert) scenery.traffic = new Traffic(map, land, scenery, map.roadQuery(scenery.port.x,scenery.port.z).i);
-    terrainTiles(map);
-    // Instance transforms live in the GPU buffers. Their parent matrices
-    // are fixed, even as individual plants enter and leave the pool.
-    land.traverse(o=>{
-      if(o.isInstancedMesh) {o.updateMatrix(); o.matrixAutoUpdate=false;}
-    });
-    updateShadows?.register?.(land);
-    regions.set(desert,{land,map,scenery});
-    patchProps(land);
-    scene.add(land);
-  }
   for (const [key,r] of regions) if(key!==desert) {
     scene.remove(r.land);
     r.map.roster?.restore();
@@ -255,8 +243,24 @@ function landscape(desert) {
     for(const item of Object.values(TEX)) assets.delete(item);
     if(r.map.seaUniforms) assets.add(r.map.seaUniforms.depthTex.value);
     r.map.releaseTerrain();
-    for(const asset of assets) asset.dispose();
+    for(const asset of assets) asset.isMaterial ? retired.push(asset) : asset.dispose();
     regions.delete(key);
+  }
+  if (!regions.has(desert)) {
+    const land = new THREE.Group();
+    const map = new World(land, desert ? sierra : {});
+    const scenery = desert ? scrubland(map,land) : buildScenery(map,land);
+    if (!desert) scenery.traffic = new Traffic(map, land, scenery, map.roadQuery(scenery.port.x,scenery.port.z).i);
+    terrainTiles(map);
+    // Instance transforms live in the GPU buffers. Their parent matrices
+    // are fixed, even as individual plants enter and leave the pool.
+    land.traverse(o=>{
+      if(o.isInstancedMesh) {o.updateMatrix(); o.matrixAutoUpdate=false;}
+    });
+    updateShadows?.register?.(land);
+    regions.set(desert,{land,map,scenery});
+    patchProps(land);
+    scene.add(land);
   }
   streamMaps?.(tiers.indexOf(activeTier),desert);
   const region = regions.get(desert);
@@ -297,6 +301,16 @@ async function compile(objects) {
   let pending = [];
   try { pending = [...renderer.compile(list, camera, scene)]; } catch (e) { console.warn('shader warm-up', e); }
   renderer.setRenderTarget(null);
+  // Without this extension three calls every shader ready at once, and the first
+  // frame would stop to finish them all: finish them here, a few at a time.
+  if (!renderer.extensions.has('KHR_parallel_shader_compile')) {
+    let since = performance.now();
+    for (const m of pending) {
+      renderer.properties.get(m).currentProgram?.getUniforms();
+      if (performance.now() - since > 60) { await new Promise((r) => setTimeout(r, 0)); since = performance.now(); }
+    }
+    return;
+  }
   for (const end = performance.now() + 30000; pending.length && performance.now() < end;) {
     await new Promise((r) => setTimeout(r, 10));
     pending = pending.filter((m) => renderer.properties.get(m).currentProgram?.isReady() === false);
@@ -316,10 +330,25 @@ function drawables() {
   scene.userData.whole(() => walk(scene, true));
   return { seen, rest };
 }
+// The first frame of a region, ready to be compiled and drawn.
+function stageScene() {
+  const origin = new THREE.Vector3(vehicle.x, vehicle.y, vehicle.z), detail = profiles[activeTier].detail, was = mode;
+  world.updateTerrain(origin,detail);
+  world.updateGroundCover?.(origin,detail);
+  scen.traffic?.update(0,vehicle,0);
+  sky.update(0, origin);
+  placeCar(0);
+  mode = 'garage'; // the camera of the menu
+  updateCamera(0, true);
+  mode = was;
+  updateShadows();
+}
 // While the menu is open, prepare the shaders of everything out of sight, a
 // few objects at a time. The reflections wait: they look in every direction.
-let warm = false, started = false;
+let warm = false, started = false, warming = false;
 async function warmUp(rest) {
+  if (warming) return; // it goes on with the new region by itself
+  warming = true;
   for (let region = null; region !== world; rest = drawables().rest) {
     region = world;
     const seen = new Set();
@@ -328,10 +357,12 @@ async function warmUp(rest) {
       return !seen.has(key) && seen.add(key);
     });
     while (todo.length && region === world) {
+      if (mode === 'loading') { await wait(); continue; }
       await compile(todo.splice(0, 6));
       await new Promise(requestAnimationFrame);
     }
   }
+  warming = false;
   warm = true;
 }
 async function init() {
@@ -401,16 +432,8 @@ async function init() {
   // Put the scene in its first-frame state, then compile every shader in
   // parallel. The composer's own buffer must be bound: shaders for the screen
   // differ (tone mapping, colour space) and would all be compiled twice.
-  const origin = new THREE.Vector3(vehicle.x, vehicle.y, vehicle.z);
-  const detail=profiles[activeTier].detail;
-  world.updateTerrain(origin,detail);
-  world.updateGroundCover?.(origin,detail);
-  scen.traffic?.update(0,vehicle,0);
-  sky.update(0, origin);
-  placeCar(0);
+  stageScene();
   mode = 'garage';
-  updateCamera(0, true);
-  updateShadows();
   const { seen, rest } = drawables();
   await compile(seen);
   status(5); await paint();
@@ -506,15 +529,37 @@ function routeMenu() {
   $('#go').innerHTML = (car.damage.disabled ? 'REPAIR CAR' : action) + ' <span>ENTER</span>';
 }
 $('#routes').addEventListener('click', e => {
-  if (e.target.dataset.route !== undefined) {
+  if (e.target.dataset.route !== undefined && mode !== 'loading') {
     route = Number(e.target.dataset.route);
-    if (world.desert !== (route===3)) {
-      landscape(route===3);
-      syncControls();
-    }
-    routeMenu();
+    if (mode === 'garage' && world.desert !== (route===3)) travel(route===3).catch((e) => fail(e.message));
+    else routeMenu();
   }
 });
+// To another region: the road back on screen, and the same steps as at the
+// start, so the page answers while the land is built and its shaders compile.
+async function travel(desert) {
+  const screen = $('#loading');
+  mode = 'loading'; warm = false;
+  loadShown = 0;
+  screen.style.transition = 'none';
+  screen.classList.remove('done');
+  status(1); loadAnim(); await paint();
+  landscape(desert);
+  status(2); await paint();
+  syncControls();
+  stageScene();
+  status(4); await paint();
+  const { seen, rest } = drawables();
+  await compile(seen);
+  for (const material of retired.splice(0)) material.dispose();
+  status(5); await paint();
+  composer.render(); await paint(); // the picture is there before the road goes
+  screen.style.transition = '';
+  mode = 'garage';
+  clock.getDelta();
+  screen.classList.add('done');
+  warmUp(rest);
+}
 function syncControls() {
   routeMenu();
   vehicle.touring = cfg.handling !== 'sport';
