@@ -43,3 +43,25 @@ column "Real photo" is the honest target for each row.
 | Sunset, moon, headlamp beams | the same | sunset looks right; the rest not examined yet |
 | Rain, dust, tyre smoke, skid marks, crash damage | moving effects, no still photograph | not examined yet |
 | Sierra desert route | no photographs collected | good at a distance |
+
+## Added after checking the list against the code
+None of these has a score of its own yet, and most have not been examined up close.
+
+- **Car:** hardtop, wipers, number plates, door handles, exhaust, bumper
+  overriders at the rear, underside and shadow, glovebox, ashtray, pull knobs,
+  frame of the soft top, the driver's scarf
+- **Road:** centre and edge lines, cracks and patches, loose stones
+- **Coast road:** stone parapet, dry-stone banks and their fallen ends
+- **Plants:** holm oaks, scanned shrubs and weeds, dark scrub on the slopes,
+  bougainvillea, window-box flowers
+- **Stone:** scanned boulders, verge stones, rock formations in road cuts
+- **Buildings:** villas, cottages, chimneys, gutters, doors, cellar grilles,
+  bunting in the square
+- **Coast:** beach sand, shore foam, parasols and towels
+- **Distance:** outer mountains beyond the map, flat pictures of far trees
+- **Sierra:** desert bunches, abandoned lookout, salt flats
+- **Weather:** rain on the glass and lens, wet road, haze
+- **Damage:** dents, scratches, cracked windscreen, smashed lamps, steam,
+  loose parts and debris
+- **Lens and screen:** flare, glare, dashboard instruments on screen, map,
+  menu, loading gauge
