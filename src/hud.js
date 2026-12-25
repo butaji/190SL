@@ -58,10 +58,11 @@ function bezel(x, R) {
 function face(x, R) {
   const f = R * 0.89;
   const g = x.createRadialGradient(0, -R * 0.3, R * 0.05, 0, 0, f);
-  g.addColorStop(0, '#3a4046'); g.addColorStop(1, FACE);
+  g.addColorStop(0, engraved ? '#403f3a' : '#3a4046'); g.addColorStop(1, engraved ? '#2e2d2a' : FACE);
   x.fillStyle = g; x.beginPath(); x.arc(0, 0, f, 0, TAU); x.fill();
   x.strokeStyle = 'rgba(255,255,255,0.025)'; x.lineWidth = Math.max(1, R * 0.004);
   for (let r = R * 0.15; r < f; r += R * 0.022) { x.beginPath(); x.arc(0, 0, r, 0, TAU); x.stroke(); }
+  if (engraved) for (let r = R * 0.53, i = 0; r < R * 0.84; r += R * 0.0135, i++) { x.strokeStyle = i % 2 ? 'rgba(0,0,0,0.42)' : 'rgba(226,220,200,0.17)'; x.lineWidth = R * 0.0075; x.beginPath(); x.arc(0, 0, r, 0, TAU); x.stroke(); }
 }
 function innerRing(x, R, k = 0.5) {
   x.strokeStyle = 'rgba(214,214,206,0.8)'; x.lineWidth = Math.max(1, R * 0.011);
@@ -117,6 +118,7 @@ function drums(x, cx, cy, h, digits, lastWhite) {
   }
 }
 
+let engraved = false; // the real dials carry fine turned grooves; the small ones on screen would only blur
 export const TACH = { min: 0, max: 70, a0: -Math.PI * 0.8, sweep: Math.PI * 1.6, major: 10, mid: 5, minor: 2.5, labels: [5, 10, 20, 30, 40, 50, 60, 70], lr: 0.655, size: 0.155, red: [58, 63] };
 export const SPEED = { min: 0, max: 210, a0: -Math.PI * 0.77, sweep: Math.PI * 1.54, major: 30, mid: 10, minor: 5, labels: [0, 30, 60, 90, 120, 150, 180, 210], lr: 0.655, size: 0.15 };
 const OIL = { min: 0, max: 6, a0: -Math.PI * 0.6, sweep: Math.PI * 1.2, major: 1, minor: 0.5, labels: [0, 3, 6], lr: 0.55, size: 0.24 };
@@ -370,10 +372,12 @@ export function faceCanvas(kind, size = 512) {
   const x = c.getContext('2d'); x.translate(size / 2, size / 2);
   x.scale(1.13, 1.13); // the modelled bezel hides the drawn one
   const R = size / 2;
+  engraved = kind === 'rpm' || kind === 'speed';
   if (kind === 'rpm') drawTachFace(x, R);
   else if (kind === 'speed') { drawSpeedFace(x, R); drums(x, 0, -R * 0.25, R * 0.12, '032276', false); drums(x, 0, R * 0.28, R * 0.11, '0000', true); }
   else if (kind === 'oil' || kind === 'water' || kind === 'fuel') drawSmallFace(x, R, kind);
   else if (kind === 'clock') drawClockFace(x, R);
+  engraved = false;
   return c;
 }
 export { TAU };

@@ -14,7 +14,8 @@ column "Real photo" is the honest target for each row.
   and sill, rear wing, rear bumper, tail lamp, boot lid and badge, soft top,
   front wheel, rear wheel, cabin seen from outside
 - **Car, inside:** dials, dash panel with radio and clock, dash roll and hood,
-  steering wheel, inside mirror, seats, gear lever and floor, door trim
+  steering wheel, inside mirror, seats, gear lever and floor, door trim (seats, spokes,
+  horn ring, dial faces, indicator switch and press studs rebuilt from close-ups)
 - **Road:** asphalt, gravel verge
 - **Plants:** dry grass, bushes, pine crowns, cypress, palm crowns, palm trunks,
   plane crowns, plane bark, olive trees, lavender plants

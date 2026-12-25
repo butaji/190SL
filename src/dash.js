@@ -104,6 +104,13 @@ export function buildDash(car, { add, b, m, sweep, circle, rrect, roundPoly, gau
   // ---- instruments
   car.needles = {}; car.gaugeFaces = [];
   const pointer = new THREE.MeshStandardMaterial({ color: 0xd8d0b8, roughness: 0.4 });
+  // needle hubs are turned aluminium: the light stands on them in bright wedges
+  const turned = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.35, roughness: 0.42, map: (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createConicGradient(0.5, 64, 64);
+    for (let i = 0; i <= 24; i++) { const v = Math.round(120 + 95 * Math.pow(0.5 + 0.5 * Math.cos(i / 24 * Math.PI * 4), 2) + 14 * Math.sin(i * 2.4) * (i % 24 ? 1 : 0)); g.addColorStop(i / 24, `rgb(${v},${v},${v})`); }
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    for (let r = 3; r < 64; r += 3) { x.strokeStyle = r % 2 ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.12)'; x.beginPath(); x.arc(64, 64, r, 0, 7); x.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })() });
   const gauge = (kind, r) => {
     const g = new THREE.Group(); at(g, ...DIALS[kind], 0.002); b.add(g);
     add(new THREE.CylinderGeometry(r * 1.11, r * 1.11, 0.012, 48, 1, true), m.chrome, g, false).rotation.x = Math.PI / 2;
@@ -120,7 +127,7 @@ export function buildDash(car, { add, b, m, sweep, circle, rrect, roundPoly, gau
       const bar = new THREE.CylinderGeometry(r * 0.02, r * 0.034, r * 0.8, 4, 1); bar.scale(1, 1, 0.5);
       add(bar, pointer, needle, false).position.y = r * 0.42;
     }
-    const cap = add(new THREE.CylinderGeometry(r * 0.13, r * 0.15, 0.003, 28), m.brushed, needle, false); cap.rotation.x = -Math.PI / 2; cap.position.z = -0.0015;
+    const cap = add(new THREE.CylinderGeometry(r * 0.13, r * 0.15, 0.003, 28), turned, needle, false); cap.rotation.x = -Math.PI / 2; cap.position.z = -0.0015;
     plate.material.emissiveMap = plate.material.map; // only the figures light up
     car.needles[kind] = needle; car.gaugeFaces.push(plate.material);
   };
@@ -192,11 +199,21 @@ export function buildWheel({ add, m, sweep, circle }, sws, star) {
       rows.push(Array.from({ length: 19 }, (_, k) => { const q = -k / 18 * Math.PI * 2, u = Math.cos(q) * w, v = Math.sin(q) * d; return V(c * r - s * u, s * r + c * u, z + v); }));
     }
     add(grid(rows), m.ivory, sws, false);
-    for (const e of [-1, 1]) add(sweep(Array.from({ length: 9 }, (_, i) => { const t = i / 8, r = lerp(0.045, 0.14, t), w = lerp(0.0255, 0.0165, smooth(0, 0.75, r / R)) * e; return V(c * r - s * w, s * r + c * w, lerp(-0.021, -0.013, t)); }), circle(0.0026, 8)), m.chrome, sws, false);
+    // chrome mouldings either side, running together to a point at the horn ring
+    for (const e of [-1, 1]) {
+      const line = (t, side, z) => { const r = lerp(0.046, 0.137, t), w = lerp(0.0225, 0.0016, t) * e + side * e; return V(c * r - s * w, s * r + c * w, z); };
+      const T = Array.from({ length: 12 }, (_, i) => i / 11);
+      add(sweep(T.map((t) => line(t, 0, lerp(-0.0215, -0.0205, t))), circle(0.0023, 10)), m.chrome, sws, false);
+      const rows2 = [0, 1].map((k) => T.map((t) => line(t, 0.0021 + 0.0025 * k, lerp(-0.0215, -0.0205, t) * (1 - k) - 0.006 * k)));
+      add(grid(rows2), m.chrome, sws, false);
+    }
+    { const T = Array.from({ length: 12 }, (_, i) => i / 11), at2 = (t, e) => { const r = lerp(0.046, 0.137, t), w = lerp(0.0225, 0.0016, t) * e; return V(c * r - s * w, s * r + c * w, -0.0196); };
+      add(grid([T.map((t) => at2(t, 1)), T.map((t) => at2(t, -1))]), m.ivory, sws, false); }
     const band = add(new THREE.CylinderGeometry(0.0165, 0.0165, 0.004, 20), m.chrome, sws, false); band.scale.z = 0.6; band.rotation.z = a - Math.PI / 2; band.position.set(c * (R - 0.022), s * (R - 0.022), -0.001);
   }
-  // the grips are shallow scallops along the top of the ring
-  const ring = Array.from({ length: 300 }, (_, i) => { const a = i / 300 * Math.PI * 2, r = 0.139 - 0.0005 * (1 + Math.cos(a * 46)) * smooth(0, 0.3, Math.sin(a)); return V(Math.cos(a) * r, Math.sin(a) * r, -0.021); });
+  // finger grips: small separate notches every eight degrees, smooth in between
+  const ring = Array.from({ length: 45 * 8 }, (_, i) => { const o = [-0.5, -0.24, -0.13, -0.06, 0, 0.06, 0.13, 0.24][i % 8], a = ((i / 8 | 0) + o) / 45 * Math.PI * 2, clear = smooth(0.12, 0.3, Math.min(Math.abs(Math.sin((a + 0.25) / 2)), Math.abs(Math.cos((a - 0.25) / 2))) * 2);
+    const r = 0.139 - 0.0011 * Math.exp(-((o / 0.09) ** 2)) * clear; return V(Math.cos(a) * r, Math.sin(a) * r, -0.021); });
   add(sweep(ring, circle(0.0029, 8), true, true), m.chrome, sws, false);
   const dish = new THREE.LatheGeometry([[0.03, -0.012], [0.05, -0.004], [0.0535, 0.008], [0.052, 0.018], [0.045, 0.026], [0.0375, 0.029], [0.036, 0.027]].map(([x, y]) => new THREE.Vector2(x, y)), 48);
   add(dish, m.chrome, sws, false).rotation.x = -Math.PI / 2;

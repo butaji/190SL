@@ -18,8 +18,11 @@ float vnoise(vec3 p) {
 
 // Chain onto any onBeforeCompile already set on the material.
 function patch(mat, fn) {
-  const prev = mat.onBeforeCompile;
+  const prev = mat.onBeforeCompile, own = Object.hasOwn(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey() : '';
   mat.onBeforeCompile = (sh, r) => { if (prev) prev(sh, r); fn(sh); };
+  // every finish names its own program, or two alike in all else would share one
+  const key = own + '|' + mat.userData.finishKey + fn.toString().length;
+  mat.customProgramCacheKey = () => key;
 }
 
 // Lacquer: base colour with road film, fine metallic pigment, edge
@@ -74,8 +77,8 @@ export function patchPaint(mat, axles) {
           // the cabin side of the same shell: plain leather door panels,
           // carpet on the floor, the kick panels and the toe board
           float cabin = step(ax, 0.7) * step(0.32, vDP.y) * step(vDP.y, mix(0.8, 0.872, smoothstep(-0.85, -0.6, vDP.z))) * step(-1.01, vDP.z) * step(vDP.z, 0.7) * step(0.44, r);
-          float rug = max(step(vDP.y, 0.45), step(ax > 0.55 ? 0.5 : 0.24, vDP.z)); // the doors are trimmed up to the dash
-          vec3 lining = mix(uTrim, uRug * (0.75 + 0.5 * fhash(floor(vDP * 260.0))), rug);
+          float rug = max(step(vDP.y, 0.45), step(ax > 0.55 ? 0.5 : 0.24, vDP.z) * step(vDP.y, 0.7)); // trimmed up to the dash, and above it by the screen
+          vec3 lining = mix(uTrim, uRug * (0.75 + 0.5 * mix(vnoise(vDP * 620.0) * 0.7 + 0.3 * vnoise(vDP * 210.0), fhash(floor(vDP * 260.0)), smoothstep(0.0007, 0.0018, length(fwidth(vDP))))), rug);
           diffuseColor.rgb = mix(diffuseColor.rgb, lining, cabin * (1.0 - cavity));
           metalnessCabin = 1.0 - cabin; cavity = max(cavity, cabin); }
 
@@ -355,6 +358,22 @@ export function makeTyreMaterial() {
   return mat;
 }
 
+// Polished fittings inside the cabin. They mirror the open sky above, the hide
+// and the dark footwells below it, with a hard line between the two.
+export function patchFitting(mat, hide) {
+  mat.userData.finishKey = 'fitting';
+  patch(mat, (sh) => {
+    sh.uniforms.hideCol = { value: hide.color };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 hideCol;')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        { vec3 up = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
+          float l = dot(reflectedLight.indirectSpecular, vec3(0.3, 0.59, 0.11)), open = smoothstep(0.02, 0.16, up.y);
+          vec3 room = (hideCol * 0.6 + 0.03) * smoothstep(-0.9, 0.0, up.y) * l;
+          reflectedLight.indirectSpecular = mix(room, mix(vec3(l), reflectedLight.indirectSpecular, 0.45) * 1.25, open); }`);
+  });
+}
+
 // Leather: grain with a soft sheen at grazing angles and fine creases.
 export function patchLeather(mat) {
   mat.userData.finishKey = 'leather';
@@ -385,9 +404,12 @@ export function patchLeather(mat) {
         { float l = dot(reflectedLight.indirectDiffuse, vec3(0.3, 0.59, 0.11)) / max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 0.02);
           reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * l * vec3(1.06, 1.0, 0.92), 0.75) * 2.05; }
         // dyed hide has little gloss, which would turn it chalky in the sun
-        reflectedLight.directSpecular *= 0.45; reflectedLight.indirectSpecular *= 0.6;
+        reflectedLight.directSpecular *= 0.62; reflectedLight.indirectSpecular *= 0.85;
         // full sun leaves it its own depth of colour instead of bleaching it
-        reflectedLight.directDiffuse *= 0.5;`)
+        reflectedLight.directDiffuse *= 0.5;
+        // pale hides would burn out where dark ones are just right
+        { float pale = 1.0 - 0.42 * smoothstep(0.12, 0.42, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
+          reflectedLight.directDiffuse *= pale; reflectedLight.indirectDiffuse *= pale; }`)
       .replace('#include <opaque_fragment>', `
         float sheenNdv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
         outgoingLight += vec3(0.06, 0.05, 0.042) * pow(1.0 - sheenNdv, 4.0);
