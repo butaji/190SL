@@ -939,7 +939,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
   }
   for (const [type, list] of Object.entries(inst)) {
     const broad = type === 'pine' || type === 'plane' || type === 'oak';
-    for (const [x,,z,s] of list) stamp(x,z, (broad ? 6 : 2)*s + 3, broad ? 0.48 : 0.29);
+    for (const [x,,z,s] of list) stamp(x,z, (broad ? 6 : 2)*s + 3, broad ? 0.22 : 0.16);
   }
   for (let i = 0; i < shade.length; i++) if (shade[i]) {
     const f = 1-shade[i];
@@ -953,7 +953,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
       const d = ROAD_W + 1.35 + Math.pow(r(), 1.6) * 16, x = p.x + p.nx * d * s + p.tx * (r() - 0.5) * 2, z = p.z + p.nz * d * s + p.tz * (r() - 0.5) * 2;
       const y = world.heightRaw(x, z);
       if (y < 2.4 || (s > 0 ? p.wallL : p.wallR) && d < ROAD_W + 2.4 || world.roadQuery(x, z).d < ROAD_W + 1.3) continue;
-      tufts.push({ x, y, z, s: 0.22 + r() * 0.42, a: r() * Math.PI, c: r() });
+      tufts.push({ x, y, z, s: (0.22 + r() * 0.42) * lerp(0.5, 1.1, smooth(ROAD_W + 1.3, ROAD_W + 5, d)), a: r() * Math.PI, c: r() });
     }
   }
   const scatter = rng(1420);
@@ -968,7 +968,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
   const tm = new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.22, side: THREE.DoubleSide, roughness: 0.95 });
   // lit like the ground they grow from, whichever side faces the camera
   tm.onBeforeCompile = (sh) => { sway(sh, 0.035); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); };
-  const cA = new THREE.Color(0x7f7143), cB = new THREE.Color(0x5e5b32), cC = new THREE.Color(0x9d8b61), cG = new THREE.Color(0x535d30), cc = new THREE.Color();
+  const cA = new THREE.Color(0x86734a), cB = new THREE.Color(0x6f6339), cC = new THREE.Color(0x9f8d6c), cG = new THREE.Color(0x535d30), cc = new THREE.Color();
   chunked(tufts, tg, tm, (m, it, i) => {
     tmpQ.setFromEuler(tmpE.set((scatter() - 0.5) * 0.2, it.a, (scatter() - 0.5) * 0.2));
     m.setMatrixAt(i, tmpM.compose(tmpP.set(it.x, it.y - 0.05, it.z), tmpQ, tmpS.set(it.s * 1.2, it.s, it.s * 1.2)));
@@ -984,7 +984,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
     const a=th+(bladeRandom()-.5)*2.4, y=(.16+.36*bladeRandom()**1.4)*(1-out*.9), lean=(.12+.75*bladeRandom()**1.6)*y, f=bladeRandom()*6.283;
     const w=.0032+.0026*bladeRandom(), ex=-Math.sin(f)*w, ez=Math.cos(f)*w, pale=.75+.5*bladeRandom(), ear=bladeRandom()<.2;
     const at=t=>[x+Math.cos(a)*lean*t*t, y*(t-.18*t*t*lean/y), z+Math.sin(a)*lean*t*t];
-    const col=t=>[lerp(.13,1.16,t**.9)*pale, lerp(.115,1.08,t**.9)*pale, lerp(.07,.68,t**.9)*pale];
+    const col=t=>[lerp(.36,.98,t**.8)*pale, lerp(.31,.90,t**.8)*pale, lerp(.19,.70,t**.8)*pale];
     const put=(t,side,k)=>{ blades.push(...at(t)); edges.push(ex*side*k,ez*side*k); shades.push(...col(t)); };
     for (let j=0;j<rows;j++) {
       const t0=j/rows, t1=(j+1)/rows, k=t=>ear?(t<.7?.55:1.7*(t<1)):1-t**2.2;
@@ -1018,7 +1018,8 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
       const d=sign*(4.86+bladeRandom()**1.5*6), a=bladeRandom()*2-1;
       const x=p.x+p.nx*d+p.tx*a, z=p.z+p.nz*d+p.tz*a, y=world.heightRaw(x,z);
       if (y<2.4 || world.roadQuery(x,z).d<4.82) continue;
-      const size=.5+.47*noise(x*.22,z*.22)+bladeRandom()*.6;
+      // trodden and thin beside the tarmac, tall from a few metres out
+      const size=(.5+.47*noise(x*.22,z*.22)+bladeRandom()*.6)*lerp(.42,1.12,smooth(5,8.6,Math.abs(d)));
       tmpQ.setFromEuler(tmpE.set(0,bladeRandom()*6,0));
       data.push(x,y-.025,z,tmpE.y,size,bladeRandom());
       count++;

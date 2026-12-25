@@ -437,7 +437,7 @@ export function terrainMaterial() {
         if (mat > 0.01) {
           float worn = ${lite ? 'mac' : 'pbN(vTW.xz * 0.45) * 0.6 + pbN(vTW.xz * 1.9) * 0.4'}, fresh = smoothstep(0.52, 0.75, pbN(vTW.xz * 0.21 + 9.0));
           vec3 s = straw(flat2) * mix(vec3(1.0), vec3(0.66, 0.83, 0.42), 0.75 * fresh);
-          float shadeV = clamp(dot(vColor.rgb, vec3(0.3, 0.59, 0.11)) / 0.27, 0.35, 1.15);
+          float shadeV = clamp(dot(vColor.rgb, vec3(0.3, 0.59, 0.11)) / 0.27, 0.68, 1.15);
           // (the vertex colour is multiplied in just after this, so take it out)
           diffuseColor.rgb = mix(diffuseColor.rgb, s * 1.9 * shadeV / max(vColor.rgb, vec3(0.04)), mat * (0.55 + 0.43 * smoothstep(0.3, 0.5, worn)));
         }
@@ -606,7 +606,7 @@ export function palmMaterial() {
         float up = f.x - f.y, furrow = smoothstep(0.02, 0.24 + min(px, 0.4), min(e.x, e.y) + 0.10 * (pbN(vPalm.xz * 30.0 + vPalm.y * 21.0) - 0.5));
         float h = fract(sin(dot(vec2(id.x - id.y, mod(id.x + id.y, 13.0)), vec2(12.99, 78.23))) * 43758.5);
         float fibre = pbN(vec2(a * 80.0, vPalm.y * 16.0)), far = smoothstep(0.3, 1.0, px), boss = smoothstep(6.6, 7.0, vPalm.y);
-        float shade = mix((0.44 + 0.66 * furrow) * (1.0 - 0.30 * up) * (0.80 + 0.36 * h) * (0.68 + 0.6 * fibre), 0.86, far);
+        float shade = mix((0.60 + 0.48 * furrow) * (1.0 - 0.30 * up) * (0.80 + 0.36 * h) * (0.68 + 0.6 * fibre), 0.86, far);
         diffuseColor.rgb *= shade * (0.62 + 0.66 * pbN(vPalm.xy * 1.7 + vPalm.z)) * mix(vec3(1.0), vec3(1.05, 0.78, 0.5), boss); }`);
   };
   m.customProgramCacheKey = () => 'palm';
