@@ -162,7 +162,7 @@ const head = { x: 0, z: 0, roll: 0, pitch: 0 }, feel = new Feel();
 
 // The reflection cube matches the sky's (256), so the car's shaders fit both.
 const profiles = {
-  Low: { detail: .65, mb: 300, goal: 30, cube: 0, samples: 0, ratio: 1.25, shadow: 1536 },
+  Low: { detail: .65, mb: 300, goal: 30, cube: 256, samples: 0, ratio: 1.25, shadow: 1536 },
   Medium: { detail: .9, mb: 600, goal: 60, cube: 256, samples: 0, ratio: 1.5, shadow: 2048 },
   High: { detail: 1.1, mb: 1024, goal: 60, cube: 512, samples: 4, ratio: 1.5, shadow: 2048 },
   Ultra: { detail: 1.5, mb: 2048, goal: 60, cube: 512, samples: 4, ratio: 2, shadow: 4096 },

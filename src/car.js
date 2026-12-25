@@ -294,7 +294,7 @@ export class Car {
     this.mats = {
       paint: new THREE.MeshPhysicalMaterial({ color: 0x0a0b0d, roughness: 0.2, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03 }),
       paintPlain: new THREE.MeshPhysicalMaterial({ color: 0x0a0b0d, roughness: 0.2, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, side: THREE.DoubleSide }),
-      chrome: new THREE.MeshStandardMaterial({ color: 0xf2f2f2, metalness: 1, roughness: 0.07, side: THREE.DoubleSide }),
+      chrome: new THREE.MeshStandardMaterial({ color: new THREE.Color(0.76, 0.77, 0.78), metalness: 1, roughness: 0.07, side: THREE.DoubleSide }),
       brushed: new THREE.MeshStandardMaterial({ color: 0xdcdcdc, metalness: 1, roughness: 0.28, side: THREE.DoubleSide }),
       steel: new THREE.MeshStandardMaterial({ color: 0x3a3936, metalness: 0.5, roughness: 0.6 }),
       darkChrome: new THREE.MeshStandardMaterial({ color: 0x8a8d92, metalness: 1, roughness: 0.25 }),
@@ -1406,8 +1406,8 @@ export class Car {
       // than that burns out in the sun and takes the shape of the body with it
       const peak = mat.color.r * 0.2126 + mat.color.g * 0.7152 + mat.color.b * 0.0722; // how pale, not how vivid
       if (peak > 0.3) mat.color.multiplyScalar((0.3 + (peak - 0.3) * 0.5) / peak);
-      mat.metalness = p.metal ? 0.72 : 0; // flakes: a wide glow of the paint's own colour
-      mat.roughness = p.metal ? 0.53 : p.hex === '#0a0b0d' ? 0.12 : 0.2;
+      mat.metalness = p.metal ? 0.82 : 0; // flakes: a wide glow of the paint's own colour
+      mat.roughness = p.metal ? 0.44 : p.hex === '#0a0b0d' ? 0.12 : 0.2;
     }
     this.paint = p;
     this.setHardtop(this.hardSpec);

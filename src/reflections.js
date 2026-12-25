@@ -30,7 +30,7 @@ export class CarReflections {
     this.mirror.texture.repeat.x = -1;
     this.mirror.texture.offset.x = 1;
     car.sideMirror.material.map = car.mirror.material.map = this.mirror.texture;
-    this.tick = 0;
+    this.tick = this.wait = 0;
   }
 
   configure(size) {
@@ -57,7 +57,7 @@ export class CarReflections {
   }
 
   invalidate() {
-    this.face = 0;
+    this.face = 0; this.hurry = 6; // a new place: all six sides at once
     this.lastHour = -100;
   }
 
@@ -71,11 +71,15 @@ export class CarReflections {
   update(hour, cockpit, tier, rain) {
     const { car, renderer, scene, camera, target } = this;
     const balanced=tier==='Medium';
-    const rear = cockpit && (!car.mirror.visible || ++this.tick % (balanced?3:2) === 0);
+    const rear = cockpit && (!car.mirror.visible || ++this.tick % (low?4:balanced?3:2) === 0);
     car.sideMirror.visible = car.mirror.visible = cockpit;
     const p = car.root.position;
-    const capture = target && (this.face || rain!==this.rain || Math.abs(hour - this.lastHour) > (balanced?.11:.06) ||
-      Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > (balanced?4:1.5));
+    // The smallest machines take one look around at once, then renew it a side
+    // at a time, far apart: without surroundings chrome is black and paint plastic.
+    const low = tier === 'Low', resting = low && !this.hurry && probe.on.value && rain === this.rain && ++this.wait < 24;
+    if (!resting) this.wait = 0;
+    const capture = target && !resting && (this.face || rain!==this.rain || Math.abs(hour - this.lastHour) > (balanced?.11:.06) ||
+      Math.hypot(p.x - camera.position.x, p.z - camera.position.z) > (low?12:balanced?4:1.5));
     if (!capture && !rear) return;
     const old = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
@@ -102,6 +106,7 @@ export class CarReflections {
         target.texture.generateMipmaps = this.face === 5;
         renderer.setRenderTarget(target, this.face);
         renderer.render(copy, flat);
+        if (this.hurry) this.hurry--;
         if (++this.face === 6) {
           this.face = 0;
           // Three's PMREM cache filters the complete cube once, on next use.

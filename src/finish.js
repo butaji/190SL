@@ -30,6 +30,17 @@ function patch(mat, fn) {
 // darkening, fine orange peel in the clearcoat normal only, and the
 // scrape / crack / flake marks from the damage model.
 // `axles` gives the frame z of the front and rear axle (for wheel wake).
+// Metallic paint as measured on real cars (Guenther et al. 2005, a goniometer
+// and three fitted lobes): hardly any pigment, a wide glow and a tighter one
+// from flakes that lie almost flat, and the varnish as a sharp mirror on top.
+const flakes = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+  'reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );', `
+  if (metalness > 0.3) {
+    PhysicalMaterial wide = material; wide.roughness = 0.62;
+    reflectedLight.directSpecular += irradiance * (0.6 * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, material) + 0.45 * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, wide));
+  } else reflectedLight.directSpecular += irradiance * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, material);`);
+if (!flakes.includes('wide.roughness')) console.error('light chunk changed: flake patch not applied');
+
 export function patchPaint(mat, axles) {
   mat.userData.finishKey = 'paint';
   patch(mat, (sh) => {
@@ -55,6 +66,7 @@ export function patchPaint(mat, axles) {
           return normalize(n - clamp(g, -0.3, 0.3));
         }`)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= metalnessCabin;')
+      .replace('#include <lights_physical_pars_fragment>', flakes)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float px = length(fwidth(vDP));
         float closeUp = 1.0 - smoothstep(0.001, 0.004, px);
@@ -200,7 +212,7 @@ const mirrored = THREE.ShaderChunk.envmap_physical_pars_fragment.replace(
     // sharpness is chosen from the unbent ray: at the horizon, where rays start
     // to bend down to the road, it would jump and draw a dotted line
     vec3 ray = reflectVec, rx = dFdx(reflectVec), ry = dFdy(reflectVec);
-    float lod = log2(max(sqrt(max(dot(rx, rx), dot(ry, ry))) * float(textureSize(tSharp, 0).x) * 0.5, 1.0)) + roughness * 6.0 + 1.6 * smoothstep(0.03, 0.2, -fall);
+    float lod = log2(max(sqrt(max(dot(rx, rx), dot(ry, ry))) * float(textureSize(tSharp, 0).x) * 0.5, 1.0)) + roughness * 6.0 + 0.6 * smoothstep(0.03, 0.2, -fall);
     if (fall < -0.03) ray = mix(ray, normalize(at + reflectVec * (above / -fall) - uProbe), smoothstep(0.03, 0.12, -fall));
     envMapColor.rgb = mix(envMapColor.rgb, textureLod(tSharp, ray, lod).rgb, polish);
   }`);
@@ -335,6 +347,12 @@ export function patchSurround(mat, paint) {
           mat3 toCar = mat3(uCarInv) * toWorld;
           vec3 cn = toCar * normal, cs = mat3(uCarInv) * uSunAt;
           castTo = -cs.xz / max(cs.y, 0.35) * 0.4;
+          // until the surroundings are captured the plain sky stands in for them
+          if (uSharp < 0.5) { radiance *= 2.2; iblIrradiance *= 1.5;
+            #ifdef USE_CLEARCOAT
+              clearcoatRadiance *= 2.2;
+            #endif
+          }
           float mirrorSeen = seenByCar(cp, toCar * reflect(-geometryViewDir, normal));
           // the ground itself, where the mirrored ray meets it: chippings, stains
           // and the darker wheel tracks slide along the metal
@@ -373,7 +391,8 @@ export function patchSurround(mat, paint) {
               float lum = dot(iblIrradiance, vec3(0.2126, 0.7152, 0.0722)) * 0.42;
               vec3 inCar = mix(vec3(0.10), (uHide + 0.06) * (0.55 + 1.6 * smoothstep(0.35, 0.86, h.y)), seatIn) * lum;
               clearcoatRadiance = mix(clearcoatRadiance * 1.7, inCar * 0.95, smoothstep(top + 0.05, top - 0.03, h.y)); } }
-          iblIrradiance = mix(vec3(dot(iblIrradiance, vec3(0.2126, 0.7152, 0.0722))), iblIrradiance, 0.5) * 1.25 * mix(0.42, 1.0, smoothstep(-0.45, 0.75, cn.y)); // a side sees dark ground, a shoulder the sky: that fall of light is the shape` : `// chrome in the photographs runs from near black to white: the captured
+          iblIrradiance = mix(vec3(dot(iblIrradiance, vec3(0.2126, 0.7152, 0.0722))), iblIrradiance, 0.5) * 1.25 * mix(0.42, 1.0, smoothstep(-0.45, 0.75, cn.y)); // a side sees dark ground, a shoulder the sky: that fall of light is the shape
+          if (metalness > 0.3) radiance = mix(radiance, iblIrradiance * 0.3183, 0.42); // the wide glow of the flakes` : `// chrome in the photographs runs from near black to white: the captured
           // surroundings have less range than the real ones, so give it back
           float back = clamp(pow(max(dot(radiance, vec3(0.2126, 0.7152, 0.0722)), 1e-3) / 0.32, 0.45), 0.35, 1.9);
           // but the road in a bumper is never brighter than the road
