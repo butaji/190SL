@@ -667,19 +667,20 @@ export class Car {
 
     // ---------- shut lines ----------
     // a gap swallows light: no gloss on it, and no thickness to catch a highlight
-    const gapMat = new THREE.MeshStandardMaterial({ color: 0x030303, roughness: 1, envMapIntensity: 0, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -30 });
+    const gapMat = new THREE.MeshStandardMaterial({ color: 0x0b0a09, roughness: 1, envMapIntensity: 0, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -30 });
     // From afar the gap is thinner than a pixel and would break up into dots:
     // keep it a pixel wide and let it fade by the same measure instead.
+    // (the normals of a swept tube point inwards, hence the minus)
     gapMat.customProgramCacheKey = () => 'gap';
     gapMat.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vThin;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           { float px = -(modelViewMatrix * vec4(position, 1.0)).z * 0.0032 / projectionMatrix[1][1];
-            float wide = max(0.0025, px); vThin = min(1.0, 0.0025 / wide); transformed += normal * (wide - 0.0025); }`);
+            float wide = max(0.0014, px * 0.8); vThin = min(1.0, 0.0015 / wide); transformed -= normal * (wide - 0.0025); }`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vThin;')
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vThin;');
     };
-    const faint = gapMat.clone(); faint.onBeforeCompile = gapMat.onBeforeCompile; faint.customProgramCacheKey = gapMat.customProgramCacheKey; faint.opacity = 0.4;
+    const faint = gapMat.clone(); faint.onBeforeCompile = gapMat.onBeforeCompile; faint.customProgramCacheKey = gapMat.customProgramCacheKey; faint.opacity = 0.16;
     const line = (pts, closed = false) => add(sweep(pts, circle(0.0025, 7), closed), gapMat, b, false);
     // polygon with rounded corners (quadratic fillets), in any 2D frame
     const roundPoly = (P, r, closed, n = 8) => {
@@ -714,7 +715,7 @@ export class Car {
       const dp = dense(roundPoly([[0.6, 0.875], [0.655, 0.85], [0.724, 0.785], [0.756, 0.6], [0.758, 0.345], [-0.235, 0.345], [-0.335, 0.6], [-0.35, 0.86]], 0.1, false), false, 0.025);
       line(dp.filter(([z, y]) => { const x = xS(y, z); return x !== 0.86 && x > 0.6; }).map(([z, y]) => V(s * (xS(y, z) + 0.002), y, z)));
       // the sill: joints in its cover, and round plugs over the jacking points
-      { const on = (z, y) => V(s * (xS(y, z) + 0.0015), y, z), soft = (pts, closed) => add(sweep(pts, circle(0.0014, 6), closed), faint, b, false);
+      { const on = (z, y) => V(s * (xS(y, z) + 0.0015), y, z), soft = (pts, closed) => add(sweep(pts, circle(0.0025, 6), closed), faint, b, false);
         for (const z of [-0.2, 0.566]) soft(Array.from({ length: 5 }, (_, i) => on(z, 0.263 + i * 0.019)));
         for (const z of [-0.383, 0.652]) soft(Array.from({ length: 28 }, (_, i) => on(z + 0.024 * Math.cos(i / 28 * 6.2832), 0.29 + 0.024 * Math.sin(i / 28 * 6.2832))), true); }
       // and on over the shoulder to the cockpit
@@ -923,6 +924,23 @@ export class Car {
     add(sweep(bead, rrect(0.021, 0.024, 6)), m.rubber, b, false);
     // the thin bright lip that holds the seal
     add(sweep([...fr2, ...frame].map((p) => V(p.x * 0.964, p.y - (p.y > 1.21 ? 0.0245 : 0), p.z + 0.004)), circle(0.0022, 6)), m.chrome, b, false);
+    // the post: outside the bright frame stands a painted pillar, part of the
+    // body, and a thin bright rail closes it at the back where the window meets it
+    for (const s of [-1, 1]) {
+      const rows = 14, sec = [[-0.004, -0.006], [0.0075, -0.002], [0.0135, -0.006], [0.021, -0.017], [0.0265, -0.03], [0.028, -0.041], [0.0235, -0.047], [0.004, -0.047]], K = sec.length;
+      const pos = [], ix = [], rail = [];
+      for (let j = 0; j <= rows; j++) {
+        const t = j / rows, p = wsPt(s, t * 0.985), foot = Math.exp(-t * 9);  // it spreads a little where it grows out of the scuttle
+        sec.forEach(([x, z]) => { const wide = 1.12 + foot * 0.35 - t * 0.12; pos.push(p.x + s * x * wide, p.y - (j ? 0 : 0.03) - (j === rows ? -z * 0.35 : 0), p.z + z * wide); });
+        rail.push(V(p.x + s * 0.0265 * (1.12 + foot * 0.35 - t * 0.12), p.y - (j ? 0 : 0.03) - (j === rows ? 0.016 : 0), p.z - 0.05 * (1.12 + foot * 0.35 - t * 0.12)));
+      }
+      for (let j = 0; j < rows; j++) for (let k = 0; k < K; k++) { const a = j * K + k, c = j * K + (k + 1) % K; ix.push(...(s > 0 ? [a, a + K, c, c, a + K, c + K] : [a, c, a + K, c, c + K, a + K])); }
+      for (let k = 1; k < K - 1; k++) { const o = rows * K; ix.push(...(s > 0 ? [o, o + k + 1, o + k] : [o, o + k, o + k + 1])); }
+      const post = new THREE.BufferGeometry();
+      post.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); post.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+      post.setIndex(ix); post.computeVertexNormals();
+      add(post, m.paintPlain); add(sweep(rail, circle(0.0036, 8)), m.chrome, b, false);
+    }
     const gasket = [];
     for (let i = 0; i <= NU; i++) {
       const p = wsPt(2 * i / NU - 1, 0);

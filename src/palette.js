@@ -5,20 +5,20 @@
 export const PAINTS = [
   { code: 'DB 040', name: 'Black', de: 'Schwarz', hex: '#0a0b0d', metal: false },
   { code: 'DB 050', name: 'White', de: 'Weiß', hex: '#ebe9e1', metal: false },
-  { code: 'DB 158', name: 'White Grey', de: 'Weißgrau', hex: '#d3d1c6', metal: false },
-  { code: 'DB 608', name: 'Ivory', de: 'Elfenbein', hex: '#e4d8b6', metal: false },
-  { code: 'DB 166', name: 'Blue Grey', de: 'Blaugrau', hex: '#6e7778', metal: false },
-  { code: 'DB 334', name: 'Light Blue', de: 'Hellblau', hex: '#97b4c8', metal: false },
+  { code: 'DB 158', name: 'White Grey', de: 'Weißgrau', hex: '#cfcec6', metal: false },
+  { code: 'DB 608', name: 'Ivory', de: 'Elfenbein', hex: '#ddd6b6', metal: false },
+  { code: 'DB 166', name: 'Blue Grey', de: 'Blaugrau', hex: '#64767c', metal: false },
+  { code: 'DB 334', name: 'Light Blue', de: 'Hellblau', hex: '#447b96', metal: false },
   { code: 'DB 380', name: 'Dolphin Blue', de: 'Delphinblau', hex: '#5d7c92', metal: false },
   { code: 'DB 356', name: 'Light Blue Metallic', de: 'Hellblau-metallic', hex: '#4f7088', metal: true },
-  { code: 'DB 180', name: 'Silver Grey Metallic', de: 'Silbergrau-metallic', hex: '#a6aaad', metal: true },
-  { code: 'DB 190', name: 'Graphite Grey', de: 'Graphitgrau', hex: '#5f6368', metal: false },
+  { code: 'DB 180', name: 'Silver Grey Metallic', de: 'Silbergrau-metallic', hex: '#adaca9', metal: true },
+  { code: 'DB 190', name: 'Graphite Grey', de: 'Graphitgrau', hex: '#50565f', metal: false },
   { code: 'DB 534', name: 'Fire Engine Red', de: 'Feuerwehrrot', hex: '#c81707', metal: false },
-  { code: 'DB 543', name: 'Strawberry Red Metallic', de: 'Erdbeerrot-metallic', hex: '#8a1a24', metal: true },
+  { code: 'DB 543', name: 'Strawberry Red Metallic', de: 'Erdbeerrot-metallic', hex: '#ab2232', metal: true },
   { code: 'DB 213', name: 'Pearl Green', de: 'Perlgrün', hex: '#a3b49c', metal: false },
-  { code: 'DB 274', name: 'Light Green Metallic', de: 'Hellgrün-metallic', hex: '#8aa293', metal: true, special: true },
+  { code: 'DB 274', name: 'Light Green Metallic', de: 'Hellgrün-metallic', hex: '#839183', metal: true, special: true },
   { code: 'DB 423', name: 'Dark Tobacco Brown', de: 'Dunkeltabakbraun', hex: '#47321f', metal: false, special: true },
-  { code: '—', name: 'Tunis Beige', de: 'Tunisbeige', hex: '#cbb88f', metal: false },
+  { code: 'DB 046', name: 'Tunis Beige', de: 'Tunisbeige', hex: '#a39784', metal: false },
 ];
 
 // Leather hides offered on Mercedes of the period (1958-72 leather range).
@@ -45,8 +45,8 @@ export const SOFTTOPS = [
 export const HARDTOPS = [
   { name: 'Body colour', hex: null },
   { name: 'Black', hex: '#0a0b0d', metal: false },
-  { name: 'Silver Grey', hex: '#a6aaad', metal: true },
-  { name: 'Ivory', hex: '#e4d8b6', metal: false },
+  { name: 'Silver Grey', hex: '#adaca9', metal: true },
+  { name: 'Ivory', hex: '#ddd6b6', metal: false },
 ];
 
 export const WHEELS = [
