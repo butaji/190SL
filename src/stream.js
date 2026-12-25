@@ -124,7 +124,7 @@ export function treeSprite(def) {
       else {
         // wood goes first; the leaf material's gain is taken out of its colour
         // and the bark over it, which is far darker than the plain vertex colour
-        color.multiplyScalar(1/LEAF_GAIN); if(!def.pale) { color.r*=.42; color.g*=.35; color.b*=.29; }
+        if(!def.solid) color.multiplyScalar(1/LEAF_GAIN); if(!def.pale) { color.r*=.42; color.g*=.35; color.b*=.29; }
         ctx.beginPath(); for(const q of v) ctx.lineTo(q[0],q[1]);
         ctx.fillStyle=ctx.strokeStyle=color.getStyle(); ctx.fill(); ctx.stroke();
       }
@@ -170,8 +170,8 @@ export function treeSprite(def) {
     sh.fragmentShader=('varying vec2 vLeafQ;\n'+sh.fragmentShader).replace('#include <common>','#include <common>\n'+FOLIAGE).replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.indirectDiffuse+=diffuseColor.rgb*.42*irradiance;\nreflectedLight.directDiffuse*=.45; // leaves shade one another, as in the near crowns').replace('#include <alphatest_fragment>',`
       diffuseColor.a*=1.+.3*clamp(log2(length(fwidth(vMapUv))*180.),0.,3.);
       float leaves=foliage(vLeafQ,.1);
-      diffuseColor.a*=mix(1.15,1.2*smoothstep(.02,.42,leaves),.8);
-      diffuseColor.rgb*=.72+.56*leaves;
+${def.solid?'':`diffuseColor.a*=mix(1.15,1.2*smoothstep(.02,.42,leaves),.8);
+      diffuseColor.rgb*=.72+.56*leaves;`}
       #include <alphatest_fragment>`);
   };
   mat.customProgramCacheKey=()=>'sprite'+width.toFixed(3);

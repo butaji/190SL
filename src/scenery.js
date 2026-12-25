@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, smooth, noise, rng, canvasTex } from './util.js';
 import { coastZ, ROAD_W, HALF, PLACES } from './world.js';
-import { TEX, boxUV, detailMaterial, leafMaterial, barkMaterial, tuftTexture, noiseTexture, NOISE } from './pbr.js';
+import { TEX, boxUV, detailMaterial, leafMaterial, barkMaterial, palmMaterial, tuftTexture, noiseTexture, NOISE } from './pbr.js';
 import { placeScans } from './scans.js';
 
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), tmpE = new THREE.Euler();
@@ -268,18 +268,61 @@ function treeGeoms() {
     T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x434b29), 0, 0.8), 0.02, 0.8)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x595d3d, 17)]], mats: ['core', 'leaf'], r: 0 };
     T.shrub = T.bush;
   }
-  // Canary palm
+  // Canary date palm, the tree of every Riviera promenade: fifty arching
+  // fronds, each a midrib with two rows of narrow leaflets set in a V, on a
+  // stout trunk studded with the scars of the fronds cut before them
   {
-    const trunk = new THREE.CylinderGeometry(0.32, 0.42, 7, 8, 6).translate(0, 3.5, 0);
-    const fr = [];
-    for (let i = 0; i < 14; i++) {
-      const f = new THREE.PlaneGeometry(0.7, 4.2, 1, 6);
-      const p = f.attributes.position;
-      for (let k = 0; k < p.count; k++) { const y = p.getY(k) + 2.1; p.setXYZ(k, p.getX(k) * (1 - y / 4.4), y, -0.12 * y * y); }
-      f.rotateX(-0.6 - (i % 3) * 0.25).rotateY((i / 14) * Math.PI * 2).translate(0, 7, 0);
-      fr.push(colorize(clean(f), i % 2 ? 0x4c6b2a : 0x5a7a32));
+    const R = rng(1864), H = 7.2, full = [[], [], []], light = [[], [], []], c = new THREE.Color(), t2 = new THREE.Color();
+    const V = () => new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), n = V(), e1 = V(), e2 = V();
+    const tri = (a, b, d, ca, cb, cd, lift, [pos, nor, col] = full) => {
+      n.crossVectors(e1.subVectors(b, a), e2.subVectors(d, a)).normalize(); if (n.y < 0) n.negate();
+      n.lerp(up, lift).normalize();
+      for (const [q, k] of [[a, ca], [b, cb], [d, cd]]) { pos.push(q.x, q.y, q.z); nor.push(n.x, n.y, n.z); col.push(k.r, k.g, k.b); }
+    };
+    const fronds = lite ? 38 : 66, pairs = lite ? 18 : 32;
+    for (let f = 0; f < fronds; f++) {
+      const age = (f + 0.5) / fronds;                    // 0 the young spear, 1 the oldest, hanging
+      const az = f * 2.39996 + (R() - 0.5) * 0.35, len = (3.0 + 0.9 * Math.sin(Math.PI * Math.min(1, age * 1.25 + 0.12))) * (0.93 + R() * 0.14);
+      const rise = 1.42 - 1.75 * age ** 0.9 + (R() - 0.5) * 0.16, droop = 0.55 + 0.75 * Math.sin(Math.PI * Math.min(0.85, age + 0.12)) + R() * 0.2;
+      const ox = Math.cos(az), oz = Math.sin(az), side = new THREE.Vector3(-oz, 0, ox), twist = (R() - 0.5) * 0.7;
+      // the midrib: rises, then its own weight bends it over
+      const rib = [], N = 9; let x = 0.16, y = H + 0.28 - age * 0.55, ang = rise;
+      for (let i = 0; i <= N; i++) {
+        rib.push(new THREE.Vector3(ox * x, y, oz * x)); ang = rise - droop * (i / N) ** 1.4 * 1.15;
+        x += Math.cos(ang) * len / N; y += Math.sin(ang) * len / N;
+      }
+      const at = (t, o) => { const k = Math.min(N - 1e-4, t * N), i = Math.floor(k); return o.copy(rib[i]).lerp(rib[i + 1], k - i); };
+      const dry = age > 0.93 ? 0.75 : 0, tone = 0.62 + 0.42 * (1 - age) + R() * 0.14;
+      const green = c.set(0x55643a).multiplyScalar(tone).lerp(t2.set(0x8a7448), dry).clone();
+      const tip = green.clone().lerp(t2.set(0x8c8f5c), 0.35), deep = green.clone().multiplyScalar(0.6), ribC = new THREE.Color(0x8d8248).multiplyScalar(tone);
+      const p = V(), q = V(), dir = V(), o = V(), w = V(), a = V(), b = V(), d = V();
+      for (let i = 0; i < N; i++) {
+        const wd = 0.05 * (1 - i / N) + 0.008; o.copy(side).multiplyScalar(wd);
+        tri(a.copy(rib[i]).sub(o), b.copy(rib[i]).add(o), d.copy(rib[i + 1]), ribC, ribC, ribC, 0.5);
+      }
+      for (let i = 0; i < pairs; i++) for (const s of [-1, 1]) {
+        const t = 0.13 + 0.87 * (i + 0.5 + (R() - 0.5) * 0.5) / pairs;
+        at(t, p); at(Math.min(1, t + 0.04), q); dir.subVectors(q, p); if (dir.lengthSq() < 1e-8) dir.subVectors(rib[N], rib[N - 1]); dir.normalize();
+        w.crossVectors(side, dir).normalize(); if (w.y < 0) w.negate();
+        // longest at mid-frond, swept toward the tip, folded up in a V, tips limp
+        const L = (0.14 + 0.46 * Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.13)) ** 0.7) * (0.86 + R() * 0.28), sweep = 0.55 + 0.75 * t, fold = 0.34 + twist * s * 0.5 + (R() - 0.5) * 0.3;
+        o.copy(side).multiplyScalar(s * Math.cos(fold)).addScaledVector(w, Math.sin(fold)).addScaledVector(dir, sweep).normalize();
+        const half = (lite ? 0.062 : 0.040) * (1.15 - 0.4 * t);
+        a.copy(p).addScaledVector(dir, -half); b.copy(p).addScaledVector(dir, half); d.copy(p).addScaledVector(o, L); d.y -= L * (0.16 + 0.12 * R());
+        tri(a, b, d, deep, green, tip, 0.45);
+        // every second leaflet, as wide as two: the crown from across the bay,
+        // and the one that casts the shadow at any distance
+        if (i % 2) { a.copy(p).addScaledVector(dir, -half * 1.7); b.copy(p).addScaledVector(dir, half * 1.7); tri(a, b, d, deep, green, tip, 0.45, light); }
+      }
     }
-    T.palm = { parts: [[mergeGeometries(fr)], [colorize(clean(trunk), 0xb0aaa0)]], mats: ['plain', 'bark'], r: 0.4, double: true };
+    const crown = new THREE.BufferGeometry();
+    ['position', 'normal', 'color'].forEach((k, i) => crown.setAttribute(k, new THREE.Float32BufferAttribute(full[i].concat(light[i]), 3)));
+    crown.userData.levels = [full[0].length / 3, light[0].length / 3];
+    // the trunk swells at the foot and again under the crown, where the stubs stay on
+    const prof = [];
+    for (let i = 0; i <= 26; i++) { const k = i / 26; prof.push(new THREE.Vector2(0.33 + 0.16 * Math.exp(-k * 11) + 0.17 * Math.exp(-(((k - 0.965) / 0.055) ** 2)) - (k > 0.985 ? 0.2 : 0), k * (H + 0.25))); }
+    const trunk = clean(new THREE.LatheGeometry(prof, lite ? 10 : 18));
+    T.palm = { parts: [[colorize(trunk, 0x8f8674)], [crown]], mats: ['palm', 'plain'], r: 0.45, double: true, solid: true, pale: true };
   }
   return T;
 }
@@ -675,11 +718,32 @@ transformed.xy *= mix(0.15, 1.0, smoothstep(22.0, 32.0, distance(cameraPosition,
     if (world.collide(x,z,2) || !freeOfRoad(x,z,2.6)) continue;
     put('pine',x,z,.83+gardens()*.5,(gardens()-.5)*.21);
   }
+  // Date palms: a row along the front at Port-Bleu and in the villa gardens
+  // by the sea, as they have stood there since the first winter visitors.
+  {
+    const w = rng(1887);
+    inst.palm = [];
+    const plant = (x, z, s) => {
+      if (world.heightRaw(x, z) < 2 || !freeOfRoad(x, z, 2.4) || slopeAt(x, z) > 0.8 || world.collide(x, z, 1.4) || houses.some((h) => Math.hypot(h.x - x, h.z - z) < Math.max(h.w, h.d) * 0.5 + 2.5)) return;
+      inst.palm.push([x, world.heightRaw(x, z) - 0.15, z, s, w() * 6.28, (w() - 0.5) * 0.12]);
+      world.addObstacle({ x, z, r: T.palm.r * s });
+    };
+    for (let i = 0; i < R.length; i++) {
+      const p = R[i], inland = coastZ(p.x) - p.z; if (inland > 230 || p.z < 0) continue;
+      const near = Math.abs(p.x - port.x) < 330;
+      if (near ? i % 3 === 0 : i % 11 === 0 && w() < 0.55) for (const s of near ? [-1, 1] : [w() < 0.5 ? -1 : 1]) {
+        const d = s * (ROAD_W + 3.4 + (near ? 0.5 : 7) * w()); plant(p.x + p.nx * d, p.z + p.nz * d, 0.85 + 0.4 * w());
+      }
+    }
+    for (const h of houses) if (h.z > 0 && h.kind !== 'church' && w() < 0.5) {
+      const a = w() * 6.28, d = Math.max(h.w, h.d) * 0.5 + 3.2; plant(h.x + Math.cos(a) * d, h.z + Math.sin(a) * d, 0.75 + 0.55 * w());
+    }
+  }
   const detailMeshes = [];
   const groves = [];
   for (const [type, list] of Object.entries(inst)) {
     const def = T[type];
-    const byChunk = new Map(), chunk = type === 'shrub' || type === 'bush' ? 95 : lite ? 90 : 165;
+    const byChunk = new Map(), chunk = type === 'shrub' || type === 'bush' ? 95 : type === 'palm' ? 55 : lite ? 90 : 165;
     for (const it of list) {
       const k = Math.floor(it[0] / chunk) + ',' + Math.floor(it[2] / chunk);
       if (!byChunk.has(k)) byChunk.set(k, []);
@@ -693,7 +757,7 @@ transformed.xy *= mix(0.15, 1.0, smoothstep(22.0, 32.0, distance(cameraPosition,
       // Leaf cards in shuffled order: any first part of them is the whole crown,
       // only thinner. The shadow needs its outline and dapple, not every leaf.
       const thin = kind === 'leaf' && shuffleCards(g);
-      const mat = kind === 'core' ? foliageMaterial() : kind === 'leaf' ? leafMaterial() : kind === 'bark' ? barkMaterial(type === 'plane') : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: def.double ? THREE.DoubleSide : THREE.FrontSide });
+      const mat = kind === 'core' ? foliageMaterial() : kind === 'leaf' ? leafMaterial() : kind === 'palm' ? palmMaterial() : kind === 'bark' ? barkMaterial(type === 'plane') : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: def.double ? THREE.DoubleSide : THREE.FrontSide });
       for (const items of byChunk.values()) {
         const m = new THREE.InstancedMesh(g, mat, items.length);
         const c = new THREE.Color();
@@ -711,6 +775,12 @@ transformed.xy *= mix(0.15, 1.0, smoothstep(22.0, 32.0, distance(cameraPosition,
         if (thin) {
           m.onBeforeShadow = () => g.setDrawRange(0, thin);
           m.onAfterShadow = () => g.setDrawRange(0, Infinity);
+        }
+        if (g.userData.levels) {
+          const [all, few] = g.userData.levels;
+          m.onBeforeShadow = () => g.setDrawRange(all, few);
+          m.onAfterShadow = () => g.setDrawRange(0, all);
+          m.onBeforeRender = () => (m.userData.light ? g.setDrawRange(all, few) : g.setDrawRange(0, all));
         }
         m.computeBoundingSphere();
         if (!pi) {
@@ -1024,6 +1094,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
       far.visible=show && !near;
       for(const {mesh} of parts) {
         mesh.visible=show && near;
+        mesh.userData.light=d>40*q;
         // the whole tree casts for as long as it is drawn in full
         mesh.castShadow=!bush && near;
       }

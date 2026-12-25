@@ -588,6 +588,30 @@ function plateBark() {
   return { map, normalMap: bump };
 }
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// Trunk of a date palm: lozenge scars in crossing spirals, each a pale worn
+// cushion with a dark rim, rough brown stubs left on under the crown.
+let _palm;
+export function palmMaterial() {
+  if (_palm) return _palm;
+  const m = _palm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.tNoise = { value: noiseTexture() };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPalm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPalm = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPalm;' + NOISE).replace('#include <map_fragment>', `
+      { float a = atan(vPalm.z, vPalm.x) * 0.15915, px = length(fwidth(vPalm)) * 13.0; vec2 q = vec2(a * 13.0, vPalm.y * 10.0);
+        q += 0.7 * (vec2(pbN(vPalm.xy * 2.2 + vPalm.z), pbN(vPalm.zy * 2.2 + 9.0)) - 0.5) + 0.5 * (vec2(pbN(vPalm.xy * 8.0), pbN(vPalm.zy * 8.0 + 9.0)) - 0.5);
+        vec2 d = vec2(q.x + q.y * 0.5, q.x - q.y * 0.5), f = fract(d), e = min(f, 1.0 - f); vec2 id = floor(d);
+        // the scar of one frond: a worn cushion, its lower lip catching the light,
+        // a furrow all round that is deepest under the lip of the scar above
+        float up = f.x - f.y, furrow = smoothstep(0.02, 0.24 + min(px, 0.4), min(e.x, e.y) + 0.10 * (pbN(vPalm.xz * 30.0 + vPalm.y * 21.0) - 0.5));
+        float h = fract(sin(dot(vec2(id.x - id.y, mod(id.x + id.y, 13.0)), vec2(12.99, 78.23))) * 43758.5);
+        float fibre = pbN(vec2(a * 80.0, vPalm.y * 16.0)), far = smoothstep(0.3, 1.0, px), boss = smoothstep(6.6, 7.0, vPalm.y);
+        float shade = mix((0.44 + 0.66 * furrow) * (1.0 - 0.30 * up) * (0.80 + 0.36 * h) * (0.68 + 0.6 * fibre), 0.86, far);
+        diffuseColor.rgb *= shade * (0.62 + 0.66 * pbN(vPalm.xy * 1.7 + vPalm.z)) * mix(vec3(1.0), vec3(1.05, 0.78, 0.5), boss); }`);
+  };
+  m.customProgramCacheKey = () => 'palm';
+  return m;
+}
 export function barkMaterial(plane = false) {
   if (_bark[plane]) return _bark[plane];
   const m = _bark[plane] = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, ...(plane ? { map: TEX.treeBark || TEX.bark, normalMap: TEX.treeBark_n || TEX.bark_n } : plateBark()) });
