@@ -420,8 +420,32 @@ export function patchFitting(mat, hide) {
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { vec3 up = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
           float l = dot(reflectedLight.indirectSpecular, vec3(0.3, 0.59, 0.11)), open = smoothstep(0.02, 0.16, up.y);
-          vec3 room = (hideCol * 0.6 + 0.03) * smoothstep(-0.9, 0.0, up.y) * l;
+          // below the sky it mirrors the hide around it, as brightly as that is lit:
+          // the lit seats and door tops in a band, the footwell dark beneath
+          float lit = dot(irradiance + iblIrradiance, vec3(0.3, 0.59, 0.11)) * RECIPROCAL_PI;
+          vec3 room = (hideCol * 0.8 + 0.06) * lit * (0.6 + 2.1 * smoothstep(-0.62, -0.12, up.y));
           reflectedLight.indirectSpecular = mix(room, mix(vec3(l), reflectedLight.indirectSpecular, 0.45) * 1.25, open); }`);
+  });
+}
+
+// Haircord: short loops in rows, darker between them. From further off than a
+// loop can be seen only its unevenness is left.
+export function patchCarpet(mat) {
+  mat.userData.finishKey = 'carpet';
+  patch(mat, (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vDP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDP = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vDP;
+        ${GLSL_NOISE}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        { float px = length(fwidth(vDP)), near = 1.0 - smoothstep(0.0012, 0.003, px);
+          vec2 q = vec2(vDP.x + vDP.y, vDP.z) * 1050.0;
+          float loops = 0.5 + 0.5 * sin(q.x + 1.6 * sin(q.y * 0.5)) * sin(q.y);
+          float worn = vnoise(vDP * 210.0) * 0.6 + vnoise(vDP * 46.0) * 0.4;
+          diffuseColor.rgb *= (0.62 + 0.76 * worn) * mix(1.0, 0.55 + 0.9 * loops, near); }`);
   });
 }
 

@@ -12,7 +12,7 @@ import { faceCanvas, TACH, SPEED } from './hud.js';
 import { modelOf, has } from './models.js';
 import { bodyGeometry, browGeometry, BROWS, sdf, mouthPoint, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
 import { headBeams } from './fx.js';
-import { tailGlow, patchPaint, patchLamp, patchBowl, patchLens, patchChrome, patchSilver, patchLeather, patchFitting, seatHide, patchSurround, makeTyreMaterial } from './finish.js';
+import { tailGlow, patchPaint, patchLamp, patchBowl, patchLens, patchChrome, patchSilver, patchLeather, patchFitting, patchCarpet, seatHide, patchSurround, makeTyreMaterial } from './finish.js';
 import { buildDash, buildWheel } from './dash.js';
 import { Wreck } from './wreck.js';
 import { starGeometry, ringStar, ringGeometry, scriptGeometry, enamelBadge } from './emblems.js';
@@ -305,6 +305,7 @@ export class Car {
       leatherDark: new THREE.MeshStandardMaterial({ color: 0x5e1212, roughness: 0.6 }),
       bright: new THREE.MeshStandardMaterial({ color: 0xe8e8e8, metalness: 1, roughness: 0.12 }), // polished fittings low in the cabin
       silver: new THREE.MeshStandardMaterial({ color: 0xdfe5e4, metalness: 1, roughness: 0.04 }),
+      mirrorGlass: new THREE.MeshStandardMaterial({ color: 0xdfe5e4, metalness: 1, roughness: 0.03 }),
       carpet: new THREE.MeshStandardMaterial({ color: 0x3a3a38, roughness: 1 }),
       ivory: new THREE.MeshPhysicalMaterial({ color: 0xede3c8, roughness: 0.25, clearcoat: 0.6 }),
       glass: new THREE.MeshPhysicalMaterial({ color: 0x20292a, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
@@ -340,7 +341,7 @@ export class Car {
     patchPaint(this.mats.paint, { front: AXLE_F, rear: AXLE_R, mouth: LAMP.grille.z, mouthY: LAMP.grille.y, mouthA: LAMP.grille.a, mouthB: LAMP.grille.b });
     patchChrome(this.mats.chrome);
     this.mats.silver.userData.trim = this.mats.paint.userData.trim; patchSilver(this.mats.silver);
-    patchLeather(this.mats.leather); patchLeather(this.mats.leatherDark); patchFitting(this.mats.bright, this.mats.leather);
+    patchLeather(this.mats.leather); patchLeather(this.mats.leatherDark); patchFitting(this.mats.bright, this.mats.leather); patchCarpet(this.mats.carpet);
     for (const k of ['paint', 'paintPlain', 'hard', 'chrome', 'brushed', 'darkChrome']) patchSurround(this.mats[k], k.startsWith('paint') || k === 'hard');
     patchBowl(this.mats.head); patchLamp(this.mats.turn, 1.3); patchLens(this.mats.clearLens, false); patchLens(this.mats.tail, true);
     this.mats.tyre = makeTyreMaterial();
@@ -819,7 +820,7 @@ export class Car {
       }
       back.computeVertexNormals(); }
     add(back, m.chrome, mir);
-    const sideGlass = add(new THREE.PlaneGeometry(0.101, 0.056), m.chrome, mir, false);
+    const sideGlass = add(new THREE.PlaneGeometry(0.101, 0.056), m.mirrorGlass, mir, false);
     sideGlass.position.z = -0.0155; sideGlass.rotation.y = Math.PI;
     // The driver's mirror looks down the left edge of the rear view.
     const mirrorFace = new THREE.PlaneGeometry(0.1, 0.055);
@@ -1102,7 +1103,7 @@ export class Car {
       stitch(add(cushTop.clone(), m.leather, seat), seat); add(cushSide.clone(), m.leather, seat);
       add(sweep(cushRing, circle(0.0046, 8), true), m.leather, seat, false);
       const backrest = new THREE.Group();
-      backrest.position.set(0, 0.14, -0.24); backrest.rotation.x = -0.22;
+      backrest.position.set(0, 0.14, -0.16); backrest.rotation.x = -0.22; backrest.scale.y = 0.8; // its top just clears the door
       seat.add(backrest);
       stitch(add(backFront.clone(), m.leather, backrest), backrest); add(backRear.clone(), m.leather, backrest);
       add(sweep(backRing, circle(0.0046, 8), true), m.leather, backrest, false);
@@ -1129,15 +1130,15 @@ export class Car {
       add(taper([V(0.208, 0.001, 0.0395), V(0.214, 0, 0.039), V(0.236, -0.004, 0.038), V(0.243, -0.005, 0.0375)], [0.0035, 0.0062, 0.0066, 0.003]), m.ivory, sw, false);
       const screw = add(new THREE.CylinderGeometry(0.0034, 0.0034, 0.002, 14), m.chrome, sw, false); screw.rotation.x = Math.PI / 2; screw.position.set(0.082, 0.014, 0.0255); }
     // gear lever: a slim chrome rod with a flattened ivory knob on a chrome collar
-    const lever = [V(0.01, 0.43, -0.01), V(0.006, 0.52, -0.02), V(0, 0.575, -0.034)];
-    add(sweep(lever, circle(0.0039, 12)), m.bright, b, false);
-    const collar = add(new THREE.CylinderGeometry(0.0085, 0.006, 0.014, 16), m.ivory, b, false); collar.position.copy(lever[2]); collar.rotation.x = -0.42;
-    const knob = add(new THREE.SphereGeometry(0.0195, 20, 14), m.ivory, b, false); knob.scale.y = 0.78; knob.rotation.x = -0.42; knob.position.set(0, 0.592, -0.04);
+    const lever = [V(0.01, 0.43, -0.03), V(0.005, 0.506, -0.043), V(0, 0.578, -0.055)];
+    add(sweep(lever, circle(0.0046, 14)), m.bright, b, false);
+    const collar = add(new THREE.CylinderGeometry(0.0085, 0.006, 0.014, 16), m.ivory, b, false); collar.position.copy(lever[2]); collar.rotation.x = -0.18;
+    const knob = add(new THREE.SphereGeometry(0.0205, 28, 18), m.ivory, b, false); knob.scale.y = 0.9; knob.rotation.x = -0.18; knob.position.set(0, 0.599, -0.059);
     // where it leaves the tunnel: a shallow chrome dish in a rubber ring, with a
     // second, raised ring round the rod
     const dish = add(new THREE.LatheGeometry([[0, 0.018], [0.008, 0.018], [0.0105, 0.021], [0.0135, 0.021], [0.015, 0.015], [0.022, 0.0125], [0.034, 0.008], [0.041, 0.0]].map(([r, y]) => new THREE.Vector2(r, y)).reverse(), 44), m.bright, b, false);
-    dish.position.set(0.01, 0.438, -0.01); dish.rotation.x = -0.05;
-    const seat0 = add(new THREE.TorusGeometry(0.043, 0.005, 8, 40), m.rubber, b, false); seat0.position.set(0.01, 0.438, -0.01); seat0.rotation.x = Math.PI / 2 - 0.05;
+    dish.position.set(0.01, 0.438, -0.03); dish.rotation.x = -0.05;
+    const seat0 = add(new THREE.TorusGeometry(0.043, 0.005, 8, 40), m.rubber, b, false); seat0.position.set(0.01, 0.438, -0.03); seat0.rotation.x = Math.PI / 2 - 0.05;
 
     // ---------- driver ----------
     this.driver = this.buildDriver();
