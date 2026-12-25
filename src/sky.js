@@ -7,7 +7,7 @@ import { clamp, lerp, smooth, rng } from './util.js';
 import { setSun } from './gi.js';
 
 export const SUN_FULL = 7.2;
-const SKY_FILL = 3.7;
+const SKY_FILL = 6.0, WHITE = new THREE.Color(0.66, 0.66, 0.64);
 const LAT = THREE.MathUtils.degToRad(43.5), DEC = THREE.MathUtils.degToRad(20);
 
 // keyed by sun elevation in degrees
@@ -220,7 +220,11 @@ export class DaySky {
       this.sun.intensity = SUN_FULL * sunUp * lerp(0.55, 1, smooth(0, 20, elev)); }
     else { this.sun.color.set(0x9fb4e0); this.sun.intensity = 1.5 * night; }
     if (rain) this.sun.intensity *= 0.33;
-    this.hemi.color.copy(sample(elev, 'hemiSky'));
+    // Shade is lit by the whole sky, its pale horizon and the sunlit land around,
+    // not by the blue overhead alone. On six photographs of roads half in shade
+    // it keeps a sixth of the sunlight, 0.84 of its red and 1.17 of its blue.
+    const skyBlue = sample(elev, 'hemiSky').clone();
+    this.hemi.color.copy(skyBlue).lerp(WHITE, 0.7 * smooth(0, 20, elev));
     this.hemi.groundColor.copy(sample(elev, 'hemiGround'));
     const amb = sample(elev, 'amb');
     // Open shade on a clear day keeps 10 to 20 % of the sunlit brightness,
@@ -234,7 +238,7 @@ export class DaySky {
 
     const e = this.env;
     e.lightDir.copy(ld); e.lightCol.copy(this.sun.color).multiplyScalar(this.sun.intensity / (sunUp > 0.02 ? 5.6 : 3));
-    e.skyCol.copy(this.hemi.color).multiplyScalar(lerp(0.25, 1, 1 - night));
+    e.skyCol.copy(skyBlue).multiplyScalar(lerp(0.25, 1, 1 - night));
     e.fogCol.copy(fog); e.fogDensity = this.scene.fog.density; e.night = night; e.ambient = lerp(0.35, 1, 1 - night);
     e.elev = elev;
 

@@ -137,7 +137,7 @@ export function patchGI(material, bundle) {
           float far = smoothstep(90.0, 230.0, distance(vGIW, cameraPosition));
           reflectedLight.directDiffuse *= mix(1.0, mix(0.2, 1.0, sunVis), far);
           // skylight is blue in shade and open ground is brighter
-          vec3 shadeTint = vec3(0.8, 0.9, 1.1);
+          vec3 shadeTint = vec3(0.93, 0.98, 1.05);
           reflectedLight.indirectDiffuse *= mix(shadeTint, vec3(1.0), sv) * mix(0.5, 1.0, sv) * 1.3;
           float sunUp = max(giSun.y, 0.0);
           reflectedLight.indirectDiffuse += diffuseColor.rgb * gc.rgb * giSunCol * sunUp * (1.0 - sv) * 0.14 * (0.3 + 0.7 * sunVis);
@@ -177,7 +177,7 @@ export function patchAerial(material) {
           float warm = smoothstep(-0.1, 1.0, towards) * (0.35 + 0.65 * smoothstep(0.0, 0.5, aerCol.r + aerCol.g));
           float fwdScatter = pow(max(towards, 0.0), 8.0);
           vec3 sunFog = fogColor * vec3(1.10, 0.99, 0.86);
-          vec3 skyFog = fogColor * vec3(0.90, 0.97, 1.10);
+          vec3 skyFog = fogColor * vec3(0.95, 0.985, 1.02);
           vec3 tint = mix(skyFog, sunFog, clamp(warm + fwdScatter * 0.25, 0.0, 1.0));
           // thin near the lens, thicker in the valleys (height falloff)
           float nearThin = smoothstep(20.0, 260.0, vFogDepth);

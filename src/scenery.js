@@ -243,7 +243,7 @@ function treeGeoms() {
         bl.push({ c, r: [rad * 1.15, rad * 0.88, rad * 1.15] });
       }
     }
-    T.plane = { parts: [wood, [dapple(cards(bl, 92, 0.94, 1, 0x585d3d, 13), 0.34, 1.28, 131)]], mats: ['bark', 'leaf'], r: 0.55, pale: true };
+    T.plane = { parts: [wood, [dapple(cards(bl, 92, 0.94, 1, 0x5b5c31, 13), 0.34, 1.28, 131)]], mats: ['bark', 'leaf'], r: 0.55, pale: true };
   }
   // holm oak: several dark stems from one root, and a dense evergreen crown
   // that hangs almost to the scrub below it
@@ -272,7 +272,7 @@ function treeGeoms() {
   // garrigue scrub
   {
     const s = lumpy(new THREE.IcosahedronGeometry(0.9, 1).scale(1, 0.6, 1).translate(0, 0.35, 0), 0.3, 1.8, 1);
-    T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x434b29), 0, 0.8), 0.02, 0.8)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x595d3d, 17)]], mats: ['core', 'leaf'], r: 0 };
+    T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x434b29), 0, 0.8), 0.02, 0.8)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x4e5135, 17)]], mats: ['core', 'leaf'], r: 0 };
     T.shrub = T.bush;
   }
   // Canary date palm, the tree of every Riviera promenade: fifty arching
@@ -329,7 +329,7 @@ function treeGeoms() {
     const prof = [];
     for (let i = 0; i <= 26; i++) { const k = i / 26; prof.push(new THREE.Vector2(0.33 + 0.16 * Math.exp(-k * 11) + 0.17 * Math.exp(-(((k - 0.965) / 0.055) ** 2)) - (k > 0.985 ? 0.2 : 0), k * (H + 0.25))); }
     const trunk = clean(new THREE.LatheGeometry(prof, lite ? 10 : 18));
-    T.palm = { parts: [[colorize(trunk, 0x8f8674)], [crown]], mats: ['palm', 'plain'], r: 0.45, double: true, solid: true, pale: true };
+    T.palm = { parts: [[colorize(trunk, 0x7d7466)], [crown]], mats: ['palm', 'plain'], r: 0.45, double: true, solid: true, pale: true };
   }
   return T;
 }
@@ -534,7 +534,7 @@ export function buildScenery(world, scene) {
       const len = 0.50 + 0.16 * lr() - 0.05 * tilt, f = lr() * 6.283, w = 0.0045, hw = 0.010 + 0.005 * lr(), h = 0.055 + 0.05 * lr(), o = fine.pos.length / 3, ax = Math.cos(f), az = Math.sin(f), t = 0.7 + 0.6 * lr();
       const at = (l) => [dx * l * 0.72, dy * l + 0.02, z0 + dz * l * 0.72], v = (l, k) => { const p = at(l); fine.pos.push(p[0] + ax * k, p[1], p[2] + az * k); };
       v(0.06, w * 1.5); v(0.06, -w * 1.5); v(len, 0); v(len - 0.01, 0); v(len + h * 0.45, hw); v(len + h * 0.45, -hw); v(len + h, 0);
-      const gr = [0.17 * t, 0.205 * t, 0.10 * t], vi = lr() < 0.12 ? [0.30, 0.25, 0.28] : [0.27, 0.19, 0.44];
+      const gr = [0.145 * t, 0.175 * t, 0.085 * t], vi = lr() < 0.12 ? [0.255, 0.21, 0.24] : [0.23, 0.16, 0.375];
       fine.col.push(...gr, ...gr, ...gr); for (const q of [0.8, 1, 1, 1.35]) fine.col.push(...vi.map((c) => c * t * q));
       fine.idx.push(o, o + 1, o + 2, o + 3, o + 5, o + 4, o + 4, o + 5, o + 6);
     }
@@ -984,7 +984,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
   const tm = new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.22, side: THREE.DoubleSide, roughness: 0.95 });
   // lit like the ground they grow from, whichever side faces the camera
   tm.onBeforeCompile = (sh) => { sway(sh, 0.035); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);'); };
-  const cA = new THREE.Color(0x86734a), cB = new THREE.Color(0x6f6339), cC = new THREE.Color(0x9f8d6c), cG = new THREE.Color(0x535d30), cc = new THREE.Color();
+  const cA = new THREE.Color(0x94805a), cB = new THREE.Color(0x877848), cC = new THREE.Color(0xa89672), cG = new THREE.Color(0x626a3a), cc = new THREE.Color();
   chunked(tufts, tg, tm, (m, it, i) => {
     tmpQ.setFromEuler(tmpE.set((scatter() - 0.5) * 0.2, it.a, (scatter() - 0.5) * 0.2));
     m.setMatrixAt(i, tmpM.compose(tmpP.set(it.x, it.y - 0.05, it.z), tmpQ, tmpS.set(it.s * 1.2, it.s, it.s * 1.2)));

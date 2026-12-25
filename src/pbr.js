@@ -441,12 +441,14 @@ export function terrainMaterial() {
         float mat = (1.0 - wr) * (1.0 - ws) * (1.0 - 0.75 * smoothstep(0.6, 0.95, vSplat.x)) * (1.0 - smoothstep(70.0, 170.0, eyeD)) * smoothstep(0.55, 0.85, vTN.y);
         if (mat > 0.01) {
           float worn = ${lite ? 'mac' : 'pbN(vTW.xz * 0.45) * 0.6 + pbN(vTW.xz * 1.9) * 0.4'}, fresh = smoothstep(0.52, 0.75, pbN(vTW.xz * 0.21 + 9.0));
-          vec3 s = straw(flat2) * mix(vec3(1.0), vec3(0.66, 0.83, 0.42), 0.75 * fresh);
+          // sun-bleached stalks lie close in tone: photographs hold about half the
+          // fine contrast of the drawn mat
+          vec3 s = mix(vec3(0.205, 0.158, 0.082), straw(flat2), 0.6) * mix(vec3(1.0), vec3(0.66, 0.83, 0.42), 0.75 * fresh);
           float shadeV = clamp(dot(vColor.rgb, vec3(0.3, 0.59, 0.11)) / 0.27, 0.68, 1.15);
           // (the vertex colour is multiplied in just after this, so take it out)
           diffuseColor.rgb = mix(diffuseColor.rgb, s * 1.9 * shadeV / max(vColor.rgb, vec3(0.04)), mat * (0.55 + 0.43 * smoothstep(0.3, 0.5, worn)));
         }
-        diffuseColor.rgb *= 1.0 + clamp(grit(flat2, 0.006) * 1.15, -0.6, 0.7) * (1.0 - smoothstep(40.0, 140.0, eyeD));
+        diffuseColor.rgb *= 1.0 + clamp(grit(flat2, 0.006) * mix(1.15, 0.6, mat), -0.6, 0.7) * (1.0 - smoothstep(40.0, 140.0, eyeD));
       }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { float k = 1.0 - fade;
@@ -471,7 +473,7 @@ export function leafAtlas() {
 // leaf-card material: alpha-tested, both sides lit with the card's
 // outward (canopy-radial) normal so the crown shades like a soft volume
 let _leaf;
-export const LEAF_GAIN = 3.1;
+export const LEAF_GAIN = 2.45;
 
 export function leafMaterial() {
   if (_leaf) return _leaf;
