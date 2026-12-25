@@ -85,6 +85,9 @@ export function patchPaint(mat, axles) {
         { float ax = abs(vDP.x);
           float f = length(vDP.zy - vec2(${axles.front.toFixed(4)}, 0.327)), r = length(vDP.zy - vec2(${axles.rear.toFixed(4)}, 0.327));
           cavity = max(step(ax, 0.762) * step(f, 0.368) * step(vDP.y, 0.66), step(ax, 0.785) * step(r, 0.36) * step(vDP.y, 0.60));
+          // and so is the inside of the arch right up to its rolled edge, an exact circle
+          vec2 rim = vec2(0.3445, 0.3395), soft = fwidth(vec2(f, r)) + 1e-4, lie = smoothstep(rim + soft, rim - soft, vec2(f, r));
+          cavity = max(cavity, step(0.43, ax) * max(lie.x * step(vDP.y, 0.636), lie.y * step(vDP.y, 0.589 + 0.047 * (vDP.z - ${axles.rear.toFixed(4)}))));
           vec2 m = vec2(ax / ${axles.mouthA}, 0.0); float up = vDP.y - ${axles.mouthY}; m.y = up > 0.0 ? up / max(0.03, ${axles.mouthB} - 0.047 * m.x * m.x) : -up / 0.107; if (up < 0.0) m.x /= 1.0 - 0.13 * min(1.5, m.y * m.y); m = pow(m, vec2(up > 0.0 ? 5.0 : 2.5));
           cavity = max(cavity, step(dot(m, m), vDP.z < ${(axles.mouth - 0.006).toFixed(4)} - 0.5 * ax * ax ? 1.12 : 0.94) * step(vDP.z, ${(axles.mouth + 0.012).toFixed(4)} - 0.5 * ax * ax) * step(1.0, vDP.z));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.006), cavity);
@@ -431,7 +434,7 @@ export function makeTyreMaterial() {
         diffuseColor.rgb *= 1.0 - 0.75 * sipe * (1.0 - smoothstep(0.004, 0.012, px)) - 0.2 * smoothstep(0.004, 0.012, px) * smoothstep(0.297, 0.302, wheelR);
         // the sidewall outside the white band: moulded rings and a ribbed shoulder
         float wallN = (1.0 - smoothstep(0.292, 0.297, wheelR)) * (1.0 - smoothstep(0.0015, 0.004, px));
-        diffuseColor.rgb *= 1.0 + 0.45 * (1.0 - smoothstep(0.292, 0.297, wheelR)) * step(0.0, vDP.x) + wallN * (0.35 * sin(wheelR * 1650.0) + 0.18 * step(0.5, fract(turn * 2.5)) * smoothstep(0.283, 0.288, wheelR));
+        diffuseColor.rgb *= 1.0 + 0.12 * (1.0 - smoothstep(0.292, 0.297, wheelR)) * step(0.0, vDP.x) + wallN * (0.35 * sin(wheelR * 1650.0) + 0.18 * step(0.5, fract(turn * 2.5)) * smoothstep(0.283, 0.288, wheelR));
         // a little dry dust, thicker low on the tread, never in speckles
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.23, 0.2, 0.165), 0.1 + 0.1 * vnoise(vDP * 14.0));
         // the side that faces the axle never sees the sky

@@ -182,6 +182,9 @@ const ARCH = [[AXLE_F, 0.338], [AXLE_R, 0.333]];
 // The 190 SL "eyebrows": long horizontal blades over each wheel, tangent to
 // the top of the arch, with a rounded start and a pointed tail.
 // Each is a path of [z, y] points; thickness follows a taper.
+// where the body side lies at this height, before the arches are cut out of it
+const skinX = (y, z) => { let lo = 0.4, hi = 1.0; for (let k = 0; k < 26; k++) { const m = (lo + hi) / 2; if (base(m, y, z, false) < 0) lo = m; else hi = m; } return lo; };
+export const BROW_OUT = 0.027, BROW_UP = 0.05;
 const BROW_PATHS = [
   { pts: [[1.955, 0.608], [1.85, 0.631], [1.6, 0.656], [1.3, 0.664], [1.0, 0.659], [0.79, 0.649]], pointed: 'end' },
   { pts: [[-0.495, 0.592], [-0.68, 0.613], [-0.9, 0.617], [-1.18, 0.603], [-1.46, 0.582], [-1.74, 0.552]], pointed: 'start' },
@@ -196,12 +199,11 @@ export const BROWS = BROW_PATHS.map((b) => {
   };
   for (let i = 0; i <= N; i++) {
     const u = i / N, [z, y] = pt(u);
-    let lo = 0.4, hi = 1.0;
-    for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (base(m, y, z, false) < 0) lo = m; else hi = m; }
-    // taper: rounded at one end, a long point at the other
+    const lo = skinX(y, z);
+    // taper: a short point at one end, a long one at the other
     const blunt = b.pointed === 'end' ? u : 1 - u, sharp = 1 - blunt;
-    const r = 0.024 * Math.sqrt(Math.min(1, blunt / 0.04)) * Math.min(1, Math.pow(sharp / 0.35, 0.8));
-    P.push({ z, y, x: lo, r });
+    const r = (1 - (1 - Math.min(1, blunt / 0.34)) ** 2.1) * (1 - (1 - Math.min(1, sharp / 0.75)) ** 1.9);
+    P.push({ z, y, x: lo, skin: lo, r });
   }
   // the brow follows the body side, but without the body's small wobbles
   for (let pass = 0; pass < 6; pass++) {
@@ -327,28 +329,31 @@ export function bodyGeometry(h = 0.0185) {
   return geo;
 }
 
-// The eyebrows as swept tubes: a crisp lip that the surface-net grid could
-// only approximate with a saw-tooth edge. The section is flattened on top
-// and undercut below; the inner half sinks into the body side.
+// The eyebrows, after photographs: a wedge. Its top leaves the wing at a soft
+// crease and runs out nearly flat to a sharp edge, the underside goes straight
+// back in. Crease and edge meet in a point at either end.
 export function browGeometry() {
-  const pos = [], idx = [], SEG = 22;
+  const pos = [], idx = [], TOP = 12;
   for (const b of BROWS) {
-    const P = b.P;
-    for (const sx of [1, -1]) {
-      const base0 = pos.length / 3;
-      for (const p of P) {
-        for (let k = 0; k <= SEG; k++) {
-          const a = (k / SEG) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
-          const ox = c * p.r, oy = sn * p.r * (sn > 0 ? 1 / 0.77 : 1 / 1.8);
-          pos.push(sx * (p.x - 0.003 + ox), p.y + oy, p.z);
-        }
+    const rows = b.P.map((p) => {
+      const row = [];
+      for (let k = 0; k <= TOP; k++) {
+        const u = k / TOP, y = p.y + BROW_UP * p.r * (1 - u);
+        row.push([skinX(y, p.z) + p.x - p.skin - 0.001 * (1 - u) + BROW_OUT * p.r * (0.45 * u + 0.55 * u * u * (3 - 2 * u)), y]);
       }
-      const R = SEG + 1;
-      for (let i = 0; i < P.length - 1; i++)
-        for (let k = 0; k < SEG; k++) {
-          const a = base0 + i * R + k, b2 = a + R;
-          if (sx > 0) idx.push(a, a + 1, b2, a + 1, b2 + 1, b2); else idx.push(a, b2, a + 1, a + 1, b2, b2 + 1);
-        }
+      const [ex, ey] = row[TOP];
+      row.push([ex, ey], [ex - 0.002 * p.r, ey - 0.005 * p.r], [p.x - 0.012, ey - 0.009 * p.r]); // the edge twice: a sharp corner
+      return row;
+    });
+    const R = rows[0].length;
+    for (const sx of [1, -1]) {
+      const at = pos.length / 3;
+      rows.forEach((row, i) => { for (const [x, y] of row) pos.push(sx * x, y, b.P[i].z); });
+      for (let i = 0; i < rows.length - 1; i++) for (let k = 0; k < R - 1; k++) {
+        if (k === TOP) continue;
+        const a = at + i * R + k, c = a + R;
+        if (sx > 0) idx.push(a, c, a + 1, a + 1, c, c + 1); else idx.push(a, a + 1, c, a + 1, c + 1, c);
+      }
     }
   }
   const geo = new THREE.BufferGeometry();

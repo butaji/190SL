@@ -10,7 +10,7 @@ import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/u
 import { table, smooth, clamp, lerp, gauss, canvasTex, noise, rng } from './util.js';
 import { faceCanvas, TACH, SPEED } from './hud.js';
 import { modelOf, has } from './models.js';
-import { bodyGeometry, browGeometry, BROWS, sdf, mouthPoint, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
+import { bodyGeometry, browGeometry, BROWS, BROW_OUT, sdf, mouthPoint, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
 import { headBeams } from './fx.js';
 import { tailGlow, patchPaint, patchLamp, patchBowl, patchLens, patchChrome, patchSilver, patchLeather, patchFitting, patchCarpet, seatHide, patchSurround, makeTyreMaterial } from './finish.js';
 import { buildDash, buildWheel } from './dash.js';
@@ -382,7 +382,7 @@ export class Car {
     add(browGeometry(), m.paint).castShadow = false; // lies within the shadow of the shell
     // thin bright strip along the lower edge of each eyebrow
     for (const br of BROWS) for (const s of [1, -1]) {
-      const edge = br.P.filter((p) => p.r > 0.0025).map((p) => new THREE.Vector3(s * (p.x - 0.003 + 0.86 * p.r), p.y - 0.51 * p.r / 1.8, p.z));
+      const edge = br.P.filter((p) => p.r > 0.08).map((p) => new THREE.Vector3(s * (p.x - 0.001 + BROW_OUT * p.r), p.y - 0.002, p.z));
       const strip = sweep(edge, rrect(0.007, 0.009, 8)), q = strip.attributes.position;
       // drawn out to nothing at both ends, like the blade itself
       for (let i = 0; i < q.count; i++) { const n = i >> 3, c = edge[n], k = 0.1 + 0.9 * smooth(0, 9, Math.min(n, edge.length - 1 - n)); q.setXYZ(i, lerp(c.x, q.getX(i), k), lerp(c.y, q.getY(i), k), lerp(c.z, q.getZ(i), k)); }
@@ -458,7 +458,7 @@ export class Car {
     bgg.setIndex(idx); bgg.computeVertexNormals();
     // black diamond mesh, as on the car: a drawing, since each wire is under 2 mm
     const mesh = new THREE.CanvasTexture(canvasTex(64, 64, (x, w, h) => {
-      x.fillStyle = '#050506'; x.fillRect(0, 0, w, h); x.strokeStyle = '#a4a9b0'; x.lineWidth = 8;
+      x.fillStyle = '#050506'; x.fillRect(0, 0, w, h); x.strokeStyle = '#4d5157'; x.lineWidth = 8;
       x.beginPath(); for (const [x0, y0, x1, y1] of [[-32, 32, 32, -32], [0, 64, 64, 0], [32, 96, 96, 32], [-32, 32, 32, 96], [0, 0, 64, 64], [32, -32, 96, 32]]) { x.moveTo(x0, y0); x.lineTo(x1, y1); } x.stroke();
     }));
     mesh.colorSpace = THREE.SRGBColorSpace; mesh.wrapS = mesh.wrapT = THREE.RepeatWrapping; mesh.repeat.set(1 / 0.011, 1 / 0.016); mesh.anisotropy = 4;
@@ -504,17 +504,17 @@ export class Car {
       const g = new THREE.Group();
       g.position.set(x, y, zf + 0.004); g.rotation.y = Math.sign(x) * out; b.add(g);
       const lip = R < 0.06 ? 0.006 : 0.012, cup = new THREE.CylinderGeometry(R + lip, R + lip + 0.002, 0.12, 40, 1, true); cup.rotateX(Math.PI / 2); cup.translate(0, 0, -0.06);
-      add(cup, R < 0.06 ? m.rubber : m.chrome, g, false);
+      add(cup, m.chrome, g, false);
       // shallow bowl with the moulded pattern laid over it from the front
       const small = R < 0.06, pr = [];
       if (!small) for (let i = 0; i <= 6; i++) { const r = (i / 6) * R; pr.push(new THREE.Vector2(r, -0.008 * (r / R) ** 2)); }
       // the indicator is a blunt cone of glass moulded in steps
-      else for (let i = 0; i <= 28; i++) { const u = i / 28; pr.push(new THREE.Vector2(u * R, 0.019 * (1 - u ** 1.5) + (i % 4 < 2 ? 0.0011 : 0) * (u < 0.97 ? 1 : 0))); }
+      else for (let i = 0; i <= 28; i++) { const u = i / 28; pr.push(new THREE.Vector2(u * R, 0.027 * (1 - u ** 1.5) + (i % 4 < 2 ? 0.0011 : 0) * (u < 0.97 ? 1 : 0))); }
       const face = new THREE.LatheGeometry(pr.reverse(), 48); face.rotateX(Math.PI / 2);
       { const p = face.attributes.position, uv = face.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / (2 * R) + 0.5, p.getY(i) / (2 * R) + 0.5); }
       reflMat.side = THREE.DoubleSide; reflMat.emissiveMap = reflMat.map;
       add(face, reflMat, g, false).position.z = -0.003;
-      const D = small ? 0.025 : 0.012, SR = (R * R + D * D) / (2 * D);
+      const D = small ? 0.034 : 0.012, SR = (R * R + D * D) / (2 * D);
       const lens = add(new THREE.SphereGeometry(SR, 64, 14, 0, Math.PI * 2, 0, Math.asin(R / SR)), lensMat, g, false);
       lens.userData.lens = true;
       const { position, uv } = lens.geometry.attributes;
@@ -526,8 +526,9 @@ export class Car {
         const rim = [[R - 0.0125, -0.0065], [R - 0.0095, -0.001], [R - 0.0075, 0.0005], [R - 0.0055, 0.0005], [R - 0.004, 0.0035], [R + 0.004, 0.013], [R + 0.012, 0.012], [R + 0.02, 0.002], [R + 0.025, -0.016], [R + 0.026, -0.04]].map(([a, z]) => new THREE.Vector2(a, z));
         const ring = new THREE.LatheGeometry(rim.reverse(), 64); ring.rotateX(Math.PI / 2);
         add(ring, m.chrome, g);
-      } else { // the indicator sits in a black rubber ring
-        const bez = add(new THREE.TorusGeometry(R + 0.003, 0.0042, 10, 40), m.rubber, g); bez.scale.z = 1.5;
+      } else { // the indicator stands on a flared chrome foot
+        const foot = new THREE.LatheGeometry([[R - 0.001, -0.004], [R + 0.003, -0.002], [R + 0.0055, -0.007], [R + 0.008, -0.016], [R + 0.0115, -0.026]].map(([a, z]) => new THREE.Vector2(a, z)).reverse(), 40); foot.rotateX(Math.PI / 2);
+        add(foot, m.chrome, g);
       }
       return g;
     };
@@ -1389,22 +1390,25 @@ export class Car {
     const lathe = (pts, seg = 48) => { const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg); g.rotateZ(-Math.PI / 2); return g; };
     // 6.40-13 crossply after the photographs: a smooth, round-shouldered
     // section, circumferential ribs on the tread, a broad white band on the side
-    const side = [[0.17, 0.066], [0.2, 0.074], [0.225, 0.0795], [0.25, 0.0815], [0.27, 0.08], [0.287, 0.0745], [0.299, 0.066], [0.3065, 0.056], [0.31, 0.047]];
+    // a 13 inch rim: its flange is 0.60 of the tyre's radius, the white band ends at 0.80
+    const side = [[0.184, 0.066], [0.196, 0.0735], [0.216, 0.079], [0.24, 0.0818], [0.262, 0.081], [0.282, 0.0755], [0.297, 0.066], [0.3065, 0.056], [0.31, 0.047]];
     const crown = [[0.3125, 0.038], [0.3125, 0.034], [0.306, 0.033], [0.306, 0.029], [0.3145, 0.028], [0.315, 0.013], [0.308, 0.012], [0.308, 0.008], [0.3155, 0.007]];
     const tire = lathe([...side.map(([r, x]) => [r, -x]), ...crown.map(([r, x]) => [r, -x]), ...[...crown].reverse(), ...[...side].reverse()], 72);
-    const wall = lathe([[0.2705, 0.0788], [0.2695, 0.0815], [0.26, 0.0827], [0.246, 0.0831], [0.232, 0.0822], [0.218, 0.0798], [0.206, 0.0765]], 96);
-    const beads = [0.215, 0.263, 0.283].map(r =>
-      new THREE.TorusGeometry(r, 0.0014, 5, 72).rotateY(Math.PI / 2).translate(r > 0.27 ? 0.0755 : r > 0.23 ? 0.08 : 0.0765, 0, 0));
-    const rim = lathe([[0.0, 0.03], [0.12, 0.046], [0.15, 0.05], [0.17, 0.066]].reverse(), 64);
+    const wall = lathe([[0.2515, 0.0803], [0.2505, 0.0828], [0.24, 0.0838], [0.225, 0.0828], [0.211, 0.0799], [0.199, 0.0764], [0.188, 0.0712]], 96);
+    const beads = [0.193, 0.2545, 0.283].map(r =>
+      new THREE.TorusGeometry(r, 0.0014, 5, 72).rotateY(Math.PI / 2).translate(r > 0.27 ? 0.0755 : r > 0.23 ? 0.0815 : 0.0735, 0, 0));
+    const rim = lathe([[0.0, 0.03], [0.105, 0.046], [0.13, 0.05], [0.15, 0.062]].reverse(), 64);
     // the ring round the rim is stepped: a wide band, a dark groove, a bright edge
-    const trim = lathe([[0.153, 0.06], [0.158, 0.074], [0.169, 0.083], [0.181, 0.082], [0.188, 0.073], [0.194, 0.075], [0.203, 0.0855], [0.21, 0.082], [0.213, 0.0775]].reverse(), 80);
+    const trim = lathe([[0.138, 0.06], [0.1425, 0.074], [0.152, 0.083], [0.1625, 0.082], [0.1685, 0.073], [0.174, 0.075], [0.182, 0.0855], [0.1875, 0.082], [0.1905, 0.0765]].reverse(), 80);
     // painted dome hubcap with a narrow chrome lip (as delivered, body colour)
-    const cap = lathe([[0.0, 0.118], [0.05, 0.1165], [0.08, 0.112], [0.1, 0.1055], [0.109, 0.101]].reverse(), 80);
-    const lip = lathe([[0.108, 0.102], [0.111, 0.1025], [0.122, 0.097], [0.133, 0.088], [0.138, 0.077], [0.14, 0.066]].reverse(), 80);
+    const cap = lathe([[0.0, 0.118], [0.05, 0.1165], [0.078, 0.112], [0.096, 0.106], [0.1045, 0.1015]].reverse(), 80);
+    const lip = lathe([[0.1035, 0.1025], [0.106, 0.103], [0.115, 0.098], [0.1245, 0.089], [0.129, 0.078], [0.1305, 0.066]].reverse(), 80);
     const st = starGeometry(0.056, 0.007).rotateY(Math.PI / 2).translate(0.118, 0, 0);
     const ringStar = new THREE.TorusGeometry(0.057, 0.003, 6, 32); ringStar.rotateY(Math.PI / 2); ringStar.translate(0.121, 0, 0);
     this.wallMat = m.white.clone();
-    return [[mergeGeometries([tire, ...beads]), m.tyre], [wall, this.wallMat], [rim, m.rubber], [trim, m.chrome], [cap, m.paintPlain], [lip, m.chrome], [st, m.chrome], [ringStar, m.chrome]];
+    // the back of the wheel is a dark dish: nothing bright shows through from behind
+    const dish = lathe([[0.0, -0.01], [0.13, -0.02], [0.17, -0.045], [0.186, -0.064]], 40);
+    return [[mergeGeometries([tire, dish, ...beads]), m.tyre], [wall, this.wallMat], [rim, m.paintPlain], [trim, m.chrome], [cap, m.paintPlain], [lip, m.chrome], [st, m.chrome], [ringStar, m.chrome]];
   }
 
   // The driver is an original man; the passenger is a woman with a silk headscarf.
@@ -1446,7 +1450,7 @@ export class Car {
     this.mats.hard.metalness = src.metal ? 0.5 : 0;
     this.mats.hard.roughness = src.metal ? 0.46 : 0.2;
   }
-  setWhitewall(on) { this.wallMat.color.set(on ? 0xbdb8ac : 0x2b2724); this.wallMat.roughness = on ? 0.75 : 0.92; }
+  setWhitewall(on) { this.wallMat.color.set(on ? 0xbabab6 : 0x2b2724); this.wallMat.roughness = on ? 0.75 : 0.92; }
   setRoof(mode) { this.target.roof = this.bareScreen ? 'open' : mode; }
   cycleRoof() {
     const order = ['open', 'soft', 'hard'];
