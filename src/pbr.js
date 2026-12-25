@@ -375,8 +375,28 @@ export function terrainMaterial() {
       if (ws > 0.01) { alb += ws * two(tSand, ua, ub, mixk); tn += ws * (texture2D(nDry, ua).xyz * 2.0 - 1.0); }
       float fade = smoothstep(150.0, 900.0, length(vTW - cameraPosition));
       vec3 det = max(mix(vec3(1.0), alb * 2.0, 1.45), vec3(0.15));
+      // a bare face is broken into blocks, taller than wide: each tilts its own
+      // way to the light, and the joints between them lie in shade
+      vec2 tip = vec2(0.0);
+      if (wr > 0.05) {
+        vec2 f = ur * 5.0; float fpx = length(fwidth(f)), joint = 1.0;
+        f += 2.6 * vec2(pbN(f * 0.17), pbN(f * 0.17 + 31.0)) + 0.5 * vec2(pbN(f * 0.9 + 7.0), pbN(f * 0.9 + 53.0)); f.x += 0.35 * f.y;
+        for (int i = 0; i < ${lite ? 1 : 2}; i++) {
+          vec2 size = i == 0 ? vec2(3.3, 5.6) : vec2(1.05, 1.5); float keep = 1.0 - smoothstep(0.3, 0.9, fpx / size.x);
+          if (keep <= 0.0) break;
+          vec2 q = f / size + float(i) * 13.7, c = floor(q), id = c; float a = 9.0, b = 9.0;
+          for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+            vec2 g = c + vec2(x, y), o = fract(sin(vec2(dot(g, vec2(127.1, 311.7)), dot(g, vec2(269.5, 183.3)))) * 437.58), d = abs(g + o - q);
+            float l = max(d.x + 0.3 * d.y, d.y); if (l < a) { b = a; a = l; id = g; } else if (l < b) b = l;
+          }
+          vec2 h = fract(sin(vec2(dot(id, vec2(41.3, 289.1)), dot(id, vec2(157.7, 73.9)))) * 437.58);
+          tip += (h - 0.5) * keep * (i == 0 ? 1.15 : 0.6);
+          joint *= mix(1.0, mix(0.42, 1.0, smoothstep(0.0, 0.13 + fpx / size.x, b - a)) * (0.84 + 0.32 * h.y), keep * (i == 0 ? 1.0 : 0.75));
+        }
+        det *= mix(1.0, joint * 1.18, wr); tip *= wr;
+      }
       // ledges, clefts and their shade on a bare face
-      if (wr > 0.05) { float led = dot(two(tRock, ur * vec2(0.23, 0.55), ur * 0.9 + 0.17, 0.45), vec3(0.6667)); det *= mix(1.0, clamp(led * led * 2.0, 0.24, 1.7), 0.85 * wr);
+      if (wr > 0.05) { float led = dot(two(tRock, ur * vec2(0.23, 0.55), ur * 0.9 + 0.17, 0.45), vec3(0.6667)); det *= mix(1.0, clamp(led * led * 2.0, 0.24, 1.7), 0.5 * wr);
         // red banks by the sea are loose broken stone: each piece with its own
         // tone and lit edge, dark gaps between, a few large among many small
         float scree = smoothstep(1.7, 2.3, vColor.r / max(vColor.g, 0.01)) * smoothstep(0.05, 0.4, wr);
@@ -394,7 +414,7 @@ export function terrainMaterial() {
             float gap = smoothstep(0.0, 0.16 + spx / size, b - a), h = fract(sin(dot(id, vec2(41.3, 289.1))) * 437.58);
             tone += (i == 0 ? 0.55 : 0.8) * keep * ((0.42 + 0.58 * gap) * (0.72 + 0.6 * h) * (1.0 - 0.45 * clamp(to.y, -0.6, 0.6)) - 0.92);
           }
-          det *= 1.0 + scree * clamp(tone + 0.55, -0.6, 1.5);
+          det *= 1.0 + 0.6 * scree * clamp(tone + 0.55, -0.6, 1.5);
         }
       }
       // crumbs of earth and gravel close to the eye, from the same scans
@@ -427,7 +447,7 @@ export function terrainMaterial() {
       { float k = 1.0 - fade;
         vec3 up = normalize(vTN);
         vec3 T = normalize(cross(vec3(0.0, 0.0, 1.0), up)), B = cross(up, T);
-        vec3 wn = normalize(up + (T * tn.x - B * tn.y) * 0.9 * k);
+        vec3 wn = normalize(up + (T * tn.x - B * tn.y) * 0.9 * k + (abs(vTN.x) > abs(vTN.z) ? vec3(0.0, tip.y, tip.x) : vec3(tip.x, tip.y, 0.0)));
         normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }`);
   };
   m.customProgramCacheKey = () => 'terrain-splat';
