@@ -873,7 +873,7 @@ export class Car {
     b = cab;
     // leather cover over the folded-top well behind the seats
     const well = add(new RoundedBoxGeometry(1.1, 0.06, 0.46, 3, 0.025), m.leather, fr, false);
-    well.position.set(0, 0.872, -0.78);
+    well.position.set(0, 0.835, -0.8);
     this.well = well;
 
     // ---------- windscreen ----------
@@ -1259,17 +1259,45 @@ export class Car {
       for (let i = 0; i <= NS; i++) rail.push(V(0,0,0).fromBufferAttribute(hardGeo.attributes.position, i * (roofColumns + 1) + j));
       add(sweep(rail, circle(0.008, 8)), m.chrome, this.hardTop, false);
     }
-    // tonneau (folded top boot)
+    // cover of the folded top: one loose hide in a horseshoe round the back of
+    // the cockpit, lying on the body, slack over the folded hood, piped at the
+    // edges and held by press studs
     this.boot = new THREE.Group();
-    cab.add(this.boot);
-    add(new RoundedBoxGeometry(0.105, 1.39, 0.37, 5, 0.049), m.leather, this.boot, false);
-    for (const s of [-1, 1]) {
-      const edge = roundPoly([[-0.67, -0.16], [0.67, -0.16], [0.67, 0.16], [-0.67, 0.16]], 0.085, true);
-      add(sweep(edge.map(([y, z]) => V(s * 0.044, y, z)), circle(0.004, 6), true), m.leatherDark, this.boot, false);
-      for (const y of [0.23, 0.49, 0.65]) add(new THREE.SphereGeometry(0.009, 12, 6), m.chrome, this.boot, false).position.set(0.05, s * y, -0.139);
+    fr.add(this.boot);
+    {
+      const mirrorZ = (q) => new THREE.CatmullRomCurve3([...q.slice(1).reverse().map(([x, z]) => V(-x, 0, z)), ...q.map(([x, z]) => V(x, 0, z))], false, 'centripetal');
+      const inner = mirrorZ([[0, -0.76], [0.3, -0.745], [0.48, -0.69], [0.555, -0.58], [0.585, -0.45], [0.625, -0.375], [0.675, -0.352]]);
+      const outer = mirrorZ([[0, -1.15], [0.3, -1.125], [0.5, -1.04], [0.625, -0.9], [0.7, -0.72], [0.738, -0.52], [0.725, -0.385]]);
+      const skin = (x, z) => { let lo = 0.78, hi = 1.02; for (let k = 0; k < 11; k++) { const y = (lo + hi) / 2; if (sdf(x, y, z) < 0) lo = y; else hi = y; } return hi; };
+      const NU = 120, NV = 16, base = 0.9, pos = [], idx = [], rim = [], lip = [], rows = [];
+      for (let i = 0; i <= NU; i++) {
+        const t = i / NU, a = inner.getPoint(t), o = outer.getPoint(t), along = (t - 0.5) * 2, back = 1 - smooth(0.35, 0.95, Math.abs(along));
+        const yo = skin(o.x, o.z), yi = lerp(0.898, 0.925, back), row = [];
+        for (let k = 0; k <= NV; k++) {
+          const v = Math.max(0, k - 2) / (NV - 2), x = lerp(a.x, o.x, v), z = lerp(a.z, o.z, v), hump = Math.pow(Math.sin(Math.PI * Math.pow(v, 0.8)), 0.7);
+          // long soft folds over the hood sticks, short puckers running in from the studs
+          const long = Math.sin(v * 11 + Math.sin(along * 5.3 + 1) * 1.6 + along * 2.2) * 0.0055, tuck = Math.sin(along * 34 + Math.sin(along * 9.1) * 2.5 + v * 2.4) * 0.0035 * smooth(0.35, 1, v);
+          let y = lerp(yi, yo + 0.005, v) + hump * (lerp(0.012, 0.034, back) + long) + (tuck + 0.0035) * smooth(0, 0.2, v);
+          y = Math.max(y, skin(x, z) + 0.004);
+          if (k < 2) y -= [0.055, 0.012][k]; // the front edge rolls over and hangs into the car
+          const p = V(x, y - base, z); if (k === 0) { p.x -= a.x * 0.02; p.z -= 0.012; }
+          pos.push(p.x, p.y, p.z); row.push(p);
+          if (i < NU && k < NV) { const q = i * (NV + 1) + k, w = q + NV + 1; idx.push(q, w, q + 1, w, w + 1, q + 1); }
+        }
+        rows.push(row); lip.push(row[0]); rim.push(row[NV]);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      if (g.attributes.normal.getY((NU / 2) * (NV + 1) + 8) < 0) { g.setIndex(idx.map((_, n) => idx[n - n % 3 + 2 - n % 3])); g.computeVertexNormals(); }
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+      add(g, m.leather, this.boot);
+      const ends = [rows[0], rows[NU]];
+      for (const e of [rim, lip, ...ends]) add(sweep(e, circle(0.0042, 6)), m.leather, this.boot, false);
+      for (const t of [0.03, 0.14, 0.26, 0.38, 0.5, 0.62, 0.74, 0.86, 0.97]) {
+        const st = add(new THREE.SphereGeometry(0.0075, 12, 6), m.chrome, this.boot, false); st.scale.y = 0.5; st.position.copy(rows[Math.round(t * NU)][NV - 2]).y += 0.002;
+      }
+      this.boot.position.y = base;
     }
-    this.boot.rotation.z = Math.PI / 2;
-    this.boot.position.set(0, 0.888, -1.16);
     // side windows
     this.windows = [];
     for (const s of [-1, 1]) {
@@ -1374,6 +1402,10 @@ export class Car {
   setPaint(p) {
     for (const mat of [this.mats.paint, this.mats.paintPlain]) {
       mat.color.set(p.hex);
+      // even fresh white enamel gives back little over half of the light: more
+      // than that burns out in the sun and takes the shape of the body with it
+      const peak = mat.color.r * 0.2126 + mat.color.g * 0.7152 + mat.color.b * 0.0722; // how pale, not how vivid
+      if (peak > 0.3) mat.color.multiplyScalar((0.3 + (peak - 0.3) * 0.5) / peak);
       mat.metalness = p.metal ? 0.5 : 0;
       mat.roughness = p.metal ? 0.46 : p.hex === '#0a0b0d' ? 0.12 : 0.2;
     }
@@ -1396,7 +1428,7 @@ export class Car {
     this.mats.hard.metalness = src.metal ? 0.5 : 0;
     this.mats.hard.roughness = src.metal ? 0.46 : 0.2;
   }
-  setWhitewall(on) { this.wallMat.color.set(on ? 0xd9d4c8 : 0x2b2724); this.wallMat.roughness = on ? 0.75 : 0.92; }
+  setWhitewall(on) { this.wallMat.color.set(on ? 0xbdb8ac : 0x2b2724); this.wallMat.roughness = on ? 0.75 : 0.92; }
   setRoof(mode) { this.target.roof = this.bareScreen ? 'open' : mode; }
   cycleRoof() {
     const order = ['open', 'soft', 'hard'];
@@ -1412,7 +1444,7 @@ export class Car {
     const bv = bs * smooth(0.3, 0.7, s.hard);
     this.well.visible = bv > 0.01;
     this.boot.visible = bv > 0.01;
-    this.boot.scale.set(Math.max(bv, 0.01), 1, Math.max(bv, 0.01));
+    this.boot.scale.set(1, Math.max(bv, 0.01), 1);
     const hy = s.hard;
     this.hardTop.visible = hy < 0.999;
     this.hardTop.position.set(0, hy * 1.6, -hy * 0.6);

@@ -120,8 +120,11 @@ export function patchPaint(mat, axles) {
         material.roughness = mix(material.roughness, 1.0, cavity); material.specularColor *= 1.0 - cavity;
         // pigment under lacquer has no surface of its own to shine: only the coat
         // mirrors. A second mirror below it is what makes enamel look like metal.
-        material.specularColor *= mix(0.2, 1.0, smoothstep(0.0, 0.3, metalness));
-        material.clearcoat *= (1.0 - clamp(vDmg * 1.5, 0.0, 1.0)) * (1.0 - primer);`);
+        material.specularColor *= mix(0.09, 1.0, smoothstep(0.0, 0.3, metalness));
+        material.clearcoat *= (1.0 - clamp(vDmg * 1.5, 0.0, 1.0)) * (1.0 - primer);`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        // film is exposed for the car: a pale one in full sun keeps its colour
+        reflectedLight.directDiffuse *= 1.0 - 0.38 * smoothstep(0.1, 0.4, dot(material.diffuseColor, vec3(0.2126, 0.7152, 0.0722)));`);
   });
 }
 
@@ -345,13 +348,13 @@ export function patchSurround(mat, paint) {
           // captured surroundings know only the shaded road right below
           { vec3 road = vec3(0.30, 0.27, 0.22) * uSunCol * max(uSunAt.y, 0.0) * smoothstep(0.1, -0.7, cn.y) * (0.5 - 0.5 * cn.y)
               * (1.0 - underCar(cp.xz + cn.xz * 1.1)) * (1.0 - smoothstep(0.35, 0.7, cp.y));
-            iblIrradiance += road * 1.1; radiance += road * 0.28; }` : ''}
+            iblIrradiance += road * 0.09; }` : ''}
           // the dashboard is lit by the sunny seats and floor in front of it
           if (cn.z < -0.3 && cp.y > 0.66 && cp.y < 0.93 && abs(cp.x) < 0.74 && cp.z > 0.05 && cp.z < 0.36) iblIrradiance *= 3.2;
           ${paint ? `// what a polished panel shows is the sharp picture in its top coat; the
           // soft glow of the pigment below only tints it
-          radiance = mix(vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), radiance, 0.55) * 0.95;
-          clearcoatRadiance *= 1.45;
+          radiance = mix(vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), radiance, 0.55) * 0.14;
+          clearcoatRadiance *= mix(1.67, 0.9, below); // the road in a door is never brighter than the road
           // the summer sky in a photographed bonnet is milky, not deep blue
           clearcoatRadiance = mix(clearcoatRadiance, mix(vec3(dot(clearcoatRadiance, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.03, 1.0, 0.96), clearcoatRadiance, 0.42), smoothstep(0.0, 0.3, rw.y));
           // the glossy dashboard looks back into the cabin: two lit seat backs with
@@ -363,12 +366,12 @@ export function patchSurround(mat, paint) {
               float lum = dot(iblIrradiance, vec3(0.2126, 0.7152, 0.0722)) * 0.42;
               vec3 inCar = mix(vec3(0.10), (uHide + 0.06) * (0.55 + 1.6 * smoothstep(0.35, 0.86, h.y)), seatIn) * lum;
               clearcoatRadiance = mix(clearcoatRadiance * 1.7, inCar * 0.95, smoothstep(top + 0.05, top - 0.03, h.y)); } }
-          iblIrradiance = mix(vec3(dot(iblIrradiance, vec3(0.2126, 0.7152, 0.0722))), iblIrradiance, 0.5) * 1.25;` : `// chrome in the photographs runs from near black to white: the captured
+          iblIrradiance = mix(vec3(dot(iblIrradiance, vec3(0.2126, 0.7152, 0.0722))), iblIrradiance, 0.5) * 1.25 * mix(0.42, 1.0, smoothstep(-0.45, 0.75, cn.y)); // a side sees dark ground, a shoulder the sky: that fall of light is the shape` : `// chrome in the photographs runs from near black to white: the captured
           // surroundings have less range than the real ones, so give it back
           float back = clamp(pow(max(dot(radiance, vec3(0.2126, 0.7152, 0.0722)), 1e-3) / 0.32, 0.45), 0.35, 1.9);
           // but the road in a bumper is never brighter than the road
           radiance *= mix(back, min(back, 1.0) * 0.6, below);
-          radiance = mix(radiance, vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.02, 1.0, 0.96), 0.55 * below);`}
+          radiance = mix(radiance, vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.02, 1.0, 0.96), 0.55 * max(below, smoothstep(0.0, 0.25, rw.y)));`}
         }`);
   });
 }
