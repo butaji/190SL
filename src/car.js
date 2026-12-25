@@ -17,6 +17,15 @@ import { buildDash, buildWheel } from './dash.js';
 import { Wreck } from './wreck.js';
 import { starGeometry, ringStar, ringGeometry, scriptGeometry, enamelBadge } from './emblems.js';
 
+// The only spotlights are the headlamps. Their lens throws most of the light
+// far down the road and little at the ground close by, so the lit patch fades in
+// from the bumper instead of burning white there.
+{
+  const at = 'light.color = spotLight.color * spotAttenuation;', chunk = THREE.ShaderChunk.lights_pars_begin;
+  if (!chunk.includes(at)) console.warn('headlamp profile: chunk has changed');
+  THREE.ShaderChunk.lights_pars_begin = chunk.replace(at, 'light.color = spotLight.color * pow( spotAttenuation, 6.0 ) * mix( 0.004, 1.0, pow( clamp( lightDistance / 26.0, 0.0, 1.0 ), 2.0 ) );');
+}
+
 // The body is modelled around its own origin; physics wants the centre of
 // mass (1.17 m behind the front axle) at the origin, so the body is shifted.
 export const SHIFT = -(AXLE_F - 1.17);
@@ -1153,7 +1162,7 @@ export class Car {
     this.beams = [];
     this.beamFx = headBeams();
     for (const s of [-1, 1]) {
-      const sl = new THREE.SpotLight(0xfff0d0, 0, 90, 0.375, 0.8, 1.4);
+      const sl = new THREE.SpotLight(0xfff0d0, 0, 110, 0.8, 1, 1.25);
       sl.position.set(0.585 * s, LAMP.head.y, 2.0);
       sl.target.position.set(0.585 * s + s * 1.2, 0, 25);
       fr.add(sl, sl.target);
@@ -1528,7 +1537,7 @@ export class Car {
     for (const g of this.gaugeFaces) g.emissiveIntensity = L * 0.42;
     this.radioDial.emissiveIntensity = L * 0.15;
     this.beams.forEach((beam,i) => {
-      beam.intensity = this.damage.detached.includes('front'+(i ? 1 : -1)) ? 0 : L*590;
+      beam.intensity = this.damage.detached.includes('front'+(i ? 1 : -1)) ? 0 : L*380;
     });
     this.fabricTime=(this.fabricTime||0)+dt;
     animateHair(this.driver, dt, d.speed, smooth(.7,1,Math.min(s.fold,s.hard)));

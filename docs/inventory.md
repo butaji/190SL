@@ -40,8 +40,11 @@ column "Real photo" is the honest target for each row.
 | Sailing boats, beach | no photograph from the road | not examined yet |
 | Souvenirs on the road | belongs to the game, not to 1957 | left as they are |
 | Stars | photographs were all taken by day | redone: many faint, few bright |
-| Sunset, moon, headlamp beams | the same | sunset looks right; the rest not examined yet |
-| Rain, dust, tyre smoke, skid marks, crash damage | moving effects, no still photograph | not examined yet |
+| Sunset | the same | looks right |
+| Headlamp beams | the same | redone: soft edge, light thrown down the road |
+| Moon | the same | not examined yet |
+| Rain, wet road, overcast light | no photograph in rain | redone: the road mirrors the trees and sky beside it |
+| Dust, tyre smoke, skid marks, crash damage | moving effects, no still photograph | not examined yet |
 | Sierra desert route | no photographs collected | good at a distance |
 
 ## Added after checking the list against the code
@@ -60,7 +63,7 @@ None of these has a score of its own yet, and most have not been examined up clo
 - **Coast:** beach sand, shore foam, parasols and towels
 - **Distance:** outer mountains beyond the map, flat pictures of far trees
 - **Sierra:** desert bunches, abandoned lookout, salt flats
-- **Weather:** rain on the glass and lens, wet road, haze
+- **Weather:** rain on the glass and lens, haze
 - **Damage:** dents, scratches, cracked windscreen, smashed lamps, steam,
   loose parts and debris
 - **Lens and screen:** flare, glare, dashboard instruments on screen, map,

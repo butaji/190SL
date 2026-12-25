@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, smooth, noise, fbm, rng, canvasTex } from './util.js';
 import { terrainMaterial, addWorldDetail, NOISE, FOLIAGE } from './pbr.js';
+import { probe } from './finish.js';
 import { buildGI, patchGI, patchAerial, SUN } from './gi.js';
 
 const SIZE = 3800, N = 720, CELL = SIZE / N, HALF = SIZE / 2;
@@ -139,11 +140,12 @@ function roadDetail(mat) {
   const key = mat.customProgramCacheKey;
   mat.onBeforeCompile = function (sh, renderer) {
     prev.call(this, sh, renderer);
+    sh.uniforms.tAround = probe.cube; sh.uniforms.uAround = probe.on; sh.uniforms.uAroundAt = probe.at;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aLat; varying float vLat;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n vLat = aLat;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vLat;\n' + BREAKUP_GLSL + FOLIAGE)
+      .replace('#include <common>', '#include <common>\nvarying float vLat; uniform samplerCube tAround; uniform float uAround; uniform vec3 uAroundAt;\n' + BREAKUP_GLSL + FOLIAGE)
       .replace('#include <lights_physical_fragment>', `
         {
           float tracks = exp(-pow((abs(vLat) - 1.2) / 0.35, 2.0)) + exp(-pow((abs(vLat) - 2.6) / 0.35, 2.0));
@@ -197,8 +199,29 @@ function roadDetail(mat) {
           diffuseColor.rgb = mix(diffuseColor.rgb, grit3, 0.92 * edge * (1.0 - paint));
           diffuseColor.rgb = mix(diffuseColor.rgb, straw(rq) * mix(vec3(0.9), peb, 0.75), 0.72 * max(ragged * 0.9, smoothstep(4.0, 4.7, abs(vLat) + 0.5 * (bkNoise(rq * 3.0) - 0.5))) * edge * (1.0 - paint));
           roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.8, tracks * (1.0 - edge));
+          // water darkens the stone and deepens its colour
+          if (wetness > 0.0) { film *= 1.0 - 0.85 * edge; diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.0 + 0.22 * wetness)) * (1.0 - 0.22 * wetness); }
         }
-        #include <lights_physical_fragment>`);
+        #include <lights_physical_fragment>`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        // A wet road is a rough mirror: trees, walls, sky and lit windows stand
+        // in it upside down, drawn out towards the eye by the ripples of the film.
+        // The picture is the one the car's paint already mirrors.
+        if (wetness * uAround > 0.0) {
+          vec3 eye = normalize(vGIW - cameraPosition), from = vGIW - uAroundAt, seen = vec3(0.0);
+          vec2 slope = (vec2(bkNoise(vGIW.xz * 3.1), bkNoise(vGIW.zx * 3.7 + 11.0)) - 0.5) * 0.035;
+          for (int k = 0; k < 6; k++) {
+            float lean = (float(k) - 2.0) * 0.042;
+            vec3 up = normalize(vec3(slope.x, 1.0, slope.y) + vec3(-eye.x, 0.0, -eye.z) * lean), d = reflect(eye, up);
+            d.y = max(d.y, 0.015);
+            // what stands beside the road is some sixteen metres off, not at infinity
+            float h = dot(from, d); d = from + d * (-h + sqrt(max(h * h - dot(from, from) + 256.0, 0.0)));
+            d.y = max(d.y, 0.9); // never the lit road itself
+            seen += textureLod(tAround, d, 1.5).rgb;
+          }
+          float face = clamp(-eye.y, 0.0, 1.0), mirror = 0.02 + 0.98 * pow(1.0 - face, 5.0);
+          reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, seen / 6.0 * mirror * 1.1, film);
+        }`);
   };
   mat.customProgramCacheKey = function () { return (key ? key.call(this) : 'road') + '+road'; };
   return mat;
@@ -489,8 +512,8 @@ export class World {
           diffuseColor.rgb *= 0.97 + 0.05*wear - 0.06*repairMask;
           roughnessFactor = clamp(texture2D(dRough,duv).r - .08 - .12*repairMask,.1,.96);
           float basin = texture2D(dMap, vDW.xz*0.043).g;
-          float film = wetness * (0.35 + 0.65*smoothstep(0.49,0.78,basin));
-          diffuseColor.rgb *= 1.0 - 0.50*film;
+          float film = wetness * (0.72 + 0.28*smoothstep(0.40,0.80,basin));
+          diffuseColor.rgb *= 1.0 - 0.42*film;
           roughnessFactor = mix(roughnessFactor,0.085,film);`)
         .replace('vec3 wn = normalize', 'tn.xy *= 1.0 - 0.94*film; vec3 wn = normalize');
     };

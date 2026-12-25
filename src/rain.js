@@ -37,6 +37,6 @@ export class Rain {
     this.lines.geometry.setDrawRange(0,2*Math.min(2700,Math.floor(detail*2600)));
     this.time.value += dt;
     this.lines.position.copy(focus);
-    this.lines.material.opacity = 0.24 - night * 0.16;
+    this.lines.material.opacity = 0.34 - night * 0.22;
   }
 }

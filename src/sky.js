@@ -219,7 +219,7 @@ export class DaySky {
     if (sunUp > 0.02) { this.sun.color.copy(lc); // In clear air the sun gives about five times the light of the whole sky.
       this.sun.intensity = SUN_FULL * sunUp * lerp(0.55, 1, smooth(0, 20, elev)); }
     else { this.sun.color.set(0x9fb4e0); this.sun.intensity = 1.5 * night; }
-    if (rain) this.sun.intensity *= 0.33;
+    if (rain) this.sun.intensity *= 0.12; // under cloud nearly all light comes from the whole sky
     // Shade is lit by the whole sky, its pale horizon and the sunlit land around,
     // not by the blue overhead alone. On six photographs of roads half in shade
     // it keeps a sixth of the sunlight, 0.84 of its red and 1.17 of its blue.
@@ -229,7 +229,7 @@ export class DaySky {
     const amb = sample(elev, 'amb');
     // Open shade on a clear day keeps 10 to 20 % of the sunlit brightness,
     // measured on shaded roads in street photographs of the Esterel.
-    this.hemi.intensity = (0.5 + 0.3 * smooth(4, 25, elev)) * amb * lerp(1, rain ? 1.4 : SKY_FILL, smooth(-6, 4, elev));
+    this.hemi.intensity = (0.5 + 0.3 * smooth(4, 25, elev)) * amb * lerp(1, rain ? 4.2 : SKY_FILL, smooth(-6, 4, elev));
     const fog = sample(elev, 'fog');
     this.scene.fog.density = rain ? 0.0032 : lerp(0.00135, 0.00095, smooth(0, 20, elev));
     this.scene.fog.color.copy(fog);
