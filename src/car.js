@@ -12,7 +12,7 @@ import { faceCanvas, TACH, SPEED } from './hud.js';
 import { modelOf, has } from './models.js';
 import { bodyGeometry, browGeometry, BROWS, sdf, mouthPoint, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
 import { headBeams } from './fx.js';
-import { patchPaint, patchLamp, patchChrome, patchLeather, patchSurround, makeTyreMaterial } from './finish.js';
+import { tailGlow, patchPaint, patchLamp, patchChrome, patchLeather, patchSurround, makeTyreMaterial } from './finish.js';
 import { buildDash, buildWheel } from './dash.js';
 import { Wreck } from './wreck.js';
 import { starGeometry, ringStar, ringGeometry, scriptGeometry, enamelBadge } from './emblems.js';
@@ -1534,6 +1534,7 @@ export class Car {
     this.mats.amber.emissiveIntensity = L * 1.2;
     this.mats.clearLens.emissiveIntensity = this.mats.turn.emissiveIntensity = L * 0.9;
     this.mats.tail.emissiveIntensity = L * 0.8 + d.brake * 3;
+    this.tailLamps?.forEach((o, i) => { if (i < 2) { const e = o.matrixWorld.elements; tailGlow.value[i].set(e[12], e[13], e[14], L * 0.35 + d.brake * 0.9); } });
     for (const g of this.gaugeFaces) g.emissiveIntensity = L * 0.42;
     this.radioDial.emissiveIntensity = L * 0.15;
     this.beams.forEach((beam,i) => {

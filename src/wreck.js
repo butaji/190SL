@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { canvasTex, rng, clamp } from './util.js';
+import { patchLamp } from './finish.js';
 import { LAMP } from './body.js';
 
 // Visible crash damage that is derived from the stored hits and the
 // damage state, so it comes back on reload (the hits are replayed through
 // Car.dent) and is cleared by Car.repair.
 //  - windscreen: spider cracks from front impacts, one star per blow
-//  - headlamps: a lens smashed by a blow near it goes dark and broken
+//  - headlamps: a blow near one knocks its glass out, down to teeth in the rim
 //  - bonnet: steam from a badly damaged engine
 //  - front wheels: wobble when a front wheel is bent
 
@@ -78,7 +79,7 @@ export class Wreck {
     this.glass.castShadow = false; this.glass.receiveShadow = false;
     this.glass.visible = false;
     this.glass.renderOrder = 3;
-    car.frame.add(this.glass);
+    car.cab.add(this.glass); // with the windscreen itself, which sits forward of the frame's origin
 
     // headlamps: a dark shattered lens replaces the clear one
     this.lenses = car.lampFront.map((g) => {
@@ -89,11 +90,28 @@ export class Wreck {
     this.lensOrig = this.lenses.map((l) => l?.material);
     const shard = crackCanvas(); shard.width = shard.height = 256;
     const sx = shard.getContext('2d');
-    sx.fillStyle = '#1b1e21'; sx.fillRect(0, 0, 256, 256);
-    drawStar(sx, 128, 128, 110, 77, 'rgba(8,9,10,0.9)', 'rgba(150,158,166,0.75)');
+    {
+      // the glass is out: a silvered bowl gone dusty, the bare bulb in its
+      // middle, and a crown of glass teeth still held by the rim
+      const bowl = sx.createRadialGradient(118, 108, 8, 128, 128, 128), R = rng(77);
+      for (const [t, c] of [[0, '#4a4844'], [0.16, '#8f8d87'], [0.42, '#b9b8b2'], [0.66, '#77766f'], [0.86, '#c4c4bf'], [1, '#3a3a38']]) bowl.addColorStop(t, c);
+      sx.fillStyle = bowl; sx.fillRect(0, 0, 256, 256);
+      const low = sx.createLinearGradient(0, 40, 0, 256); low.addColorStop(0, 'rgba(20,22,26,0.55)'); low.addColorStop(0.6, 'rgba(20,22,26,0)');
+      sx.fillStyle = low; sx.fillRect(0, 0, 256, 256);
+      sx.fillStyle = '#191817'; sx.beginPath(); sx.arc(128, 128, 21, 0, 7); sx.fill();
+      sx.fillStyle = '#6d6a62'; sx.beginPath(); sx.arc(128, 128, 14, 0, 7); sx.fill();
+      sx.fillStyle = '#e4e2da'; sx.beginPath(); sx.arc(124, 123, 5, 0, 7); sx.fill();
+      for (let a = 0; a < 6.28;) {
+        const w = 0.16 + R() * 0.34, deep = R() < 0.25 ? 0 : 16 + 58 * R() * R(), tip = a + w * (0.2 + 0.6 * R()), at = (g, r) => [128 + Math.cos(g) * r, 128 + Math.sin(g) * r];
+        sx.beginPath(); sx.moveTo(...at(a, 132)); sx.lineTo(...at(a, 121)); sx.lineTo(...at(tip, 121 - deep)); sx.lineTo(...at(a + w, 121)); sx.lineTo(...at(a + w, 132)); sx.closePath();
+        sx.fillStyle = `rgba(${R() < 0.5 ? '206,216,218' : '122,134,138'},0.62)`; sx.fill();
+        sx.strokeStyle = 'rgba(244,250,250,0.9)'; sx.lineWidth = 1.6; sx.stroke(); a += w;
+      }
+    }
     const shardTex = new THREE.CanvasTexture(shard);
     shardTex.colorSpace = THREE.SRGBColorSpace;
-    this.smashMat = new THREE.MeshStandardMaterial({ map: shardTex, color: 0xffffff, roughness: 0.2, metalness: 0.1 });
+    this.smashMat = new THREE.MeshStandardMaterial({ map: shardTex, color: 0xffffff, roughness: 0.28, metalness: 0.1 });
+    patchLamp(this.smashMat, 2.2);
     this.smashed = [false, false];
 
     // bonnet steam: world-space points, spawned from the bonnet

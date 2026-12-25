@@ -8,6 +8,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { clamp, lerp, smooth, noise, rng, canvasTex } from './util.js';
 import { coastZ, ROAD_W, HALF, PLACES } from './world.js';
 import { TEX, boxUV, detailMaterial, leafMaterial, barkMaterial, palmMaterial, tuftTexture, noiseTexture, NOISE } from './pbr.js';
+import { SUN } from './gi.js';
 import { placeScans } from './scans.js';
 
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), tmpE = new THREE.Euler();
@@ -336,7 +337,19 @@ function treeGeoms() {
 
 // The dark inside of a bush or cypress, seen between the leaf cards.
 let _foliage;
-const foliageMaterial = () => (_foliage ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+// the dark heart of a crown, seen between the leaves. At night it has to dim as
+// they do (see leafMaterial), or headlamps show it as pale patches.
+const foliageMaterial = () => {
+  if (_foliage) return _foliage;
+  _foliage = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  _foliage.onBeforeCompile = (sh) => {
+    sh.uniforms.leafSun = { value: SUN.dir }; sh.uniforms.leafSunCol = { value: SUN.col };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 leafSun, leafSunCol;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      reflectedLight.directDiffuse *= mix(0.055, 1.0, smoothstep(0.05, 0.4, leafSun.y) * smoothstep(0.4, 2.0, leafSunCol.g));`);
+  };
+  _foliage.customProgramCacheKey = () => 'crown-heart';
+  return _foliage;
+};
 
 export function buildScenery(world, scene) {
   const r = rng(1957);

@@ -144,6 +144,8 @@ export function patchChrome(mat) {
 // world to car, shared by every car material and refreshed each frame
 export const carFrame = { value: new THREE.Matrix4() };
 // the surroundings as captured, and where from: see reflections.js
+// the car's own tail lamps, for their red streaks in a wet road (w: how bright)
+export const tailGlow = { value: [new THREE.Vector4(0, -99, 0, 0), new THREE.Vector4(0, -99, 0, 0)] };
 export const probe = { cube: { value: null }, on: { value: 0 }, at: { value: new THREE.Vector3() } };
 
 // Three filters an environment before use, which leaves a mirror slightly out

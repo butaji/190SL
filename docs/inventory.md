@@ -44,7 +44,9 @@ column "Real photo" is the honest target for each row.
 | Headlamp beams | the same | redone: soft edge, light thrown down the road |
 | Moon | the same | not examined yet |
 | Rain, wet road, overcast light | no photograph in rain | redone: the road mirrors the trees and sky beside it |
-| Dust, tyre smoke, skid marks, crash damage | moving effects, no still photograph | not examined yet |
+| Dust, tyre smoke | moving effects, no still photograph | redone by eye: torn, turning clouds instead of round discs |
+| Crash damage | no photograph of a crashed one | broken headlamp and cracked windscreen redone by eye; dents and scratches looked at |
+| Skid marks | moving effect, no still photograph | not examined yet |
 | Sierra desert route | no photographs collected | good at a distance |
 
 ## Added after checking the list against the code

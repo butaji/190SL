@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, smooth, noise, fbm, rng, canvasTex } from './util.js';
 import { terrainMaterial, addWorldDetail, NOISE, FOLIAGE } from './pbr.js';
-import { probe } from './finish.js';
+import { probe, tailGlow } from './finish.js';
 import { buildGI, patchGI, patchAerial, SUN } from './gi.js';
 
 const SIZE = 3800, N = 720, CELL = SIZE / N, HALF = SIZE / 2;
@@ -140,12 +140,12 @@ function roadDetail(mat) {
   const key = mat.customProgramCacheKey;
   mat.onBeforeCompile = function (sh, renderer) {
     prev.call(this, sh, renderer);
-    sh.uniforms.tAround = probe.cube; sh.uniforms.uAround = probe.on; sh.uniforms.uAroundAt = probe.at;
+    sh.uniforms.tAround = probe.cube; sh.uniforms.uAround = probe.on; sh.uniforms.uAroundAt = probe.at; sh.uniforms.uTail = tailGlow;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aLat; varying float vLat;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n vLat = aLat;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vLat; uniform samplerCube tAround; uniform float uAround; uniform vec3 uAroundAt;\n' + BREAKUP_GLSL + FOLIAGE)
+      .replace('#include <common>', '#include <common>\nvarying float vLat; uniform samplerCube tAround; uniform float uAround; uniform vec3 uAroundAt; uniform vec4 uTail[2];\n' + BREAKUP_GLSL + FOLIAGE)
       .replace('#include <lights_physical_fragment>', `
         {
           float tracks = exp(-pow((abs(vLat) - 1.2) / 0.35, 2.0)) + exp(-pow((abs(vLat) - 2.6) / 0.35, 2.0));
@@ -221,6 +221,14 @@ function roadDetail(mat) {
           }
           float face = clamp(-eye.y, 0.0, 1.0), mirror = 0.02 + 0.98 * pow(1.0 - face, 5.0);
           reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, seen / 6.0 * mirror * 1.1, film);
+        }
+        // the tail lamps: a red streak below each, narrow and long
+        if (wetness * uTail[0].w > 0.0) for (int k = 0; k < 2; k++) {
+          vec3 to = uTail[k].xyz - vGIW, look = vGIW - cameraPosition; float far = length(to.xz) + 0.02, near = length(look.xz) + 0.02;
+          vec2 ahead = look.xz / near; float side = dot(to.xz, vec2(-ahead.y, ahead.x)) + 0.10 * (bkNoise(vGIW.xz * 7.0) - 0.5), on = dot(to.xz, ahead);
+          float rise = to.y / far - -look.y / near, wide = 0.055 + 0.05 * far;
+          float streak = exp(-side * side / (wide * wide)) * exp(-rise * rise / 0.3) * smoothstep(0.0, 0.15, on) / (1.0 + far);
+          reflectedLight.indirectSpecular += vec3(1.0, 0.045, 0.02) * uTail[k].w * streak * film * (0.6 + 0.8 * bkNoise(vGIW.xz * 19.0));
         }`);
   };
   mat.customProgramCacheKey = function () { return (key ? key.call(this) : 'road') + '+road'; };

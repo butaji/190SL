@@ -12,7 +12,7 @@ export class TyreEffects {
     this.cursor = 0;
     this.credit = 0;
     const g = new THREE.BufferGeometry();
-    for (const [name, n] of [['position',3], ['tint',3], ['size',1], ['opacity',1]]) {
+    for (const [name, n] of [['position',3], ['tint',3], ['size',1], ['opacity',1], ['kind',1]]) {
       g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(n * this.pool.length), n).setUsage(THREE.DynamicDrawUsage));
     }
     const mat = new THREE.ShaderMaterial({
@@ -20,21 +20,31 @@ export class TyreEffects {
       uniforms: { height: { value: 1 } },
       vertexShader: `
         attribute vec3 tint;
-        attribute float size, opacity;
+        attribute float size, opacity, kind;
         uniform float height;
-        varying vec4 colour;
+        varying vec4 colour; varying vec2 own;
         void main() {
+          own = vec2(kind, size);
           vec4 eye = modelViewMatrix * vec4(position, 1.0);
           gl_Position = projectionMatrix * eye;
           gl_PointSize = clamp(height * size * projectionMatrix[1][1] / max(0.5,-eye.z), 1.0, 140.0);
           colour = vec4(tint,opacity);
         }`,
       fragmentShader: `
-        varying vec4 colour;
+        varying vec4 colour; varying vec2 own;
+        float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+        float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
         void main() {
           vec2 xy = gl_PointCoord * 2.0 - 1.0;
-          float falloff = max(0.0,1.0-dot(xy,xy));
-          gl_FragColor = vec4(colour.rgb, colour.a * falloff * falloff);
+          // every puff is turned its own way and torn by its own eddies, more so
+          // as it spreads; its upper side catches the light
+          float a = own.x * 6.2832, c = cos(a), s = sin(a); vec2 q = mat2(c, s, -s, c) * xy + own.x * 40.0;
+          float eddy = n(q * 1.7) * 0.55 + n(q * 3.9 + 7.0) * 0.30 + n(q * 8.3 + 3.0) * 0.15;
+          float body = smoothstep(0.0, 0.75, 1.0 - dot(xy, xy) - 1.25 * (1.0 - eddy) * smoothstep(0.1, 0.6, own.y) + 0.35);
+          body *= pow(max(0.0, 1.0 - dot(xy, xy)), mix(1.8, 0.8, smoothstep(0.1, 0.7, own.y)));
+          gl_FragColor = vec4(colour.rgb * (0.80 + 0.34 * eddy - 0.13 * xy.y), colour.a * body);
+          #include <colorspace_fragment>
         }`,
     });
     this.cloud = new THREE.Points(g, mat);
@@ -61,7 +71,7 @@ export class TyreEffects {
       const back = v.vx * (Math.random() - 0.62) * 0.24;
       p.velocity.set(c*spread + s*back, 0.6 + Math.random() * 1.9, -s*spread + c*back);
       p.life = p.duration = (wet ? 0.44 : 0.82) * (0.6 + Math.random()*0.7);
-      p.steam = steam;
+      p.steam = steam; p.kind = Math.random();
       if (steam) {
         p.pos.set(v.x+s*1.28+0.28*c,v.y+0.81,v.z+c*1.28-0.28*s);
         p.velocity.set(spread*0.12+0.28,0.7+Math.random()*0.54,0.24);
@@ -81,6 +91,7 @@ export class TyreEffects {
       p.pos.addScaledVector(p.velocity,dt);
       attr.position.setXYZ(count,p.pos.x,p.pos.y,p.pos.z);
       attr.tint.setXYZ(count,light * (p.dust ? 0.76 : 0.89), light * (p.dust ? 0.54 : 0.96), light * (p.dust ? 0.31 : 1));
+      attr.kind.setX(count,p.kind);
       attr.size.setX(count,0.09 + t * (p.wet ? 0.67 : 1.12));
       attr.opacity.setX(count, (1 - t) * (p.steam ? 0.135 : p.wet ? 0.19 : 0.24));
       count++;
