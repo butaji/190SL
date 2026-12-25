@@ -120,6 +120,13 @@ export function patchPaint(mat, axles) {
         material.roughness = mix(material.roughness, 1.0, cavity); material.specularColor *= 1.0 - cavity;
         // pigment under lacquer has no surface of its own to shine: only the coat
         // mirrors. A second mirror below it is what makes enamel look like metal.
+        // metallic paint: every flake lies at its own slight angle and glints alone
+        if (metalness > 0.0) {
+          float flakeSeen = 1.0 - smoothstep(0.0004, 0.0011, px);
+          vec3 cell = floor(vDP * 1500.0);
+          vec3 tilt = vec3(fhash(cell), fhash(cell + 17.0), fhash(cell + 31.0)) - 0.5;
+          normal = normalize(normal + tilt * 0.09 * flakeSeen);
+        }
         material.specularColor *= mix(0.09, 1.0, smoothstep(0.0, 0.3, metalness));
         material.clearcoat *= (1.0 - clamp(vDmg * 1.5, 0.0, 1.0)) * (1.0 - primer);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -353,7 +360,7 @@ export function patchSurround(mat, paint) {
           if (cn.z < -0.3 && cp.y > 0.66 && cp.y < 0.93 && abs(cp.x) < 0.74 && cp.z > 0.05 && cp.z < 0.36) iblIrradiance *= 3.2;
           ${paint ? `// what a polished panel shows is the sharp picture in its top coat; the
           // soft glow of the pigment below only tints it
-          radiance = mix(vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), radiance, 0.55) * 0.14;
+          radiance = mix(vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), radiance, 0.55) * mix(0.14, 1.0, smoothstep(0.0, 0.3, metalness)); // flakes of metal do glow
           clearcoatRadiance *= mix(1.67, 0.9, below); // the road in a door is never brighter than the road
           // the summer sky in a photographed bonnet is milky, not deep blue
           clearcoatRadiance = mix(clearcoatRadiance, mix(vec3(dot(clearcoatRadiance, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.03, 1.0, 0.96), clearcoatRadiance, 0.42), smoothstep(0.0, 0.3, rw.y));
