@@ -171,13 +171,14 @@ function canvasWeave(windowRect) {
     x.putImageData(img, 0, 0);
     // seams
     x.strokeStyle = 'rgba(0,0,0,0.25)'; x.lineWidth = 3;
-    // over the hoop, and from its ends down and forward to the door
-    x.beginPath(); x.moveTo(0.012 * w, 0.365 * h); x.quadraticCurveTo(0.09 * w, 0.4 * h, 0.17 * w, 0.44 * h); x.lineTo(0.83 * w, 0.44 * h); x.quadraticCurveTo(0.91 * w, 0.4 * h, 0.988 * w, 0.365 * h); x.stroke();
+    // the quarter is a piece of its own: its seam leaves the end of the hoop and
+    // runs forward and up over the roof
+    x.beginPath(); x.moveTo(0.17 * w, 0.355 * h); x.bezierCurveTo(0.2 * w, 0.5 * h, 0.3 * w, 0.62 * h, 0.5 * w, 0.62 * h); x.bezierCurveTo(0.7 * w, 0.62 * h, 0.8 * w, 0.5 * h, 0.83 * w, 0.355 * h); x.stroke();
     if (windowRect) {
       const [u0, u1, v0, v1] = windowRect;
       x.fillStyle = '#0c0e10';
       x.beginPath();
-      x.roundRect(u0 * w, v0 * h, (u1 - u0) * w, (v1 - v0) * h, 24);
+      x.roundRect(u0 * w, v0 * h, (u1 - u0) * w, (v1 - v0) * h, 46);
       x.fill();
       x.strokeStyle = 'rgba(255,255,255,0.35)'; x.lineWidth = 4; x.stroke();
     }
@@ -231,8 +232,10 @@ const deck = (x, z) => { let y = 1.02; while (y > 0.8 && sdf(x, y - 0.052, z + 0
 const seat = (rows) => { const r = [1, 2, 3].map((k) => knots(rows, k)), out = rows.filter((q) => q[0] < 0.6); for (let i = 0; i <= 10; i++) { const s = 0.6 + i * 0.04, x = r[0](s), z = r[2](s); out.push([s, x, Math.max(deck(x, z), deck(x - 0.012, z)) + 0.004, z]); } return out; };
 const top = (mid, edge, rim = seat(edge)) => ({ my: knots(mid, 1), mz: knots(mid, 2), ex: knots(rim, 1), ey: knots(rim, 2), ez: knots(rim, 3) });
 const OPENING = [[0, 0.592, 1.24, -0.085], [0.12, 0.6, 1.257, -0.2], [0.34, 0.612, 1.256, -0.5], [0.42, 0.622, 1.232, -0.61], [0.48, 0.64, 1.165, -0.672], [0.54, 0.672, 1.05, -0.695], [0.6, 0.716, 0.9, -0.705]];
-// the canvas is stretched over a hoop behind the seats and falls straight from it
-const SOFT = top([[0, 1.315, 0], [0.12, 1.35, -0.17], [0.34, 1.366, -0.5], [0.5, 1.356, -0.84], [0.57, 1.322, -1.02], [0.62, 1.265, -1.115], [0.7, 1.17, -1.19], [0.85, 1.015, -1.31], [1, 0.86, -1.45]],
+// the canvas is stretched over a hoop behind the seats and falls straight from it.
+// The hoop was solved from both its ends in one photograph: 5 pixels off at most.
+const HOOP = 0.65;
+const SOFT = top([[0, 1.315, 0], [0.12, 1.35, -0.17], [0.34, 1.366, -0.5], [0.5, 1.362, -0.72], [0.6, 1.35, -0.89], [0.64, 1.341, -0.97], [HOOP, 1.339, -0.986], [0.66, 1.325, -0.999], [0.76, 1.189, -1.132], [0.88, 1.024, -1.291], [1, 0.86, -1.45]],
   [...OPENING, [0.72, 0.706, 0.9, -0.88], [0.84, 0.662, 0.898, -1.07], [0.93, 0.6, 0.892, -1.22], [1, 0.49, 0.885, -1.33]]);
 const HARD = top([[0, 1.318, 0], [0.12, 1.36, -0.17], [0.34, 1.382, -0.5], [0.48, 1.372, -0.76], [0.6, 1.332, -0.95], [0.7, 1.262, -1.07], [0.8, 1.155, -1.16], [0.9, 1.035, -1.24], [1, 0.875, -1.38]],
   [...OPENING, [0.72, 0.71, 0.892, -0.88], [0.84, 0.668, 0.888, -1.07], [0.93, 0.605, 0.878, -1.21], [1, 0.5, 0.868, -1.3]]);
@@ -475,9 +478,11 @@ export class Car {
       for (let i = 0; i <= 14; i++) { const x = s * lerp(RING * 0.9, G.a * 1.085, i / 14); run.push(V(x, G.y, Math.max(GZ(x), zF(x, G.y) - 0.004) + 0.01)); }
       // a blade: two bright faces meeting in a ridge, its flat top going back
       const barGeo = sweep(run, [[0.015, -0.02], [0.016, 0.002], [0.004, 0.017], [-0.004, 0.017], [-0.016, 0.002], [-0.015, -0.02]].flatMap(([y, z]) => [[-y, z], [-y, z]]), false, true);
-      const p = barGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, G.y + (p.getY(i) - G.y) * (1 - 0.6 * Math.abs(p.getX(i)) / (G.a * 1.085)));
+      const p = barGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, G.y + (p.getY(i) - G.y) * (1 - 0.34 * Math.abs(p.getX(i)) / (G.a * 1.085)));
       barGeo.computeVertexNormals();
       add(barGeo, m.chrome);
+      const tip = add(new RoundedBoxGeometry(0.009, 0.0215, 0.036, 2, 0.0035), m.chrome, b, false); // its end is closed
+      tip.position.copy(run.at(-1)).add(V(0, 0, -0.0025)); tip.rotation.y = Math.atan2(run.at(-1).z - run.at(-3).z, s * (run.at(-1).x - run.at(-3).x)) * -s;
     }
     const w = 0.0145, r = RING - w, H = front - G.z + DEEP;
     const star = add(mergeGeometries([starGeometry(r + w * 0.4, 0.021, 0.165).translate(0, 0, -0.012),
@@ -497,8 +502,8 @@ export class Car {
       for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; zf = Math.max(zf, zF(x + Math.cos(a) * (R + 0.012), y + Math.sin(a) * (R + 0.012))); }
       const g = new THREE.Group();
       g.position.set(x, y, zf + 0.004); g.rotation.y = Math.sign(x) * out; b.add(g);
-      const cup = new THREE.CylinderGeometry(R + 0.012, R + 0.014, 0.12, 40, 1, true); cup.rotateX(Math.PI / 2); cup.translate(0, 0, -0.06);
-      add(cup, m.chrome, g, false);
+      const lip = R < 0.06 ? 0.006 : 0.012, cup = new THREE.CylinderGeometry(R + lip, R + lip + 0.002, 0.12, 40, 1, true); cup.rotateX(Math.PI / 2); cup.translate(0, 0, -0.06);
+      add(cup, R < 0.06 ? m.rubber : m.chrome, g, false);
       // shallow bowl with the moulded pattern laid over it from the front
       const small = R < 0.06, pr = [];
       if (!small) for (let i = 0; i <= 6; i++) { const r = (i / 6) * R; pr.push(new THREE.Vector2(r, -0.008 * (r / R) ** 2)); }
@@ -581,8 +586,8 @@ export class Car {
       const pos = [], idx = [], N = 34, H = dir > 0 ? 0.124 : 0.132;
       for (let j = 0; j <= N; j++) {
         const v = clamp(-Math.cos(j / N * Math.PI) * 1.02, -1, 1), up = Math.max(0, v), dn = Math.max(0, -v);
-        const end = smooth(0.95, 1, Math.abs(v)), tip = j === 0 || j === N ? 1 : 0;
-        const w = 0.0265 - 0.0085 * up ** 1.4 - 0.003 * dn - 0.003 * end, f = 0.034 + 0.044 * up ** 1.7 + 0.016 * dn ** 1.6 - 0.008 * end, back = lerp(-0.03, f - 0.05, Math.max(up, dn * 0.6) ** 0.8);
+        const end = 1 - Math.sqrt(1 - clamp((Math.abs(v) - 0.86) / 0.14, 0, 1) ** 2), tip = j === 0 || j === N ? 1 : 0;
+        const w = 0.0265 - 0.0085 * up ** 1.4 - 0.003 * dn - 0.0085 * end, f = 0.034 + 0.044 * up ** 1.7 + 0.016 * dn ** 1.6 - 0.018 * end, back = lerp(-0.03, f - 0.05, Math.max(up, dn * 0.6) ** 0.8);
         const half = [[0, f + 0.0012], [w * 0.5, f + 0.0009], [w - 0.0075, f], [w - 0.0042, f - 0.0006], [w - 0.0012, f - 0.0034], [w, f - 0.008], [w * 1.03, lerp(f - 0.008, back, 0.4)], [w * 1.08, back]];
         for (const [x, z] of [...half.slice(1).reverse().map(([x, z]) => [-x, z]), ...half]) pos.push(x * (1 - 0.25 * tip), v * H, (tip ? lerp(back, z, 0.75) : z) * dir);
       }
@@ -669,12 +674,12 @@ export class Car {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vThin;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           { float px = -(modelViewMatrix * vec4(position, 1.0)).z * 0.0032 / projectionMatrix[1][1];
-            float wide = max(0.0027, px); vThin = min(1.0, 0.0027 / wide); transformed += normal * (wide - 0.0027); }`);
+            float wide = max(0.0025, px); vThin = min(1.0, 0.0025 / wide); transformed += normal * (wide - 0.0025); }`);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vThin;')
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vThin;');
     };
-    const faint = gapMat.clone(); faint.onBeforeCompile = gapMat.onBeforeCompile; faint.customProgramCacheKey = gapMat.customProgramCacheKey; faint.opacity = 0.5;
-    const line = (pts, closed = false) => add(sweep(pts, circle(0.0027, 7), closed), gapMat, b, false);
+    const faint = gapMat.clone(); faint.onBeforeCompile = gapMat.onBeforeCompile; faint.customProgramCacheKey = gapMat.customProgramCacheKey; faint.opacity = 0.4;
+    const line = (pts, closed = false) => add(sweep(pts, circle(0.0025, 7), closed), gapMat, b, false);
     // polygon with rounded corners (quadratic fillets), in any 2D frame
     const roundPoly = (P, r, closed, n = 8) => {
       const out = [], N = P.length;
@@ -799,23 +804,30 @@ export class Car {
     // side mirror
     const mirrorStart = b.children.length;
     const mir = new THREE.Group();
-    mir.position.set(0.735, 0.9, 0.62); b.add(mir);
-    const foot = V(0.725, yT(0.725, 0.62), 0.62);
+    mir.position.set(0.763, 0.962, 0.585); mir.rotation.y = 0.2; b.add(mir);
+    const foot = V(0.725, yT(0.725, 0.64), 0.64);
     const mountPlate = add(new THREE.SphereGeometry(1, 16, 8), m.chrome, b, false);
-    mountPlate.position.copy(foot); mountPlate.scale.set(0.025, 0.014, 0.038);
-    add(sweep([foot, V(0.728, 0.86, 0.62), V(0.735, 0.92, 0.635)], circle(0.008)), m.chrome);
-    const mh = add(new THREE.SphereGeometry(0.05, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), m.chrome, mir);
-    mh.rotation.x = Math.PI / 2; mh.scale.set(1, 0.55, 1); mh.position.set(0, 0.03, 0.01);
-    const sideGlass = add(new THREE.CircleGeometry(0.046, 40), m.chrome, mir, false);
-    sideGlass.position.set(0, 0.03, 0.009);
-    sideGlass.rotation.y = Math.PI;
+    mountPlate.position.copy(foot); mountPlate.scale.set(0.02, 0.012, 0.03);
+    add(sweep([foot, V(0.738, 0.915, 0.622), V(0.76, 0.957, 0.6)], circle(0.0055, 12)), m.chrome);
+    const joint = add(new THREE.SphereGeometry(0.0095, 16, 10), m.chrome, b, false); joint.position.set(0.76, 0.957, 0.603);
+    // an oblong head on a stalk: its back swells a little, its corners are round
+    const back = new THREE.SphereGeometry(1, 56, 20, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2);
+    { const p = back.attributes.position, sq = (q) => Math.sign(q) * Math.abs(q) ** 0.42;
+      for (let i = 0; i < p.count; i++) {
+        const z = p.getZ(i), q = Math.hypot(p.getX(i), p.getY(i)) || 1, c = p.getX(i) / q, d = p.getY(i) / q, r = Math.sqrt(1 - Math.max(0, z) ** 3.2);
+        p.setXYZ(i, sq(c) * r * 0.058, sq(d) * r * 0.035, z * 0.031 - 0.015);
+      }
+      back.computeVertexNormals(); }
+    add(back, m.chrome, mir);
+    const sideGlass = add(new THREE.PlaneGeometry(0.101, 0.056), m.chrome, mir, false);
+    sideGlass.position.z = -0.0155; sideGlass.rotation.y = Math.PI;
     // The driver's mirror looks down the left edge of the rear view.
-    const mirrorFace = new THREE.CircleGeometry(0.045, 40);
+    const mirrorFace = new THREE.PlaneGeometry(0.1, 0.055);
     const coords = mirrorFace.attributes.uv;
-    for (let i = 0; i < coords.count; i++) coords.setX(i, 0.035 + coords.getX(i)*0.25);
+    for (let i = 0; i < coords.count; i++) coords.setXY(i, 0.035 + coords.getX(i) * 0.25, 0.3 + coords.getY(i) * 0.4);
     this.sideMirror = add(mirrorFace, new THREE.MeshBasicMaterial({ color: 0xdde6e6 }), mir, false);
     this.sideMirror.rotation.y = Math.PI;
-    this.sideMirror.position.set(0, 0.03, 0.008);
+    this.sideMirror.position.z = -0.0165;
     this.sideMirror.visible = false;
     this.parts.mirror = b.children.slice(mirrorStart);
     // exhaust
@@ -828,7 +840,7 @@ export class Car {
 
     // silencer across the car under the boot floor
     const box = add(new THREE.CapsuleGeometry(0.075, 0.34, 6, 20).rotateZ(Math.PI / 2), m.steel, b, false);
-    box.scale.set(1, 0.7, 1.2); box.position.set(0.2, 0.275, -1.5);
+    box.scale.set(1, 0.7, 1.2); box.position.set(0.2, 0.255, -1.5);
 
     // chrome sill strip between the arches, and stone guards ahead of the rear wheels
     // polished sheet: it mirrors the road beside it, softened by years of grit
@@ -901,10 +913,11 @@ export class Car {
     const fr2 = [];
     for (let j = 0; j <= NV; j++) fr2.push(wsPt(-1, j / NV));
     // bright metal frame, with the black seal of the glass inside it
-    add(sweep(frame, rrect(0.026, 0.034, 10)), m.chrome);
-    add(sweep(fr2, rrect(0.026, 0.034, 10)), m.chrome);
+    // round in section: a flat face would mirror one patch of sky all along it
+    add(sweep(frame, circle(0.0145, 16, 0.95, 1.2)), m.chrome);
+    add(sweep(fr2, circle(0.0145, 16, 0.95, 1.2)), m.chrome);
     const bead = [...fr2, ...frame].map((p) => V(p.x * 0.976, p.y - (p.y > 1.21 ? 0.017 : 0), p.z - 0.006));
-    add(sweep(bead, rrect(0.012, 0.018, 6)), m.rubber, b, false);
+    add(sweep(bead, rrect(0.02, 0.022, 6)), m.rubber, b, false);
     const gasket = [];
     for (let i = 0; i <= NU; i++) {
       const p = wsPt(2 * i / NU - 1, 0);
@@ -952,10 +965,10 @@ export class Car {
     // on a chrome foot in the middle of the dash, steadied by a thin rod from the frame
     const barrel = (g, w) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * (1 - 0.27 * (p.getX(i) / w) ** 2)); g.computeVertexNormals(); return g; };
     const pill = (w, h, d) => { const g = new THREE.BoxGeometry(w, h, d, 24, 8, 4), p = g.attributes.position, r = 0.01; for (let i = 0; i < p.count; i++) { const q = [w, h, d].map((s, k) => { const v = p.getComponent(i, k); return clamp(v, r - s / 2, s / 2 - r); }), e = V(p.getX(i) - q[0], p.getY(i) - q[1], p.getZ(i) - q[2]); if (e.length()) e.setLength(r); p.setXYZ(i, q[0] + e.x, q[1] + e.y, q[2] + e.z); } return g; };
-    const rv = add(barrel(pill(0.178, 0.074, 0.02), 0.091), m.chrome, b, false);
+    const rv = add(barrel(pill(0.178, 0.074, 0.03).translate(0, 0, 0.007), 0.091), m.chrome, b, false);
     // turned to the driver, and tipped up a little: it shows the road behind
     rv.position.set(0.045, 1.033, 0.092); rv.rotation.set(0.09, -0.34, 0, 'YXZ');
-    const mirror = add(barrel(new THREE.PlaneGeometry(0.162, 0.06, 20, 1), 0.081), new THREE.MeshBasicMaterial({ color: 0xdde6e6 }), b, false);
+    const mirror = add(barrel(new THREE.PlaneGeometry(0.160, 0.057, 20, 1), 0.081), new THREE.MeshBasicMaterial({ color: 0xdde6e6 }), b, false);
     mirror.position.copy(V(0, 0, -0.0106).applyEuler(rv.rotation).add(rv.position));
     mirror.rotation.set(-0.09, Math.PI - 0.34, 0, 'YXZ');
     mirror.visible = false;
@@ -963,6 +976,15 @@ export class Car {
     // silvered glass for every other view, just behind the live picture
     const silver = add(mirror.geometry, m.silver, b, false);
     silver.position.copy(mirror.position); silver.position.z += 0.0004; silver.rotation.copy(mirror.rotation);
+    { // the bright bezel round the glass: straight ends, bowed long sides, tight corners
+      const W = 0.0838, H = 0.0322, half = (x) => H * (1 - 0.27 * (x / 0.091) ** 2), loop = [], C = 0.0045;
+      for (let i = 0; i <= 16; i++) { const x = lerp(-W + C, W - C, i / 16); loop.push(V(x, half(x), 0)); }
+      loop.push(V(W - C * 0.3, half(W) - C * 0.3, 0)); for (let i = 0; i <= 4; i++) loop.push(V(W, lerp(half(W) - C, C - half(W), i / 4), 0));
+      loop.push(V(W - C * 0.3, C * 0.3 - half(W), 0)); for (let i = 16; i >= 0; i--) { const x = lerp(-W + C, W - C, i / 16); loop.push(V(x, -half(x), 0)); }
+      loop.push(V(C * 0.3 - W, C * 0.3 - half(W), 0)); for (let i = 0; i <= 4; i++) loop.push(V(-W, lerp(C - half(W), half(W) - C, i / 4), 0));
+      loop.push(V(C * 0.3 - W, half(W) - C * 0.3, 0));
+      const rim = add(sweep(loop, circle(0.0037, 10), true, true), m.chrome, b, false);
+      rim.position.copy(V(0, 0, -0.0104).applyEuler(rv.rotation).add(rv.position)); rim.rotation.copy(rv.rotation); }
     { // the dark seam between the glass and its frame
       const seam = add(barrel(new THREE.PlaneGeometry(0.1655, 0.0635, 20, 1), 0.083), m.rubber, b, false);
       seam.position.copy(V(0, 0, -0.0101).applyEuler(rv.rotation).add(rv.position)); seam.rotation.copy(mirror.rotation); }
@@ -1160,13 +1182,13 @@ export class Car {
     // ---------- tops ----------
     b = cab;
     const softGeo = roofGeometry(SOFT);
-    const fitRearGlass = (geo, mat, parent, ...rects) => {
+    const fitRearGlass = (geo, mat, parent, round, ...rects) => {
       // Complementary masks keep the glass confined to the actual aperture.
       const mask = (inside, outside, rect) => new THREE.CanvasTexture(canvasTex(512, 512, (ctx,w,h) => {
         ctx.fillStyle = outside; ctx.fillRect(0, 0, w, h);
         const [x0,x1,y0,y1] = rect;
         ctx.fillStyle = inside;
-        ctx.beginPath(); ctx.roundRect(x0*w, y0*h, (x1-x0)*w, (y1-y0)*h, 24); ctx.fill();
+        ctx.beginPath(); ctx.roundRect(x0*w, y0*h, (x1-x0)*w, (y1-y0)*h, round); ctx.fill();
       }));
       const maps = rects.map((r) => ({ shell: mask('black', 'white', r), glass: mask('white', 'black', r) }));
       mat.alphaMap = maps[0].shell; mat.alphaTest = 0.5;
@@ -1180,13 +1202,13 @@ export class Car {
       glassMesh.renderOrder = 2; glassMesh.userData.maps = maps;
       return glassMesh;
     };
-    const opening = [0.3, 0.7, 0.1, 0.345];
+    const opening = [0.28, 0.72, 0.075, 0.29];
     m.soft.map = canvasWeave(opening);
     m.soft.bumpMap = m.soft.roughnessMap = null; m.soft.roughness = 0.97; // taut cloth: no hide grain
     this.softTop = add(softGeo, m.soft, b, false);
     // a single sheet would shade itself in blotches: a copy just inside it casts
     { const inner = add(softGeo, unseen, this.softTop); inner.scale.set(0.91, 1, 0.93); inner.position.set(0, -0.07, -0.05); inner.receiveShadow = false; inner.userData.caster = true; }
-    this.softPane = fitRearGlass(softGeo, m.soft, this.softTop, opening);
+    this.softPane = fitRearGlass(softGeo, m.soft, this.softTop, 46, opening);
     { // the bound edge of the cloth, and the studs that hold it: only when it is up
       shapeRoof(softGeo, 0, false);
       const { NS, NU } = softGeo.userData, row = NU + 1, at = (i, j) => V().fromBufferAttribute(softGeo.attributes.position, i * row + j), hem = this.softHem = new THREE.Group(), to = Math.round(NS * 0.6);
@@ -1194,6 +1216,26 @@ export class Car {
       for (const j of [0, NU]) add(sweep(Array.from({ length: to + 1 }, (_, i) => at(i, j)), circle(0.011, 8)), m.soft, hem, false);
       add(sweep(Array.from({ length: NU + 1 }, (_, j) => at(0, j).add(V(0, -0.002, 0.004))), circle(0.014, 8)), m.soft, hem, false);
       add(sweep([...Array.from({ length: NS - to + 1 }, (_, i) => at(to + i, 0)), ...Array.from({ length: NU - 1 }, (_, j) => at(NS, j + 1)), ...Array.from({ length: NS - to + 1 }, (_, i) => at(NS - i, NU))], circle(0.007, 6)), m.soft, hem, false);
+      { // over the hoop the cloth is folded into a lip that overhangs the rear
+        // panel; it ends in a chrome cap each side, and a seam runs on to the deck
+        const i = Math.round(NS * HOOP), hoop = Array.from({ length: NU + 1 }, (_, j) => at(i, j)), pos = [], idx = [];
+        let a = 0; while (hoop[a].y < 1.248) a++;
+        const over = hoop.slice(a, NU + 1 - a), lip = [[0.001, 0.04], [0.005, 0.018], [0.0075, 0], [0.006, -0.012], [-0.001, -0.017], [-0.012, -0.014], [-0.012, -0.004]];
+        over.forEach((q, j) => {
+          const n = V(q.x * 0.9, (q.y - 0.95) * 0.9, 0).normalize(), end = smooth(0, 3, Math.min(j, over.length - 1 - j));
+          for (const [up, back] of lip) pos.push(q.x + n.x * up * (0.6 + 0.4 * end), q.y + n.y * up * (0.6 + 0.4 * end), q.z + back * (0.5 + 0.5 * end));
+          if (j) for (let k = 0; k < lip.length - 1; k++) { const c = j * lip.length + k, d = c - lip.length; idx.push(d, d + 1, c, c, d + 1, c + 1); }
+        });
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2).fill(0.02), 2));
+        add(g, m.soft, hem);
+        for (const [e, side] of [[0, 1], [NU, -1]]) {
+          const seam = Array.from({ length: a + 1 }, (_, k) => hoop[e + side * k].clone().add(V(-side * 0.001, 0, 0)));
+          add(sweep(seam, circle(0.0022, 5)), m.rubber, hem, false);
+          const cap = add(new THREE.CapsuleGeometry(0.0085, 0.022, 4, 10).rotateX(Math.PI / 2), m.chrome, hem, false);
+          cap.position.copy(hoop[e + side * a]).add(V(-side * 0.004, 0.002, -0.004));
+        }
+      }
       const stud = [];
       for (const s of [0.63, 0.74, 0.87, 0.97]) for (const j of [0, NU]) { const i = Math.round(NS * s), p = at(i, j), q = at(i, j ? NU - 1 : 1); stud.push(p.lerp(q, 0.12).add(V(j ? 0.004 : -0.004, 0.004, -0.002))); }
       for (const j of [14, 20, 26]) stud.push(at(NS, j).lerp(at(NS - 1, j), 0.6).add(V(0, 0.005, -0.004)));
@@ -1203,7 +1245,7 @@ export class Car {
     this.hardTop = new THREE.Group();
     cab.add(this.hardTop);
     add(hardGeo, m.hard, this.hardTop);
-    this.hardPane = fitRearGlass(hardGeo, m.hard, this.hardTop, [0.37, 0.63, 0.12, 0.31], [0.27, 0.73, 0.09, 0.36]);
+    this.hardPane = fitRearGlass(hardGeo, m.hard, this.hardTop, 24, [0.37, 0.63, 0.12, 0.31], [0.27, 0.73, 0.09, 0.36]);
     this.hardWindow = this.hardPane.userData.maps;
     const { NS, NU: roofColumns } = hardGeo.userData;
     for (const j of [0, roofColumns]) {
@@ -1302,10 +1344,11 @@ export class Car {
     const beads = [0.215, 0.263, 0.283].map(r =>
       new THREE.TorusGeometry(r, 0.0014, 5, 72).rotateY(Math.PI / 2).translate(r > 0.27 ? 0.0755 : r > 0.23 ? 0.08 : 0.0765, 0, 0));
     const rim = lathe([[0.0, 0.03], [0.12, 0.046], [0.15, 0.05], [0.17, 0.066]].reverse(), 64);
-    const trim = lathe([[0.164, 0.058], [0.168, 0.071], [0.176, 0.082], [0.188, 0.087], [0.2, 0.085], [0.209, 0.0775]].reverse(), 80);
-    // painted dome hubcap with a chrome lip (as delivered, body colour)
-    const cap = lathe([[0.0, 0.118], [0.05, 0.1165], [0.08, 0.112], [0.101, 0.105]].reverse(), 80);
-    const lip = lathe([[0.1, 0.106], [0.104, 0.1055], [0.12, 0.099], [0.136, 0.091], [0.148, 0.08], [0.152, 0.07]].reverse(), 80);
+    // the ring round the rim is stepped: a wide band, a dark groove, a bright edge
+    const trim = lathe([[0.153, 0.06], [0.158, 0.074], [0.169, 0.083], [0.181, 0.082], [0.188, 0.073], [0.194, 0.075], [0.203, 0.0855], [0.21, 0.082], [0.213, 0.0775]].reverse(), 80);
+    // painted dome hubcap with a narrow chrome lip (as delivered, body colour)
+    const cap = lathe([[0.0, 0.118], [0.05, 0.1165], [0.08, 0.112], [0.1, 0.1055], [0.109, 0.101]].reverse(), 80);
+    const lip = lathe([[0.108, 0.102], [0.111, 0.1025], [0.122, 0.097], [0.133, 0.088], [0.138, 0.077], [0.14, 0.066]].reverse(), 80);
     const st = starGeometry(0.056, 0.007).rotateY(Math.PI / 2).translate(0.118, 0, 0);
     const ringStar = new THREE.TorusGeometry(0.057, 0.003, 6, 32); ringStar.rotateY(Math.PI / 2); ringStar.translate(0.121, 0, 0);
     this.wallMat = m.white.clone();

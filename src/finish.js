@@ -291,12 +291,12 @@ export const seatHide = { value: new THREE.Color(0x8e1c1c) };
 export function patchSurround(mat, paint) {
   mat.userData.surround = paint ? 'paint' : 'metal';
   patch(mat, (sh) => {
-    sh.uniforms.uCarInv = carFrame; sh.uniforms.uHide = seatHide; sh.uniforms.uSunAt = { value: SUN.dir };
+    sh.uniforms.uCarInv = carFrame; sh.uniforms.uHide = seatHide; sh.uniforms.uSunAt = { value: SUN.dir }; sh.uniforms.uSunCol = { value: SUN.col };
     sh.uniforms.tSharp = probe.cube; sh.uniforms.uSharp = probe.on; sh.uniforms.uProbe = probe.at;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <envmap_physical_pars_fragment>', mirrored)
       .replace('#include <common>', `#include <common>
-        uniform mat4 uCarInv; uniform samplerCube tSharp; uniform float uSharp; uniform vec3 uProbe, uHide, uSunAt;
+        uniform mat4 uCarInv; uniform samplerCube tSharp; uniform float uSharp; uniform vec3 uProbe, uHide, uSunAt, uSunCol;
         float roadH(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float roadN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(roadH(i), roadH(i + vec2(1, 0)), f.x), mix(roadH(i + vec2(0, 1)), roadH(i + vec2(1, 1)), f.x), f.y); }
@@ -340,7 +340,12 @@ export function patchSurround(mat, paint) {
             clearcoatRadiance *= mirrorSeen;
           #endif
           float low = underCar(cp.xz + cn.xz * 0.5) * (1.0 - smoothstep(0.1, 0.75, cp.y)) * (0.55 - 0.45 * cn.y);
-          iblIrradiance *= 1.0 - 0.75 * clamp(low, 0.0, 1.0);
+          iblIrradiance *= 1.0 - ${paint ? '0.40' : '0.75'} * clamp(low, 0.0, 1.0);
+          ${paint ? `// sunlit road round the car lights what faces down and outwards: the
+          // captured surroundings know only the shaded road right below
+          { vec3 road = vec3(0.30, 0.27, 0.22) * uSunCol * max(uSunAt.y, 0.0) * smoothstep(0.1, -0.7, cn.y) * (0.5 - 0.5 * cn.y)
+              * (1.0 - underCar(cp.xz + cn.xz * 1.1)) * (1.0 - smoothstep(0.35, 0.7, cp.y));
+            iblIrradiance += road * 1.1; radiance += road * 0.28; }` : ''}
           // the dashboard is lit by the sunny seats and floor in front of it
           if (cn.z < -0.3 && cp.y > 0.66 && cp.y < 0.93 && abs(cp.x) < 0.74 && cp.z > 0.05 && cp.z < 0.36) iblIrradiance *= 3.2;
           ${paint ? `// what a polished panel shows is the sharp picture in its top coat; the

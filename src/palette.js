@@ -13,7 +13,7 @@ export const PAINTS = [
   { code: 'DB 356', name: 'Light Blue Metallic', de: 'Hellblau-metallic', hex: '#4f7088', metal: true },
   { code: 'DB 180', name: 'Silver Grey Metallic', de: 'Silbergrau-metallic', hex: '#a6aaad', metal: true },
   { code: 'DB 190', name: 'Graphite Grey', de: 'Graphitgrau', hex: '#5f6368', metal: false },
-  { code: 'DB 534', name: 'Fire Engine Red', de: 'Feuerwehrrot', hex: '#d2170d', metal: false },
+  { code: 'DB 534', name: 'Fire Engine Red', de: 'Feuerwehrrot', hex: '#c81707', metal: false },
   { code: 'DB 543', name: 'Strawberry Red Metallic', de: 'Erdbeerrot-metallic', hex: '#8a1a24', metal: true },
   { code: 'DB 213', name: 'Pearl Green', de: 'Perlgrün', hex: '#a3b49c', metal: false },
   { code: 'DB 274', name: 'Light Green Metallic', de: 'Hellgrün-metallic', hex: '#8aa293', metal: true, special: true },
