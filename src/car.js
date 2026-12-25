@@ -707,7 +707,7 @@ export class Car {
     };
     // bonnet and boot lid outlines from the drawing's top view (x, z)
     const onTop = (P) => P.map(([x, z]) => V(x, yT(x, z) + 0.002, z));
-    line(onTop(dense(roundPoly([[-0.57, 0.66], [0.57, 0.66], [0.492, 1.65], [0.458, 1.99], [0.2, 2.087], [-0.2, 2.087], [-0.458, 1.99], [-0.492, 1.65]], 0.06, true), true)), true);
+    line(onTop(dense(roundPoly([[-0.57, 0.66], [0.57, 0.66], [0.492, 1.65], [0.456, 1.984], [0.3, 2.036], [0.2, 2.071], [0.1, 2.091], [-0.1, 2.091], [-0.2, 2.071], [-0.3, 2.036], [-0.456, 1.984], [-0.492, 1.65]], 0.06, true), true)), true);
     line(onTop(dense(roundPoly([[-0.575, -1.03], [0.575, -1.03], [0.495, -1.79], [0.22, -1.848], [-0.22, -1.848], [-0.495, -1.79]], 0.1, true), true)), true);
     for (const s of [-1, 1]) {
       // door: front and rear edges with a rounded bottom (side view, z / y)
@@ -743,7 +743,7 @@ export class Car {
     }
     // blue enamel roundel on the nose of the bonnet bulge
     {
-      const h = hitN(V(0, 5, 1.93), V(0, -1, 0)), badge = new THREE.Group();
+      const h = hitN(V(0, 5, 1.94), V(0, -1, 0)), badge = new THREE.Group();
       const disc = add(new THREE.CylinderGeometry(0.028, 0.029, 0.004, 40).rotateY(Math.PI / 2).rotateX(Math.PI / 2), new THREE.MeshPhysicalMaterial({ map: enamelBadge(), roughness: 0.3, metalness: 0.25, clearcoat: 1 }), badge, false);
       add(starGeometry(0.0158, 0.0028, 0.2), m.chrome, badge, false).position.z = 0.0021;
       add(new THREE.TorusGeometry(0.028, 0.0018, 6, 32), m.chrome, badge, false).position.z = 0.002;
@@ -882,7 +882,7 @@ export class Car {
     const wsPos = [], wsIdx = [], NU = 30, NV = 6;
     const wsPt = (u, v) => {
       const hw = lerp(0.665, 0.592, v);
-      const x = u * hw, y = lerp(0.978 - 0.092 * u * u - 0.036 * u ** 6, 1.315 - 0.03 * u * u - 0.055 * u ** 8, v);
+      const x = u * hw, y = lerp(0.957 - 0.071 * u * u - 0.036 * u ** 6, 1.315 - 0.03 * u * u - 0.055 * u ** 8, v);
       const z = lerp(0.3, 0.0, v) - 0.09 * Math.pow(Math.abs(u), 3);
       return V(x, y, z);
     };
@@ -915,10 +915,14 @@ export class Car {
     for (let j = 0; j <= NV; j++) fr2.push(wsPt(-1, j / NV));
     // bright metal frame, with the black seal of the glass inside it
     // round in section: a flat face would mirror one patch of sky all along it
-    add(sweep(frame, circle(0.0145, 16, 0.95, 1.2)), m.chrome);
-    add(sweep(fr2, circle(0.0145, 16, 0.95, 1.2)), m.chrome);
-    const bead = [...fr2, ...frame].map((p) => V(p.x * 0.976, p.y - (p.y > 1.21 ? 0.017 : 0), p.z - 0.006));
-    add(sweep(bead, rrect(0.02, 0.022, 6)), m.rubber, b, false);
+    // and slim, the seal beside it is as wide again
+    const out = (p) => V(p.x * 1.004, p.y + (p.y > 1.21 ? 0.003 : 0), p.z);
+    add(sweep(frame.map(out), circle(0.0108, 16, 1, 1.45)), m.chrome);
+    add(sweep(fr2.map(out), circle(0.0108, 16, 1, 1.45)), m.chrome);
+    const bead = [...fr2, ...frame].map((p) => V(p.x * 0.979, p.y - (p.y > 1.21 ? 0.0145 : 0), p.z - 0.001));
+    add(sweep(bead, rrect(0.021, 0.024, 6)), m.rubber, b, false);
+    // the thin bright lip that holds the seal
+    add(sweep([...fr2, ...frame].map((p) => V(p.x * 0.964, p.y - (p.y > 1.21 ? 0.0245 : 0), p.z + 0.004)), circle(0.0022, 6)), m.chrome, b, false);
     const gasket = [];
     for (let i = 0; i <= NU; i++) {
       const p = wsPt(2 * i / NU - 1, 0);
@@ -1204,7 +1208,7 @@ export class Car {
       glassMesh.renderOrder = 2; glassMesh.userData.maps = maps;
       return glassMesh;
     };
-    const opening = [0.28, 0.72, 0.075, 0.29];
+    const opening = [0.28, 0.72, 0.125, 0.292];
     m.soft.map = canvasWeave(opening);
     m.soft.bumpMap = m.soft.roughnessMap = null; m.soft.roughness = 0.97; // taut cloth: no hide grain
     this.softTop = add(softGeo, m.soft, b, false);

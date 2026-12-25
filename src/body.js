@@ -57,8 +57,8 @@ const look = (arr, z) => { const f = clamp((z - Z0) / DZ, 0, ZN - 1.001); const 
 // fitted to the CC BY 4.0 four-view drawing from getoutlines.com, scaled to
 // the 2.40 m wheelbase (and 1.74 m overall width), then corrected in height
 // against side and front photographs of a 1956 car with the wheels as scale
-const T_TOP = bake([[-2.07, 0.45], [-1.98, 0.572], [-1.91, 0.662], [-1.85, 0.716], [-1.75, 0.775], [-1.65, 0.82], [-1.53, 0.856], [-1.32, 0.901], [-1.1, 0.933], [-0.95, 0.94], [-0.6, 0.915], [-0.3, 0.892], [0.0, 0.888], [0.45, 0.887], [0.68, 0.887], [0.9, 0.88], [1.3, 0.846], [1.65, 0.812], [1.85, 0.78], [2.0, 0.74], [2.12, 0.715], [2.2, 0.65]]);
-const T_DOME = bake([[0.4, 0], [0.55, 0.038], [0.72, 0.044], [0.95, 0.03], [1.35, 0.014], [1.8, 0]]);
+const T_TOP = bake([[-2.07, 0.45], [-1.98, 0.572], [-1.91, 0.662], [-1.85, 0.716], [-1.75, 0.775], [-1.65, 0.82], [-1.53, 0.856], [-1.32, 0.901], [-1.1, 0.933], [-0.95, 0.934], [-0.6, 0.896], [-0.3, 0.889], [0.0, 0.888], [0.45, 0.887], [0.68, 0.887], [0.9, 0.88], [1.3, 0.846], [1.65, 0.812], [1.85, 0.78], [2.0, 0.74], [2.12, 0.715], [2.2, 0.65]]);
+const T_DOME = bake([[0.4, 0], [0.55, 0.02], [0.72, 0.022], [0.95, 0.017], [1.35, 0.01], [1.8, 0]]);
 const T_W = bake([[-2.051, 0.4], [-1.91, 0.6], [-1.676, 0.7], [-1.393, 0.76], [-1.0, 0.78], [-0.6, 0.785], [0.0, 0.79], [0.6, 0.8], [1.1, 0.785], [1.45, 0.755], [1.7, 0.7], [1.9, 0.6], [2.2, 0.48]]);
 const T_BOT = bake([[-1.97, 0.375], [-1.9, 0.335], [-1.72, 0.3], [-1.45, 0.27], [-1.2, 0.252], [-0.5, 0.246], [1.2, 0.246], [1.9, 0.255], [2.08, 0.285], [2.2, 0.36]]);
 // front fender pod: centre y, vertical radius, lateral radius
@@ -123,17 +123,18 @@ function hull(ax, y, z) {
   const we = w - 0.032 * smooth(0.6, 0.95, y) - 0.03 * smooth(0.42, 0.22, y);
   // crown, and the 190 SL hood power bulge
   // the boot is domed right across and stands above the rear wings
-  let yt = top - (0.05 + 0.115 * smooth(-0.7, -1.0, z) * smooth(-1.82, -1.4, z)) * xn * xn;
+  let yt = top - (0.05 + 0.115 * smooth(-0.62, -1.25, z) * smooth(-1.82, -1.4, z)) * xn * xn;
   // the door tops run straight from the screen to the rear wing
-  yt += 0.07 * smooth(-0.62, -0.3, z) * (1 - smooth(0.38, 0.85, z)) * Math.min(1, xn * xn);
+  yt += 0.07 * smooth(-0.9, -0.3, z) * (1 - smooth(0.38, 0.85, z)) * Math.min(1, xn * xn);
   // the bonnet is domed: its crown climbs to the foot of the screen while the
   // edges stay level with the wings
   yt += look(T_DOME, z) * Math.pow(Math.max(0, 1 - Math.pow(ax / 0.64, 2)), 1.2);
-  // the bulge tapers from 0.2 m at the scuttle to a rounded nose at 2.06 (top view)
-  const bz = smooth(0.75, 1.35, z) * (1 - smooth(1.9, 2.08, z));
-  const bw = lerp(0.2, 0.085, smooth(0.8, 2.0, z));
+  // the bulge tapers from 0.2 m at the scuttle and ends in a round nose just
+  // ahead of the badge, which lies on its slope
+  const bz = smooth(0.85, 1.55, z) * Math.pow(1 - smooth(1.72, 2.01, z), 0.7);
+  const bw = lerp(0.2, 0.135, smooth(0.8, 1.7, z)) * (1 - 0.25 * smooth(1.75, 2.0, z));
   // a soft-shouldered dome: a steep flank shows as a dent in the reflections
-  yt += 0.034 * bz * Math.exp(-Math.pow(ax / (bw * 1.12), 2.6));
+  yt += 0.038 * bz * Math.exp(-Math.pow(ax / (bw * 1.12), 2.6));
   let d = smax(ax - we, y - yt, 0.11);
   d = smax(d, bot - y, 0.12);
   // nose and tail in plan / elevation
