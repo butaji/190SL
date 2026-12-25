@@ -42,7 +42,7 @@ column "Real photo" is the honest target for each row.
 | Stars | photographs were all taken by day | redone: many faint, few bright |
 | Sunset | the same | looks right |
 | Headlamp beams | the same | redone: soft edge, light thrown down the road |
-| Moon | the same | not examined yet |
+| Moon | the same | redone: seas and highlands in place, half its former size |
 | Rain, wet road, overcast light | no photograph in rain | redone: the road mirrors the trees and sky beside it |
 | Dust, tyre smoke | moving effects, no still photograph | redone by eye: torn, turning clouds instead of round discs |
 | Crash damage | no photograph of a crashed one | broken headlamp and cracked windscreen redone by eye; dents and scratches looked at |
@@ -56,10 +56,10 @@ None of these has a score of its own yet, and most have not been examined up clo
   overriders at the rear, underside and shadow, glovebox, ashtray, pull knobs,
   frame of the soft top, the driver's scarf
 - **Road:** centre and edge lines, cracks and patches, loose stones
-- **Coast road:** stone parapet, dry-stone banks and their fallen ends
+- **Coast road:** stone parapet, dry-stone banks (rebuilt from photographs: field stones of every size with chips in the gaps) and their fallen ends
 - **Plants:** holm oaks, scanned shrubs and weeds, dark scrub on the slopes,
   bougainvillea, window-box flowers
-- **Stone:** scanned boulders, verge stones, rock formations in road cuts
+- **Stone:** scanned boulders (were blown out white in the sun, now weathered grey), verge stones, rock formations in road cuts
 - **Buildings:** villas, cottages, chimneys, gutters, doors, cellar grilles,
   bunting in the square
 - **Coast:** beach sand, shore foam, parasols and towels

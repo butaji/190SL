@@ -205,6 +205,53 @@ export function patchLamp(mat, gain) {
   });
 }
 
+// Tail lamp glass: one looks through it, bent by the ribs on its inner face, at
+// a silvered bowl with its bulb, dark side walls, and the moulded shelves that
+// part the colours. All in the lamp's own metres: x across, y up, z out.
+export function patchLens(mat, red) {
+  mat.userData.finishKey = 'lens' + red;
+  mat.customProgramCacheKey = () => 'lens' + red;
+  patch(mat, (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+      #ifndef USE_TANGENT
+      attribute vec4 tangent;
+      #endif
+      varying vec3 vAcross, vLens;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+      vAcross = (modelViewMatrix * vec4(tangent.xyz, 0.0)).xyz; vLens = vec3(uv, tangent.w);`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAcross, vLens;')
+      .replace('#include <map_fragment>', `
+      float inside = 0.5;
+      if (dot(vAcross, vAcross) > 0.1) {
+        vec3 X = normalize(vAcross), N0 = normalize(vNormal), Y = normalize(cross(N0, X)), Z = cross(X, Y), D = -normalize(vViewPosition);
+        vec3 p = vLens, d = vec3(dot(D, X), dot(D, Y), dot(D, Z)), n = vec3(dot(N0, X), 0.0, dot(N0, Z));
+        float px = length(fwidth(p.xy)), rib = 1.0 - smoothstep(0.0012, 0.004, px), ph = p.x / 0.0042 * 6.2832;
+        n.x += 0.22 * rib * sin(ph); n = normalize(n);
+        vec3 r = refract(d, n, 0.72); r.z = min(r.z, -0.22);
+        // which of the three glasses, and its shelf below and above
+        vec2 sec = p.y > 0.0061 ? vec2(0.0065, 0.074) : p.y > -0.0306 ? vec2(-0.0302, 0.0057) : vec2(-0.080, -0.031);
+        float c = (sec.x + sec.y) * 0.5, t = (p.z - 0.005) / -r.z;
+        vec2 q = p.xy + r.xy * t;
+        float w = 0.0325 - 0.024 * q.y, soft = 0.002 + px;
+        vec3 bowl = normalize(vec3(-(q.x) * 34.0, -(q.y - c) * 38.0, 1.0));
+        inside = 0.22 + 0.55 * smoothstep(0.35, 0.95, dot(bowl, normalize(vec3(0.25, 0.65, 0.7)))) + 0.30 * smoothstep(0.90, 0.99, dot(bowl, normalize(vec3(-0.45, -0.35, 0.8))));
+        inside = mix(inside, 0.09, smoothstep(w - soft, w + soft, abs(q.x)));
+        inside = mix(inside, 0.48, max(1.0 - smoothstep(sec.x - soft, sec.x + soft, q.y), smoothstep(sec.y - soft, sec.y + soft, q.y)));
+        // the bulb, standing out from the bowl
+        vec3 e = p - vec3(0.0, c, 0.021); float b = length(e - r * dot(e, r) / dot(r, r));
+        inside = mix(inside, 0.80 - 0.45 * smoothstep(0.002, 0.0085, b), 0.75 * (1.0 - smoothstep(0.0060, 0.0100 + px, b)));
+        // ribs gather light on one flank; the glass edge glows, with a dark join
+        inside *= 1.0 + 0.32 * rib * sin(ph + 1.1);
+        float rim = min(p.y - sec.x, sec.y - p.y);
+        inside = mix(inside, 0.95, 0.7 * (1.0 - smoothstep(0.0016, 0.0024 + px, rim))) * mix(0.35, 1.0, smoothstep(0.0, 0.0005 + px * 0.5, rim));
+      }
+      diffuseColor.rgb = ${red ? 'vec3(0.62 * inside, 0.030 * inside * inside, 0.026 * inside)' : 'vec3(0.50, 0.485, 0.46) * inside * (0.35 + 0.65 * inside)'};`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 0.35 + 1.3 * inside;')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      reflectedLight.indirectDiffuse *= ${red ? '2.60' : '1.60'};`);
+  });
+}
+
 export function patchSurround(mat, paint) {
   mat.userData.surround = paint ? 'paint' : 'metal';
   patch(mat, (sh) => {

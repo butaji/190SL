@@ -6,13 +6,13 @@ import { buildDriverFigure, buildPassengerFigure, animateHair } from './people.j
 // wheelbase 2.40 m, height 1.32 m with the top up).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { table, smooth, clamp, lerp, gauss, canvasTex, noise, rng } from './util.js';
 import { faceCanvas, TACH, SPEED } from './hud.js';
 import { modelOf, has } from './models.js';
 import { bodyGeometry, browGeometry, BROWS, sdf, mouthPoint, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
 import { headBeams } from './fx.js';
-import { tailGlow, patchPaint, patchLamp, patchChrome, patchSilver, patchLeather, patchSurround, makeTyreMaterial } from './finish.js';
+import { tailGlow, patchPaint, patchLamp, patchLens, patchChrome, patchSilver, patchLeather, patchSurround, makeTyreMaterial } from './finish.js';
 import { buildDash, buildWheel } from './dash.js';
 import { Wreck } from './wreck.js';
 import { starGeometry, ringStar, ringGeometry, scriptGeometry, enamelBadge } from './emblems.js';
@@ -148,20 +148,6 @@ function lampTexture(kind) {
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
-
-// upright ribs moulded inside the tail lamp glass, one every 5 mm
-let _ribs;
-function ribTexture() {
-  if (_ribs) return _ribs;
-  _ribs = new THREE.CanvasTexture(canvasTex(32, 4, (x, w, h) => {
-    const g = x.createLinearGradient(0, 0, w, 0);
-    g.addColorStop(0, '#bdbdbd'); g.addColorStop(0.3, '#dadada'); g.addColorStop(0.5, '#eeeeee'); g.addColorStop(0.75, '#d0d0d0'); g.addColorStop(1, '#bdbdbd');
-    x.fillStyle = g; x.fillRect(0, 0, w, h);
-  }));
-  _ribs.colorSpace = THREE.SRGBColorSpace; _ribs.wrapS = _ribs.wrapT = THREE.RepeatWrapping; _ribs.repeat.set(1 / 0.005, 1); _ribs.anisotropy = 8;
-  return _ribs;
-}
-
 
 function plateTexture(text) {
   const c = canvasTex(512, 112, (x, w, h) => {
@@ -330,9 +316,9 @@ export class Car {
       glass: new THREE.MeshPhysicalMaterial({ color: 0x20292a, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
       head: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.14, metalness: 0.62, map: lampTexture('head'), normalMap: fluteNormals(), normalScale: new THREE.Vector2(0.9, 0.9), emissive: 0xfff1d0, emissiveIntensity: 0 }),
       turn: new THREE.MeshStandardMaterial({ color: 0xd4d6d2, roughness: 0.16, metalness: 0.1, map: lampTexture('turn'), emissive: 0xffe2b0, emissiveIntensity: 0 }),
-      clearLens: new THREE.MeshStandardMaterial({ color: 0x7f827f, roughness: 0.12, metalness: 0.4, map: ribTexture(), emissive: 0xffe2b0, emissiveIntensity: 0 }),
+      clearLens: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.05, emissive: 0xffe2b0, emissiveIntensity: 0 }),
       amber: new THREE.MeshStandardMaterial({ color: 0xf3d9a8, roughness: 0.15, metalness: 0.6, emissive: 0xffb040, emissiveIntensity: 0 }),
-      tail: new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: 0xa50d0c, roughness: 0.06, map: ribTexture(), emissive: 0xff1a0a, emissiveIntensity: 0 }),
+      tail: new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: 0xffffff, roughness: 0.05, emissive: 0xff1a0a, emissiveIntensity: 0 }),
       soft: new THREE.MeshStandardMaterial({ color: 0xb9a582, roughness: 0.95, side: THREE.DoubleSide }),
       hard: new THREE.MeshPhysicalMaterial({ color: 0x0a0b0d, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.03, side: THREE.DoubleSide, alphaTest: 0.5 }),
       skin: new THREE.MeshStandardMaterial({ color: 0xd9a888, roughness: 0.65 }),
@@ -362,7 +348,7 @@ export class Car {
     this.mats.silver.userData.trim = this.mats.paint.userData.trim; patchSilver(this.mats.silver);
     patchLeather(this.mats.leather); patchLeather(this.mats.leatherDark);
     for (const k of ['paint', 'paintPlain', 'hard', 'chrome', 'brushed', 'darkChrome']) patchSurround(this.mats[k], k.startsWith('paint') || k === 'hard');
-    patchLamp(this.mats.head, 3.6); patchLamp(this.mats.turn, 1.3); patchLamp(this.mats.clearLens, 1.5); patchLamp(this.mats.tail, 3.0);
+    patchLamp(this.mats.head, 3.6); patchLamp(this.mats.turn, 1.3); patchLens(this.mats.clearLens, false); patchLens(this.mats.tail, true);
     this.mats.tyre = makeTyreMaterial();
     this.damage = intact();
     this.state = { roof: 'open', fold: 1, hard: 1, win: 0, lights: 0, brake: 0, steer: 0, spin: 0 };
@@ -571,7 +557,7 @@ export class Car {
           sh[i ? 'lineTo' : 'moveTo'](x, 0.004 + t * ky);
         }
         sh.closePath();
-        const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 4 });
+        const geo = toCreasedNormals(new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 4 }), 0.7);
         const o = add(geo, mat, tg, cast); o.position.z = z; return o;
       };
       slab(0.0015, 0.012, 0.004, m.rubber, -0.03);
@@ -581,12 +567,15 @@ export class Car {
       // the glass bulges out of its frame, one curve through all three colours;
       // the caps carry the curve on and close it
       const glass = (y0, y1, mat, cap = 0) => {
-        const g = new THREE.PlaneGeometry(2, 1, 16, 14), p = g.attributes.position, uv = g.attributes.uv;
+        const g = new THREE.PlaneGeometry(2, 1, 28, 14), ax = new Float32Array(29 * 15 * 4), p = g.attributes.position, uv = g.attributes.uv;
         for (let i = 0; i < p.count; i++) {
           const u = p.getX(i), v = p.getY(i) + 0.5, y = lerp(y0, y1, v), k = cap > 0 ? v : cap < 0 ? 1 - v : 0;
           const x = (cap ? lerp(half(cap > 0 ? y0 : y1), 0.027, k * k) : half(y)) * u;
-          p.setXYZ(i, x, y, 0.002 + (cap ? 0.049 : 0.046) * (1 - Math.abs(u) ** 5) ** 0.5 * Math.sqrt(Math.max(0, 1 - k * k))); uv.setXY(i, x, y);
+          // two faces meeting in a crease down the middle, rounded off at the sides
+          const z = 0.002 + (cap ? 0.049 : 0.046) * (1 - Math.abs(u) ** 6) ** 0.5 * (1 - 0.24 * Math.abs(u)) * Math.sqrt(Math.max(0, 1 - k * k));
+          p.setXYZ(i, x, y, z); uv.setXY(i, x, y); ax.set([1, 0, 0, z], i * 4);
         }
+        if (!cap) g.setAttribute('tangent', new THREE.BufferAttribute(ax, 4)); // which way is across, for looking into the lamp
         g.computeVertexNormals(); add(g, mat, tg, false);
       };
       glass(0.0065, 0.074, m.tail); glass(-0.0302, 0.0057, m.clearLens); glass(-0.080, -0.031, m.tail);
@@ -652,8 +641,10 @@ export class Car {
           for (const [bx, w] of [[0.462, 0.034], [0.437, 0.012]]) { const seam = add(new RoundedBoxGeometry(w, 0.114, 0.074, 3, 0.012), m.chrome, b, false); seam.position.set(bx * s, y, -1.9935); }
         }
         { // licence-plate lamp on the inner face (from July 1957)
-          const pl = add(new THREE.BoxGeometry(0.03, 0.05, 0.06), m.chrome, b, false);
-          pl.position.set(x - s * 0.036, yc + 0.06, zb + 0.022); this.variant(pl, (h) => h.guardLamps);
+          // an oval moulded onto the horn, its little window facing the plate
+          const shell = add(new THREE.CapsuleGeometry(0.017, 0.032, 6, 18).scale(0.62, 1, 1), m.chrome, b, false), eye = add(new THREE.CapsuleGeometry(0.0105, 0.026, 5, 14).scale(0.4, 1, 1), m.clearLens, b, false);
+          shell.position.set(x - s * 0.021, yc + 0.055, zb + 0.012); eye.position.set(x - s * 0.0295, yc + 0.055, zb + 0.012);
+          for (const o of [shell, eye]) { o.rotation.x = 0.12; this.variant(o, (h) => h.guardLamps); }
         }
       }
       this.parts[front ? 'front' : 'rear'] = b.children.slice(first);
@@ -691,6 +682,7 @@ export class Car {
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vThin;')
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vThin;');
     };
+    const faint = gapMat.clone(); faint.onBeforeCompile = gapMat.onBeforeCompile; faint.customProgramCacheKey = gapMat.customProgramCacheKey; faint.opacity = 0.5;
     const line = (pts, closed = false) => add(sweep(pts, circle(0.0027, 7), closed), gapMat, b, false);
     // polygon with rounded corners (quadratic fillets), in any 2D frame
     const roundPoly = (P, r, closed, n = 8) => {
@@ -724,6 +716,10 @@ export class Car {
       // door: front and rear edges with a rounded bottom (side view, z / y)
       const dp = dense(roundPoly([[0.6, 0.875], [0.655, 0.85], [0.724, 0.785], [0.756, 0.6], [0.758, 0.345], [-0.235, 0.345], [-0.335, 0.6], [-0.35, 0.86]], 0.1, false), false, 0.025);
       line(dp.filter(([z, y]) => { const x = xS(y, z); return x !== 0.86 && x > 0.6; }).map(([z, y]) => V(s * (xS(y, z) + 0.002), y, z)));
+      // the sill: joints in its cover, and round plugs over the jacking points
+      { const on = (z, y) => V(s * (xS(y, z) + 0.0015), y, z), soft = (pts, closed) => add(sweep(pts, circle(0.0014, 6), closed), faint, b, false);
+        for (const z of [-0.2, 0.566]) soft(Array.from({ length: 5 }, (_, i) => on(z, 0.263 + i * 0.019)));
+        for (const z of [-0.383, 0.652]) soft(Array.from({ length: 28 }, (_, i) => on(z + 0.024 * Math.cos(i / 28 * 6.2832), 0.29 + 0.024 * Math.sin(i / 28 * 6.2832))), true); }
       // and on over the shoulder to the cockpit
       for (const z of [0.6, -0.35]) {
         const over = [];

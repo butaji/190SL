@@ -66,7 +66,7 @@ export async function loadScans(renderer) {
           mat[key] = new THREE.MeshStandardMaterial({ map, normalMap, roughness: m.roughness ?? 0.86, metalness: 0 });
           // bring every scan to the same pale Provence limestone
           const mean = MEAN[key] || [0.25, 0.21, 0.18];
-          mat[key].color.setRGB(0.68 / mean[0], 0.62 / mean[1], 0.53 / mean[2]);
+          mat[key].color.setRGB(0.40 / mean[0], 0.365 / mean[1], 0.31 / mean[2]);
         }
       } catch (e) { /* texture missing: that set is skipped */ }
     }));
@@ -227,7 +227,7 @@ function place(world, scene, detailMeshes, rocks) {
       sc.set(it.s * sj, it.s * (0.85 + rnd() * 0.3), it.s * (0.9 + rnd() * 0.2));
       mesh.setMatrixAt(i, m.compose(pt, q, sc));
       if (kind === 'shrub' || kind === 'weed') c.setRGB(it.col[0], it.col[1], it.col[2]);
-      else c.set(it.col);
+      else { c.set(it.col); if (PORPHYRY.includes(it.col)) c.multiplyScalar(1.7); } // weathered limestone is a mid grey; the red stones keep their own shade
       mesh.setColorAt(i, c);
     });
     mesh.castShadow = key.startsWith('boulder');

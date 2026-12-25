@@ -145,15 +145,24 @@ export class DaySky {
     this.stars.frustumCulled = false;
     scene.add(this.stars);
     // moon
-    const mc = document.createElement('canvas'); mc.width = mc.height = 128;
-    const x = mc.getContext('2d');
-    const g = x.createRadialGradient(64, 64, 20, 64, 64, 64);
-    g.addColorStop(0, 'rgba(255,250,235,1)'); g.addColorStop(0.42, 'rgba(250,244,225,1)'); g.addColorStop(0.47, 'rgba(220,220,255,0.25)'); g.addColorStop(1, 'rgba(200,210,255,0)');
-    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
-    x.fillStyle = 'rgba(190,185,170,0.35)';
-    for (const [cx, cy, rr] of [[52, 50, 9], [74, 70, 12], [60, 80, 6], [78, 48, 5]]) { x.beginPath(); x.arc(cx, cy, rr, 0, 7); x.fill(); }
+    // full, with the seas where they are seen from the north, and Tycho's rays
+    const mc = document.createElement('canvas'); mc.width = mc.height = 256;
+    const x = mc.getContext('2d'), R = 60, blot = (cx, cy, r, c, a) => { const g = x.createRadialGradient(128 + cx * R, 128 + cy * R, 0, 128 + cx * R, 128 + cy * R, r * R); g.addColorStop(0, `rgba(${c},${a})`); g.addColorStop(0.62, `rgba(${c},${a * 0.8})`); g.addColorStop(1, `rgba(${c},0)`); x.fillStyle = g; x.fillRect(0, 0, 256, 256); };
+    x.save(); x.beginPath(); x.arc(128, 128, R, 0, 7); x.clip();
+    x.fillStyle = '#d9d5c8'; x.fillRect(0, 0, 256, 256);
+    for (const [a, b, r] of [[-0.62, -0.12, 0.42], [-0.5, 0.18, 0.3], [-0.3, -0.5, 0.36], [0.2, -0.42, 0.24], [0.38, -0.14, 0.28], [0.62, 0.08, 0.2], [0.5, 0.28, 0.17], [0.78, -0.3, 0.13], [-0.22, 0.38, 0.26], [-0.52, 0.42, 0.16], [0.02, -0.82, 0.16]]) blot(a, b, r, '116,116,116', 0.42);
+    blot(-0.12, 0.7, 0.2, '250,248,240', 0.75); blot(-0.33, -0.16, 0.1, '240,238,230', 0.6);
+    { // ragged shores and a mottled ground: many small spots, dark near the seas, pale elsewhere
+      const h = (n) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
+      for (let i = 0; i < 260; i++) { const a = h(i) * 6.283, d = Math.sqrt(h(i + 500)), u = Math.cos(a) * d, v = Math.sin(a) * d;
+        const sea = Math.min(Math.hypot(u + 0.5, v + 0.05) - 0.42, Math.hypot(u - 0.4, v + 0.15) - 0.34, Math.hypot(u + 0.25, v + 0.45) - 0.3);
+        blot(u, v, 0.05 + 0.09 * h(i + 900), sea < 0.06 ? '112,112,113' : v > 0.3 ? '238,235,226' : '205,201,190', sea < 0.06 ? 0.26 : 0.22); } }
+    x.restore();
+    { // a breath of glow in the air around it
+      x.globalCompositeOperation = 'destination-over'; const g = x.createRadialGradient(128, 128, R * 0.9, 128, 128, 126);
+      g.addColorStop(0, 'rgba(205,215,245,0.10)'); g.addColorStop(0.3, 'rgba(200,210,245,0.03)'); g.addColorStop(1, 'rgba(200,210,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); }
     this.moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(mc), transparent: true, depthWrite: false, fog: false, opacity: 0 }));
-    this.moon.scale.setScalar(900);
+    this.moon.scale.setScalar(480); this.moon.material.map.colorSpace = THREE.SRGBColorSpace;
     scene.add(this.moon);
 
     // environment for reflections

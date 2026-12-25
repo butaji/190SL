@@ -605,7 +605,7 @@ export function palmMaterial() {
     sh.uniforms.tNoise = { value: noiseTexture() };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPalm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPalm = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPalm;' + NOISE).replace('#include <map_fragment>', `
-      { float a = atan(vPalm.z, vPalm.x) * 0.15915, px = length(fwidth(vPalm)) * 13.0; vec2 q = vec2(a * 13.0, vPalm.y * 10.0);
+      { float a = atan(vPalm.z, vPalm.x) * 0.15915, px = length(fwidth(vPalm)) * 17.0; vec2 q = vec2(a * 14.0, vPalm.y * 22.0); // scars are wider than they are tall
         q += 0.7 * (vec2(pbN(vPalm.xy * 2.2 + vPalm.z), pbN(vPalm.zy * 2.2 + 9.0)) - 0.5) + 0.5 * (vec2(pbN(vPalm.xy * 8.0), pbN(vPalm.zy * 8.0 + 9.0)) - 0.5);
         vec2 d = vec2(q.x + q.y * 0.5, q.x - q.y * 0.5), f = fract(d), e = min(f, 1.0 - f); vec2 id = floor(d);
         // the scar of one frond: a worn cushion, its lower lip catching the light,
@@ -614,7 +614,7 @@ export function palmMaterial() {
         float h = fract(sin(dot(vec2(id.x - id.y, mod(id.x + id.y, 13.0)), vec2(12.99, 78.23))) * 43758.5);
         float fibre = pbN(vec2(a * 80.0, vPalm.y * 16.0)), far = smoothstep(0.3, 1.0, px), boss = smoothstep(6.6, 7.0, vPalm.y);
         float shade = mix((0.60 + 0.48 * furrow) * (1.0 - 0.30 * up) * (0.80 + 0.36 * h) * (0.68 + 0.6 * fibre), 0.86, far);
-        diffuseColor.rgb *= shade * (0.62 + 0.66 * pbN(vPalm.xy * 1.7 + vPalm.z)) * mix(vec3(1.0), vec3(1.05, 0.78, 0.5), boss); }`);
+        diffuseColor.rgb *= shade * (0.62 + 0.66 * pbN(vPalm.xy * 1.7 + vPalm.z)) * mix(vec3(0.90, 0.98, 1.06), vec3(1.05, 0.78, 0.5), boss); }`);
   };
   m.customProgramCacheKey = () => 'palm';
   return m;

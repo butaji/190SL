@@ -205,7 +205,7 @@ function treeGeoms() {
     // sunlit outer cards on each tier's shell, fewer darker cards inside for depth
     const outer = bl.map((b) => ({ at: shell(b.c, b.r, [0.72, 1.06]), n: lite ? 74 : 152 }));   // tufts close to a round shell; fewer and larger on small machines
     const inner = bl.map((b) => ({ at: shell(b.c, b.r, [0.15, 0.85]), n: lite ? 12 : 17 }));
-    T.pine = { parts: [wood, [cards(outer, 0, lite ? 0.88 : 0.61, 0, 0x4e5139, 5, 1.5), cards(inner, 0, 1.2, 0, 0x454833, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
+    T.pine = { parts: [wood, [cards(outer, 0, lite ? 0.88 : 0.61, 0, 0x484e39, 5, 1.5), cards(inner, 0, 1.2, 0, 0x404533, 9, 1.5)]], mats: ['bark', 'leaf'], r: 0.45 };
   }
   // olive
   {
@@ -273,7 +273,7 @@ function treeGeoms() {
   // garrigue scrub
   {
     const s = lumpy(new THREE.IcosahedronGeometry(0.9, 1).scale(1, 0.6, 1).translate(0, 0.35, 0), 0.3, 1.8, 1);
-    T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x434b29), 0, 0.8), 0.02, 0.8)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x4e5135, 17)]], mats: ['core', 'leaf'], r: 0 };
+    T.bush = { parts: [[shrink(canopyAO(colorize(clean(s), 0x434b29), 0, 0.8), 0.02, 0.8)], [cards([{ c: [0, 0.4, 0], r: [1.0, 0.62, 1.0] }], 70, 0.5, 3, 0x464a32, 17)]], mats: ['core', 'leaf'], r: 0 };
     T.shrub = T.bush;
   }
   // Canary date palm, the tree of every Riviera promenade: fifty arching
@@ -1235,7 +1235,7 @@ function buildGroundCover(world, scene, inst, r, slopeAt, houses, detailMeshes, 
     const y = world.heightRaw(it.x, it.z) - it.s * 0.35;
     m.setMatrixAt(i, tmpM.compose(tmpP.set(it.x, y, it.z), tmpQ, tmpS.set(it.s * (1 + r() * 0.6), it.s * (0.55 + r() * 0.3), it.s * (1 + r() * 0.5))));
     if (!world.desert && coastZ(it.x) - it.z < 330) m.setColorAt(i, cc.setRGB(0.78, 0.61, 0.47));
-    else if (it.ledge) m.setColorAt(i, cc.setRGB(0.73,0.7,0.63));
+    else m.setColorAt(i, it.ledge ? cc.setRGB(0.48, 0.46, 0.42) : cc.setRGB(0.36, 0.35, 0.33)); // weathered: a mid grey, never white in the sun
     world.addObstacle && it.s > 0.9 && world.addObstacle({ x: it.x, z: it.z, r: it.s * 0.8 });
   }, true);
 }
@@ -1721,42 +1721,51 @@ function signTexture(name) {
   return t;
 }
 
-// Undressed limestone laid without mortar: rounded blocks of uneven size with
-// dark gaps between them. One tile is 2.2 m square and repeats.
-// Provencal dry-stone walling, 2.4 m by 1.6 m, laid stone by stone in uneven
-// courses: every block has its own size, tone, tilt and broken face.
+// Provencal dry-stone walling, 2.4 m by 1.6 m: field stones of every size, the
+// big ones laid first and the gaps between them pinned with ever smaller chips.
 function dryStone() {
-  const NX = lite ? 512 : 1024, NY = lite ? 340 : 680, TW = 2.4, TH = 1.6, q = rng(2203);
-  const courses = []; let y0 = 0;
-  while (y0 < TH - 0.09) {
-    let h = 0.10 + 0.13 * q() ** 1.4; if (TH - y0 - h < 0.10) h = TH - y0;
-    const row = []; let x0 = 0; const shift = q() * TW;
-    while (x0 < TW - 0.1) {
-      let w = h * (0.9 + 1.9 * q()); if (TW - x0 - w < 0.12) w = TW - x0;
-      // now and then two thin stones share the height of one
-      const split = h > 0.16 && q() < 0.28 ? 0.35 + 0.3 * q() : 0;
-      const one = (a, b) => ({ x: x0 + w / 2, y: y0 + h * (a + b) / 2, w: w / 2, h: h * (b - a) / 2, tone: 0.80 + 0.20 * q(), warm: q(), tx: (q() - 0.5) * 0.5, ty: (q() - 0.5) * 0.5, deep: q() * 0.12, turn: (q() - 0.5) * 0.22, seed: q() * 50 });
-      row.push(...(split ? [one(0, split), one(split, 1)] : [one(0, 1)])); x0 += w;
-    }
-    courses.push({ y0, h, shift, row }); y0 += h;
+  const NX = lite ? 512 : 1024, NY = lite ? 340 : 680, TW = 2.4, TH = 1.6, WIDE = 1.55, UW = TW / WIDE, q = rng(2203);
+  const wrap = (d, n) => d - n * Math.round(d / n), stones = [];
+  for (let t = 0; t < 5200; t++) {
+    const rr = lerp(0.150, 0.022, (t / 5200) ** 0.42) * (0.85 + 0.3 * q()), u = q() * UW, v = q() * TH;
+    if (stones.some((o) => Math.hypot(wrap(u - o.u, UW), wrap(v - o.v, TH)) < rr * 0.96 + o.r * 0.90)) continue;
+    stones.push({ u, v, r: rr, tone: 0.74 + 0.30 * q(), warm: q(), tx: (q() - 0.5) * 0.30, ty: (q() - 0.5) * 0.30, deep: rr < 0.05 ? 0.010 + 0.012 * q() : 0.010 * q(), seed: q() * 50 });
   }
+  // many blocks are not round but long, stepped or wedge-shaped: two or three
+  // neighbouring cells make one stone
+  for (const o of stones) o.g = o;
+  for (const o of stones) if (o.r > 0.04 && o.r < 0.115 && o.seed < 34) {
+    const host = stones.filter((p) => p !== o && p.g === p && p.r > 0.05 && !p.full && Math.hypot(wrap(o.u - p.u, UW), wrap(o.v - p.v, TH)) < (o.r + p.r) * 1.12)
+      .sort((a, b) => Math.abs(wrap(o.v - a.v, TH)) - Math.abs(wrap(o.v - b.v, TH)))[0];
+    if (host && !stones.some((p) => p.g === o && p !== o)) { o.g = host; host.full = host.half; host.half = true; }
+  }
+  // noise that meets itself at the edges of the tile
+  const tiled = (x, y, fx, fy, o) => {
+    const bx = clamp((x - TW * 0.92) / (TW * 0.08), 0, 1), by = clamp((y - TH * 0.92) / (TH * 0.08), 0, 1), n = (a, b) => noise(a * fx + o, b * fy);
+    const row = (b) => (bx > 0 ? lerp(n(x, b), n(x - TW, b), bx) : n(x, b)); return by > 0 ? lerp(row(y), row(y - TH), by) : row(y);
+  };
+  const CX = 30, CY = 20, near = Array.from({ length: CX * CY }, (_, c) => {
+    const u = (c % CX + 0.5) / CX * UW, v = (Math.floor(c / CX) + 0.5) / CY * TH;
+    return stones.map((o) => ({ o, k: Math.hypot(wrap(u - o.u, UW), wrap(v - o.v, TH)) - o.r })).sort((a, b) => a.k - b.k).slice(0, 9).map((a) => a.o);
+  });
   const H = new Float32Array(NX * NY), who = new Array(NX * NY);
   for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) {
-    const X = x / NX * TW, Y = y / NY * TH, wave = 0.016 * Math.sin(X / TW * 12.566 + 1) + 0.010 * Math.sin(X / TW * 31.416), Yw = (Y + wave + TH) % TH;
-    const c = courses.find((c) => Yw < c.y0 + c.h) || courses.at(-1), Xw = (X + c.shift) % TW;
-    let best = -1, stone = c.row[0];
-    for (const s of c.row) {
-      const ragged = 0.013 * (noise(Xw * 17 + s.seed, Yw * 17) - 0.2) + 0.006 * (noise(Xw * 60, Yw * 60 + s.seed) - 0.5);
-      const dx = Xw - s.x + (Yw - s.y) * s.turn, dy = Yw - s.y - (Xw - s.x) * s.turn, r = Math.min(s.w, s.h) * 0.42;
-      // distance inside a block with rounded corners, less half a joint
-      const ax = Math.abs(dx) - s.w + r, ay = Math.abs(dy) - s.h + r;
-      const d = r - Math.hypot(Math.max(ax, 0), Math.max(ay, 0)) - Math.min(Math.max(ax, ay), 0) - 0.003 + ragged;
-      if (d > best) { best = d; stone = s; }
+    const X = x / NX * TW, Y = y / NY * TH;
+    const u = (X + 0.011 * tiled(X, Y, 9, 9, 0) + 0.004 * tiled(X, Y, 34, 34, 5)) / WIDE, v = Y + 0.011 * tiled(X, Y, 9, 9, 20) + 0.004 * tiled(X, Y, 34, 34, 25);
+    const list = near[Math.min(CY - 1, Math.floor(Y / TH * CY)) * CX + Math.min(CX - 1, Math.floor(X / TW * CX))];
+    let a = null, pa = 9, da, db;
+    for (const o of list) { const du = wrap(u - o.u, UW), dv = wrap(v - o.v, TH), p = du * du + dv * dv - o.r * o.r; if (p < pa) { pa = p; a = o; da = du; db = dv; } }
+    // straight joints between neighbours; the corners knocked off
+    const cell = a; let edge = (a.r * 1.75 - Math.hypot(da, db)) * 0.8; a = a.g;
+    for (const o of list) if (o.g !== a.g) {
+      const du = wrap(u - o.u, UW), dv = wrap(v - o.v, TH), gap = Math.hypot(wrap(cell.u - o.u, UW), wrap(cell.v - o.v, TH)), e = (du * du + dv * dv - o.r * o.r - pa) / (2 * gap);
+      edge = edge < e - 0.02 ? edge : e < edge - 0.02 ? e : Math.min(edge, e) - (0.02 - Math.abs(edge - e)) ** 2 / 0.08;
     }
-    const i = y * NX + x; who[i] = stone;
-    const face = clamp(best / 0.022, 0, 1), round = 1 - (1 - face) ** 2;
-    const chip = noise(Xw * 26 + stone.seed, Yw * 38) * 0.5 + noise(Xw * 80, Yw * 80 + stone.seed) * 0.25;
-    H[i] = round * (0.030 - 0.10 * stone.deep + (Xw - stone.x) * stone.tx * 0.12 + (Yw - stone.y) * stone.ty * 0.12 + 0.010 * chip);
+    da = wrap(u - a.u, UW); db = wrap(v - a.v, TH); const i = y * NX + x; who[i] = a; edge = Math.min(edge, 0.06) - 0.0022;
+    const face = clamp(edge / Math.min(0.020, a.r * 0.40), 0, 1), round = Math.sqrt(1 - (1 - face) ** 2);
+    // a broken face: a few flat planes and a fine tooth
+    const plane = Math.abs(noise(da * 8 + a.seed, db * 10)) * 0.016 + Math.abs(noise(da * 24, db * 30 + a.seed)) * 0.0048 + noise(da * 80 + a.seed, db * 90) * 0.0011;
+    H[i] = round * Math.max(0.017, 0.034 - a.deep + clamp(da * a.tx + db * a.ty, -0.014, 0.014) + plane);
   }
   const at = (x, y) => H[((y + NY) % NY) * NX + (x + NX) % NX], step = TW / NX;
   const tex = (fill, srgb) => {
@@ -1764,15 +1773,16 @@ function dryStone() {
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = lite ? 4 : 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
   };
   const map = tex((d, o, x, y) => {
-    const s = who[y * NX + x], h = at(x, y), open = smooth(0.0, 0.013, h), X = x / NX, Y = y / NY;
-    const vein = 0.86 + 0.28 * noise(X * 30 + s.seed, Y * 46), grit = 0.93 + 0.14 * q();
-    // pale crusts of lichen and darker weathering, over limestone from grey to honey
-    const crust = smooth(0.62, 0.74, noise(X * 19 + 7, Y * 13 + 3)) * open * 0.35, k = (0.58 + 0.42 * open) * s.tone * vein * grit;
-    const w = s.warm * s.warm;
-    d[o] = Math.min(255, lerp(196 + 14 * w, 214, crust) * k); d[o + 1] = Math.min(255, lerp(188 - 2 * w, 212, crust) * k); d[o + 2] = Math.min(255, lerp(174 - 34 * w, 190, crust) * k); d[o + 3] = 255;
+    const s = who[y * NX + x], h = at(x, y), open = smooth(0.0, 0.020, h), X = x / NX * TW, Y = y / NY * TH;
+    // calm pale faces: a slow stain, rust where water stood, grey crusts, a few hairline cracks
+    const stain = tiled(X, Y, 5, 7, s.seed), rust = smooth(0.35, 0.8, tiled(X, Y, 4, 5, 60 + s.seed)) * s.warm * 0.7, crust = smooth(0.45, 0.75, tiled(X, Y, 16, 16, 90)) * 0.30;
+    const crack = 1 - 0.30 * (1 - smooth(0, 0.022, Math.abs(tiled(X, Y, 5, 4, 33 + s.seed)))) * (s.seed > 32 ? 1 : 0);
+    const low = Math.min(at(x - 5, y), at(x + 5, y), at(x, y - 5), at(x, y + 5)), k = (0.40 + 0.60 * open) * (0.86 + 0.14 * smooth(0, 0.022, low)) * s.tone * (1 + 0.09 * stain + 0.06 * tiled(X, Y, 28, 36, 70)) * crack * (0.95 + 0.10 * q());
+    const w = s.warm ** 3;
+    d[o] = Math.min(255, lerp(200 + 10 * w + 8 * rust, 186, crust) * k); d[o + 1] = Math.min(255, lerp(191 - 8 * w - 22 * rust, 183, crust) * k); d[o + 2] = Math.min(255, lerp(177 - 34 * w - 52 * rust, 172, crust) * k); d[o + 3] = 255;
   }, true);
   const bump = tex((d, o, x, y) => {
-    const gx = (at(x - 1, y) - at(x + 1, y)) / (2 * step) * 0.9 + (q() - 0.5) * 0.22, gy = (at(x, y - 1) - at(x, y + 1)) / (2 * step) * 0.9 + (q() - 0.5) * 0.22, l = Math.hypot(gx, gy, 1);
+    const gx = (at(x - 1, y) - at(x + 1, y)) / (2 * step) * 0.8 + (q() - 0.5) * 0.16, gy = (at(x, y - 1) - at(x, y + 1)) / (2 * step) * 0.8 + (q() - 0.5) * 0.16, l = Math.hypot(gx, gy, 1);
     d[o] = 127.5 + 127.5 * gx / l; d[o + 1] = 127.5 - 127.5 * gy / l; d[o + 2] = 127.5 + 127.5 / l; d[o + 3] = 255;
   });
   const m = new THREE.MeshStandardMaterial({ map, normalMap: bump, normalScale: new THREE.Vector2(0.65, 0.65), vertexColors: true, roughness: 0.96 });
