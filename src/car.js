@@ -707,7 +707,7 @@ export class Car {
     };
     // bonnet and boot lid outlines from the drawing's top view (x, z)
     const onTop = (P) => P.map(([x, z]) => V(x, yT(x, z) + 0.002, z));
-    line(onTop(dense(roundPoly([[-0.57, 0.66], [0.57, 0.66], [0.49, 1.65], [0.43, 1.935], [0.2, 2.06], [-0.2, 2.06], [-0.43, 1.935], [-0.49, 1.65]], 0.075, true), true)), true);
+    line(onTop(dense(roundPoly([[-0.57, 0.66], [0.57, 0.66], [0.492, 1.65], [0.458, 1.99], [0.2, 2.087], [-0.2, 2.087], [-0.458, 1.99], [-0.492, 1.65]], 0.06, true), true)), true);
     line(onTop(dense(roundPoly([[-0.575, -1.03], [0.575, -1.03], [0.495, -1.79], [0.22, -1.848], [-0.22, -1.848], [-0.495, -1.79]], 0.1, true), true)), true);
     for (const s of [-1, 1]) {
       // door: front and rear edges with a rounded bottom (side view, z / y)
@@ -1054,13 +1054,13 @@ export class Car {
       const edge = (x, v) => { x = Math.abs(x); const r = v > (v0 + v1) / 2 ? r1 : r0, a = x - PW + r, c = Math.max(v - v1, v0 - v) + r; return Math.max(0, r - Math.hypot(Math.max(a, 0), Math.max(c, 0)) - Math.min(Math.max(a, c), 0)); };
       const B = 11, N = 34, cols = [], pos = [], ix = [], seams = Array.from({ length: 6 }, () => []);
       for (let i = 0; i < B; i++) cols.push([-1, Math.sin((1 - i / B) * Math.PI / 2)]);
-      for (let i = 0; i <= 40; i++) cols.push([0, -MID + i * PLEAT / 8]);
+      for (let i = 0; i <= 40; i++) cols.push([0, -MID + (Math.floor(i / 8) + [0, 0.035, 0.12, 0.28, 0.5, 0.72, 0.88, 0.965][i % 8]) * PLEAT]);
       for (let i = 1; i <= B; i++) cols.push([1, Math.sin(i / B * Math.PI / 2)]);
       for (let j = 0; j <= N; j++) {
         const v = lerp(v0, v1, 0.5 - 0.5 * Math.cos(j / N * Math.PI)), h = half(v);
         cols.forEach(([side, t], i) => {
           const x = side ? side * lerp(MID, h, t) : t, seam = side ? 9 : Math.abs(((t + MID) / PLEAT + 0.5) % 1 - 0.5) * PLEAT;
-          const e = edge(x, v), groove = side ? 0 : 0.0052 * Math.exp(-seam / 0.0052) * Math.min(1, e / 0.02);
+          const e = edge(x, v), groove = (side ? 0.0065 * Math.exp(-Math.abs(x - side * MID) / 0.006) : 0.0085 * Math.exp(-seam / 0.0075)) * Math.min(1, e / 0.025);
           // the borders are firmer than the pleats: a very slight step down
           const p = place(x, v, e, groove + (side ? 0 : 0.002)); pos.push(p.x, p.y, p.z);
           if (!side && (i - B) % 8 === 0) seams[(i - B) / 8].push(p);
@@ -1083,16 +1083,17 @@ export class Car {
       for (let j = 1; j < rings.length; j++) for (let i = 1; i <= n; i++) { const c = j * (n + 1) + i, d = c - n - 1; ix.push(d - 1, d, c - 1, d, c, c - 1); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
     };
-    const stitch = (pad, to) => { for (const line of pad.geometry.userData.seams) add(sweep(line.slice(1, -1), circle(0.0009, 4)), m.leatherDark, to, false); };
+    const stitch = (pad, to) => { for (const line of pad.geometry.userData.seams) add(sweep(line.slice(1, -1), circle(0.0017, 5)), m.leatherDark, to, false); };
     const R1 = 0.095;
-    const cushEdge = (v) => 0.142 + 0.088 * smooth(-0.2, 0.36, v);
-    const cushTop = padding(-0.215, 0.385, R1, R1, 0.056, (x, v, e, g) => V(x, cushEdge(v) + 0.052 * (1 - Math.exp(-e / 0.05)) - g, v));
+    // the front stands high under the thighs; behind them the piping sweeps down
+    const cushEdge = (v) => 0.138 + 0.078 * smooth(-0.1, 0.17, v) + 0.024 * smooth(0.1, 0.36, v);
+    const cushTop = padding(-0.215, 0.385, R1, R1, 0.064, (x, v, e, g) => V(x, cushEdge(v) + 0.04 * (1 - Math.exp(-e / 0.036)) + 0.009 * smooth(0.02, 0.2, e) - g - 0.005 * Math.exp(-(((v - 0.05 - 0.05 * x * x) / 0.013) ** 2)) * smooth(0.05, 0.14, e), v));
     facing(cushTop, V(0, 1, 0));
     const cushRing = cushTop.userData.ring.map(([x, v]) => V(x, cushEdge(v), v));
     const cushSide = band([0, 0.12, 0.4, 0.7, 1].map((t) => cushRing.map((p) => { const k = 1 + 0.035 * Math.sin(t * Math.PI) - 0.05 * t; return V(p.x * k, lerp(p.y, 0.02, t), 0.085 + (p.z - 0.085) * k); })));
     { const n = cushSide.attributes.normal, p = cushSide.attributes.position; let d = 0; for (let i = 0; i < n.count; i++) d += n.getX(i) * p.getX(i); if (d < 0) { cushSide.index.array.reverse(); cushSide.computeVertexNormals(); } }
     const BACKZ = -0.05;
-    const backFront = padding(0.02, 0.597, R1, R1, 0.07, (x, v, e, g) => { const k = 1 - Math.min(1, e / 0.085); return V(x, v, BACKZ + 0.106 * Math.sqrt(1 - k * k) + 0.014 * (1 - Math.exp(-e / 0.12)) - g); });
+    const backFront = padding(0.02, 0.597, R1, R1, 0.074, (x, v, e, g) => { const k = 1 - Math.min(1, e / 0.085); return V(x, v, BACKZ + 0.106 * Math.sqrt(1 - k * k) + 0.014 * (1 - Math.exp(-e / 0.12)) - g); });
     facing(backFront, V(0, 0, 1));
     const backRing = backFront.userData.ring.map(([x, v]) => V(x, v, BACKZ));
     const backRear = facing(band([1, 0.9, 0.5, 0.001].map((k) => backRing.map((p) => V(p.x * k, 0.3085 + (p.y - 0.3085) * k, BACKZ - 0.012 * (1 - k * k))))), V(0, 0, -1));

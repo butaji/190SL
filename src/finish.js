@@ -352,6 +352,8 @@ export function patchSurround(mat, paint) {
           // soft glow of the pigment below only tints it
           radiance = mix(vec3(dot(radiance, vec3(0.2126, 0.7152, 0.0722))), radiance, 0.55) * 0.95;
           clearcoatRadiance *= 1.45;
+          // the summer sky in a photographed bonnet is milky, not deep blue
+          clearcoatRadiance = mix(clearcoatRadiance, mix(vec3(dot(clearcoatRadiance, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.03, 1.0, 0.96), clearcoatRadiance, 0.42), smoothstep(0.0, 0.3, rw.y));
           // the glossy dashboard looks back into the cabin: two lit seat backs with
           // a dark gap between them, and bright sky over their tops
           { vec3 dd = toCar * rw;
@@ -479,11 +481,11 @@ export function patchLeather(mat) {
         { float l = dot(reflectedLight.indirectDiffuse, vec3(0.3, 0.59, 0.11)) / max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 0.02);
           reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * l * vec3(1.06, 1.0, 0.92), 0.75) * 2.05; }
         // dyed hide has little gloss, which would turn it chalky in the sun
-        reflectedLight.directSpecular *= 0.62; reflectedLight.indirectSpecular *= 0.85;
+        reflectedLight.directSpecular *= 0.45; reflectedLight.indirectSpecular *= 0.85;
         // full sun leaves it its own depth of colour instead of bleaching it
         reflectedLight.directDiffuse *= 0.5;
         // pale hides would burn out where dark ones are just right
-        { float pale = 1.0 - 0.42 * smoothstep(0.12, 0.42, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
+        { float pale = 1.0 - 0.55 * smoothstep(0.1, 0.34, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
           reflectedLight.directDiffuse *= pale; reflectedLight.indirectDiffuse *= pale; }`)
       .replace('#include <opaque_fragment>', `
         float sheenNdv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
