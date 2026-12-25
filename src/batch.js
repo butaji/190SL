@@ -29,7 +29,7 @@ export class CarBatch {
   constructor(car) {
     this.car = car; this.joined = false; this.pieces = null; this.wait = 0;
     // whatever turns, slides, folds or is hidden on its own stays its own root
-    this.movers = new Set([car.root, car.body, car.softTop, car.well, car.boot, car.hardTop, car.driver, car.passenger, car.drops,
+    this.movers = new Set([car.root, car.body, car.softTop, car.softHem, car.well, car.boot, car.hardTop, car.driver, car.passenger, car.drops,
       car.wheelSteer, car.contactShadow, ...car.wipers, ...car.vent, ...car.windows, ...Object.values(car.needles), ...car.clockHands,
       ...car.wheels.flatMap((w) => [w.pivot, w.spin])]);
   }

@@ -46,54 +46,61 @@ where the camera stood, not realism.
 
 The list of every object, scored or not, is in [inventory.md](inventory.md).
 
+**Same car, same trim.** Since `tops1` the car's photo views are rendered with an
+empty car, the photographed car's leather and, for the soft top, its navy cloth:
+the photographed cars are parked and empty. Windscreen and soft top are scored
+with what stands behind them, a brick wall in the photographs and a hedge in the
+game, so their numbers say little about the parts: clearer glass lowered the
+windscreen's score, because more of the hedge shows through it.
+
 | # | Object | Score | Real photo | Colour | Texture | Outline | Reach % | Conf. | Effort | RICE | First |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | asphalt | **79** | 79 | 85 | 73 | - | 22 | 0.90 | 1 | 202 | 79 |
 | 2 | clear sky | **74** | 70 | 76 | 72 | - | 20 | 0.90 | 1 | 110 | 74 |
 | 3 | bushes | **73** | 76 | 71 | 76 | - | 11 | 0.90 | 3 | 43 | 73 |
 | 4 | pine crowns | **72** | 77 | 67 | 77 | - | 7 | 0.90 | 3 | 32 | 70 |
-| 5 | gravel verge | **72** | 72 | 72 | 72 | - | 5 | 0.90 | 2 | 22 | 64 |
-| 6 | car: tail lamp | **62** | 60 | 61 | 83 | 54 | 3 | 0.85 | 1 | 20 | 62 |
+| 5 | car: tail lamp | **59** | 61 | 61 | 78 | 51 | 3 | 0.85 | 1 | 30 | 62 |
+| 6 | gravel verge | **72** | 72 | 72 | 72 | - | 5 | 0.90 | 2 | 22 | 64 |
 | 7 | stone walls | **64** | 64 | 61 | 68 | - | 4 | 0.90 | 2 | 18 | 46 |
-| 8 | cabin: dials | **65** | 67 | 74 | 75 | 55 | 3 | 0.90 | 2 | 17 | 64 |
-| 9 | palm trunks | **73** | 88 | 72 | 75 | - | 1 | 0.70 | 1 | 17 | 61 |
-| 10 | cabin: steering wheel | **71** | 71 | 73 | 83 | 63 | 4 | 0.85 | 2 | 17 | 67 |
-| 11 | car: door and flank | **61** | 61 | 57 | 77 | 58 | 5 | 0.90 | 3 | 15 | 61 |
-| 12 | sea | **62** | 60 | 65 | 59 | - | 4 | 0.90 | 2 | 14 | 59 |
-| 13 | car: rear wing | **69** | 71 | 66 | 80 | 66 | 5 | 0.70 | 3 | 14 | 66 |
-| 14 | cabin: inside mirror | **45** | 49 | 45 | 58 | 41 | 1 | 0.90 | 1 | 13 | 47 |
-| 15 | cabin: dash roll and hood | **68** | 63 | 62 | 84 | 63 | 5 | 0.90 | 2 | 12 | 65 |
-| 16 | car: stone guard and sill | **63** | 65 | 67 | 85 | 51 | 1 | 0.90 | 1 | 10 | 58 |
-| 17 | plane crowns | **64** | 59 | 54 | 76 | - | 4 | 0.90 | 2 | 10 | 58 |
-| 18 | dry grass | **74** | 69 | 77 | 71 | - | 6 | 0.90 | 3 | 9 | 70 |
-| 19 | car: rear wheel | **72** | 69 | 72 | 82 | 67 | 3 | 0.90 | 2 | 9 | 71 |
-| 20 | car: boot lid and badge | **67** | 60 | 64 | 81 | 61 | 6 | 0.70 | 2 | 7 | 67 |
-| 21 | car: soft top | **57** | 60 | 41 | 86 | 58 | 2 | 0.55 | 2 | 7 | 57 |
-| 22 | car: cabin seen from outside | **65** | 60 | 62 | 84 | 59 | 5 | 0.85 | 3 | 7 | 63 |
-| 23 | cabin: door trim | **51** | 48 | 50 | 66 | 45 | 2 | 0.85 | 2 | 6 | 41 |
+| 8 | palm trunks | **73** | 88 | 72 | 75 | - | 1 | 0.70 | 1 | 17 | 61 |
+| 9 | cabin: steering wheel | **71** | 71 | 73 | 83 | 63 | 4 | 0.85 | 2 | 17 | 67 |
+| 10 | cabin: dials | **65** | 67 | 75 | 75 | 55 | 3 | 0.90 | 2 | 17 | 64 |
+| 11 | car: door and flank | **63** | 64 | 56 | 78 | 61 | 5 | 0.90 | 3 | 16 | 61 |
+| 12 | car: windscreen | **53** | 51 | 39 | 55 | 64 | 4 | 0.90 | 2 | 15 | 55 |
+| 13 | sea | **62** | 60 | 65 | 59 | - | 4 | 0.90 | 2 | 14 | 59 |
+| 14 | car: cabin seen from outside | **62** | 61 | 57 | 72 | 60 | 5 | 0.85 | 3 | 14 | 63 |
+| 15 | cabin: dash roll and hood | **67** | 63 | 62 | 85 | 63 | 5 | 0.90 | 2 | 12 | 65 |
+| 16 | car: rear wing | **69** | 69 | 64 | 82 | 65 | 5 | 0.70 | 3 | 12 | 66 |
+| 17 | cabin: inside mirror | **48** | 49 | 45 | 59 | 47 | 1 | 0.90 | 1 | 10 | 47 |
+| 18 | plane crowns | **64** | 59 | 54 | 76 | - | 4 | 0.90 | 2 | 10 | 58 |
+| 19 | car: stone guard and sill | **66** | 66 | 69 | 88 | 54 | 1 | 0.90 | 1 | 10 | 58 |
+| 20 | dry grass | **74** | 69 | 77 | 71 | - | 6 | 0.90 | 3 | 9 | 70 |
+| 21 | car: boot lid and badge | **67** | 61 | 64 | 86 | 61 | 6 | 0.70 | 2 | 8 | 67 |
+| 22 | car: rear wheel | **74** | 69 | 73 | 83 | 70 | 3 | 0.90 | 2 | 8 | 71 |
+| 23 | car: soft top | **58** | 61 | 48 | 74 | 57 | 2 | 0.55 | 2 | 8 | 57 |
 | 24 | cypress | **72** | 69 | 68 | 77 | - | 2 | 0.90 | 2 | 6 | 73 |
-| 25 | far hillsides | **70** | 62 | 60 | 81 | - | 7 | 0.90 | 3 | 5 | 69 |
-| 26 | cabin: dash panel, radio and clock | **68** | 61 | 73 | 77 | 62 | 4 | 0.90 | 2 | 5 | 66 |
-| 27 | lavender plants | **76** | 77 | 65 | 88 | - | 1 | 0.90 | 2 | 5 | 79 |
-| 28 | house fronts | **65** | 61 | 64 | 67 | - | 3 | 0.90 | 3 | 5 | 65 |
-| 29 | plane bark | **80** | 76 | 71 | 91 | - | 1 | 0.90 | 1 | 5 | 75 |
-| 30 | rock and red earth | **73** | 53 | 72 | 74 | - | 5 | 0.90 | 2 | 4 | 64 |
-| 31 | car: front overrider | **61** | 56 | 67 | 76 | 51 | 1 | 0.90 | 1 | 4 | 61 |
-| 32 | car: rear bumper | **72** | 60 | 72 | 85 | 65 | 5 | 0.85 | 2 | 4 | 71 |
+| 25 | car: front wheel | **75** | 69 | 76 | 81 | 70 | 3 | 0.90 | 2 | 6 | 76 |
+| 26 | far hillsides | **70** | 62 | 60 | 81 | - | 7 | 0.90 | 3 | 5 | 69 |
+| 27 | cabin: door trim | **52** | 48 | 50 | 60 | 51 | 2 | 0.85 | 2 | 5 | 41 |
+| 28 | lavender plants | **76** | 77 | 65 | 88 | - | 1 | 0.90 | 2 | 5 | 79 |
+| 29 | house fronts | **65** | 61 | 64 | 67 | - | 3 | 0.90 | 3 | 5 | 65 |
+| 30 | plane bark | **80** | 76 | 71 | 91 | - | 1 | 0.90 | 1 | 5 | 75 |
+| 31 | rock and red earth | **73** | 53 | 72 | 74 | - | 5 | 0.90 | 2 | 4 | 64 |
+| 32 | car: rear bumper | **72** | 61 | 75 | 84 | 64 | 5 | 0.85 | 2 | 4 | 71 |
 | 33 | clouds | **66** | 53 | 60 | 73 | - | 7 | 0.90 | 3 | 4 | 68 |
-| 34 | cabin: gear lever and floor | **60** | 59 | 76 | 75 | 45 | 1 | 0.85 | 2 | 4 | 46 |
-| 35 | car: front wheel | **74** | 67 | 77 | 81 | 70 | 3 | 0.90 | 2 | 4 | 76 |
+| 34 | cabin: dash panel, radio and clock | **69** | 61 | 74 | 79 | 62 | 4 | 0.90 | 2 | 4 | 66 |
+| 35 | cabin: gear lever and floor | **59** | 59 | 72 | 76 | 45 | 1 | 0.85 | 2 | 4 | 46 |
 | 36 | limestone cliffs | **79** | 69 | 82 | 76 | - | 4 | 0.90 | 2 | 4 | 59 |
-| 37 | car: bonnet | **65** | 56 | 59 | 75 | 66 | 6 | 0.90 | 3 | 4 | 65 |
-| 38 | car: windscreen | **59** | 51 | 45 | 75 | 62 | 4 | 0.90 | 2 | 4 | 55 |
-| 39 | olive trees | **79** | 73 | 86 | 73 | - | 2 | 0.90 | 2 | 3 | 74 |
-| 40 | cabin: seats | **59** | 45 | 64 | 73 | 49 | 4 | 0.85 | 3 | 2 | 53 |
-| 41 | car: front wing | **72** | 63 | 70 | 77 | 70 | 4 | 0.85 | 3 | 2 | 74 |
+| 37 | car: bonnet | **65** | 57 | 58 | 71 | 67 | 6 | 0.90 | 3 | 4 | 65 |
+| 38 | olive trees | **79** | 73 | 86 | 73 | - | 2 | 0.90 | 2 | 3 | 74 |
+| 39 | car: front overrider | **63** | 57 | 69 | 83 | 51 | 1 | 0.90 | 1 | 3 | 61 |
+| 40 | cabin: seats | **59** | 45 | 62 | 68 | 53 | 4 | 0.85 | 3 | 2 | 53 |
+| 41 | car: front wing | **72** | 64 | 70 | 77 | 71 | 4 | 0.85 | 3 | 2 | 74 |
 | 42 | palm crowns | **74** | 60 | 69 | 80 | - | 2 | 0.90 | 2 | 2 | 74 |
-| 43 | car: headlamp | **68** | 56 | 70 | 76 | 62 | 2 | 0.90 | 2 | 2 | 66 |
-| 44 | car: front indicator | **63** | 54 | 71 | 77 | 52 | 1 | 0.90 | 1 | 2 | 61 |
-| 45 | car: front bumper | **72** | 57 | 68 | 83 | 69 | 2 | 0.90 | 2 | 2 | 70 |
-| 46 | car: grille and star | **74** | 58 | 78 | 80 | 70 | 2 | 0.90 | 3 | 1 | 71 |
+| 43 | car: headlamp | **68** | 56 | 72 | 77 | 62 | 2 | 0.90 | 2 | 2 | 66 |
+| 44 | car: front indicator | **64** | 55 | 72 | 76 | 54 | 1 | 0.90 | 1 | 2 | 61 |
+| 45 | car: front bumper | **72** | 58 | 68 | 83 | 69 | 2 | 0.90 | 2 | 2 | 70 |
+| 46 | car: grille and star | **74** | 62 | 79 | 81 | 68 | 2 | 0.90 | 3 | 1 | 71 |
 
-Overall, weighted by reach: **69.9**
-Geometric mean of all 46 objects: **67.4**. When measuring began: 64.0. A different real photograph by the same rule: 62.7.
+Overall, weighted by reach: **69.8**
+Geometric mean of all 46 objects: **67.5**. When measuring began: 64.0. A different real photograph by the same rule: 63.2.

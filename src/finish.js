@@ -141,6 +141,29 @@ export function patchChrome(mat) {
   });
 }
 
+// The inside mirror as anyone but the driver sees it: a sharp picture of what
+// lies behind, and below the horizon the seats and the hood cover, not the road.
+export function patchSilver(mat) {
+  mat.userData.finishKey = 'silver';
+  patch(mat, (sh) => {
+    sh.uniforms.uCarInv = carFrame; sh.uniforms.uTrim = mat.userData.trim;
+    sh.uniforms.tSharp = probe.cube; sh.uniforms.uSharp = probe.on; sh.uniforms.uProbe = probe.at;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <envmap_physical_pars_fragment>', mirrored)
+      .replace('#include <common>', `#include <common>
+        uniform mat4 uCarInv; uniform samplerCube tSharp; uniform float uSharp; uniform vec3 uProbe, uTrim; ${GLSL_NOISE}`)
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+        { mat3 toCar = mat3(uCarInv) * transpose(mat3(viewMatrix));
+          vec3 from = (uCarInv * vec4(cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition, 1.0)).xyz, d = toCar * reflect(-geometryViewDir, normal);
+          // past the tail the low rays run out along the road: a calm grey
+          if (d.y < 0.0) radiance = mix(radiance, textureLod(tSharp, normalize(vec3(reflect(-geometryViewDir, normal) * mat3(viewMatrix)) * vec3(1.0, 0.0, 1.0) + vec3(0.0, 0.03, 0.0)), 3.0).rgb * 0.7, uSharp * smoothstep(0.0, 0.04, -d.y));
+          float drop = max(0.0, from.y - 0.86) / max(-d.y, 1e-3); vec3 hit = from + d * drop;
+          float inside = smoothstep(0.0, 0.03, -d.y) * smoothstep(-1.5, -1.3, hit.z) * smoothstep(0.85, 0.75, abs(hit.x));
+          float folds = 0.8 + 0.3 * smoothstep(-0.9, -0.3, hit.z);
+          radiance = mix(radiance, uTrim * iblIrradiance * folds * 0.6, inside); }`);
+  });
+}
+
 // world to car, shared by every car material and refreshed each frame
 export const carFrame = { value: new THREE.Matrix4() };
 // the surroundings as captured, and where from: see reflections.js
@@ -303,14 +326,21 @@ export function patchLeather(mat) {
         { // hide pulled over padding is never dead flat: slack, and creases along it
           vec3 q = vDP * vec3(5.0, 9.0, 11.0); float e = 0.12, n0 = vnoise(q);
           vec3 slack = vec3(vnoise(q + vec3(e, 0.0, 0.0)), vnoise(q + vec3(0.0, e, 0.0)), vnoise(q + vec3(0.0, 0.0, e))) - n0;
-          normal = normalize(normal - mat3(viewMatrix) * slack * 0.55); }`)
+          normal = normalize(normal - mat3(viewMatrix) * slack * 0.55);
+          // the grain itself, close to: fine pebbles with creases between
+          float seen = 1.0 - smoothstep(0.0009, 0.0028, length(fwidth(vDP)));
+          if (seen > 0.0) { vec3 k = vDP * 420.0; float g0 = vnoise(k);
+            vec3 pebble = vec3(vnoise(k + vec3(0.4, 0.0, 0.0)), vnoise(k + vec3(0.0, 0.4, 0.0)), vnoise(k + vec3(0.0, 0.0, 0.4))) - g0;
+            normal = normalize(normal - mat3(viewMatrix) * pebble * 0.17 * seen); } }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         // coloured surfaces facing each other: in shade the hide stays its own
         // colour, lit by the sunny leather opposite, not only by blue sky
         { float l = dot(reflectedLight.indirectDiffuse, vec3(0.3, 0.59, 0.11)) / max(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), 0.02);
-          reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * l * vec3(1.12, 1.0, 0.86), 0.75) * 2.3; }
+          reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * l * vec3(1.06, 1.0, 0.92), 0.75) * 2.05; }
         // dyed hide has little gloss, which would turn it chalky in the sun
-        reflectedLight.directSpecular *= 0.45; reflectedLight.indirectSpecular *= 0.6;`)
+        reflectedLight.directSpecular *= 0.45; reflectedLight.indirectSpecular *= 0.6;
+        // full sun leaves it its own depth of colour instead of bleaching it
+        reflectedLight.directDiffuse *= 0.5;`)
       .replace('#include <opaque_fragment>', `
         float sheenNdv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
         outgoingLight += vec3(0.06, 0.05, 0.042) * pow(1.0 - sheenNdv, 4.0);

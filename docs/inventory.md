@@ -52,7 +52,7 @@ column "Real photo" is the honest target for each row.
 ## Added after checking the list against the code
 None of these has a score of its own yet, and most have not been examined up close.
 
-- **Car:** hardtop, wipers, number plates, door handles, exhaust, bumper
+- **Car:** hardtop and wipers (both rebuilt from photographs, not scored), number plates, door handles, exhaust, bumper
   overriders at the rear, underside and shadow, glovebox, ashtray, pull knobs,
   frame of the soft top, the driver's scarf
 - **Road:** centre and edge lines, cracks and patches, loose stones

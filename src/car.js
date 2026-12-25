@@ -12,7 +12,7 @@ import { faceCanvas, TACH, SPEED } from './hud.js';
 import { modelOf, has } from './models.js';
 import { bodyGeometry, browGeometry, BROWS, sdf, mouthPoint, LAMP, AXLE_F, AXLE_R, COWL_Z } from './body.js';
 import { headBeams } from './fx.js';
-import { tailGlow, patchPaint, patchLamp, patchChrome, patchLeather, patchSurround, makeTyreMaterial } from './finish.js';
+import { tailGlow, patchPaint, patchLamp, patchChrome, patchSilver, patchLeather, patchSurround, makeTyreMaterial } from './finish.js';
 import { buildDash, buildWheel } from './dash.js';
 import { Wreck } from './wreck.js';
 import { starGeometry, ringStar, ringGeometry, scriptGeometry, enamelBadge } from './emblems.js';
@@ -39,6 +39,15 @@ export const DIM = {
 };
 
 // Sweep a closed 2D profile along a 3D path.
+// a round bar along a path, with its own thickness at every point given
+function taper(path, radii) {
+  const n = 28, c = new THREE.CatmullRomCurve3(path), g = new THREE.TubeGeometry(c, n, 1, 14, false), p = g.attributes.position, q = new THREE.Vector3(), last = radii.length - 1;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, o = c.getPointAt(t), v = c.getUtoTmapping(t) * last, k = Math.min(last - 1, Math.floor(v)), r = (radii[k] + (radii[k + 1] - radii[k]) * (v - k)) * (i === 0 || i === n ? 0.02 : 1);
+    for (let j = 0; j <= 14; j++) { const at = i * 15 + j; q.fromBufferAttribute(p, at).sub(o).multiplyScalar(r).add(o); p.setXYZ(at, q.x, q.y, q.z); }
+  }
+  g.computeVertexNormals(); return g;
+}
 export function sweep(path, profile, closedPath = false, facing = false) {
   const n = path.length, m = profile.length;
   const pos = [], idx = [];
@@ -179,13 +188,14 @@ function canvasWeave(windowRect) {
     const img = x.getImageData(0, 0, w, h);
     for (let i = 0; i < w * h; i++) {
       const px = i % w, py = (i / w) | 0;
-      const v = 225 + 18 * ((px + py) % 2) + 14 * noise(px * 0.05, py * 0.05);
+      const v = 236 + 4 * noise(px * 0.05, py * 0.05);
       img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v;
     }
     x.putImageData(img, 0, 0);
     // seams
     x.strokeStyle = 'rgba(0,0,0,0.25)'; x.lineWidth = 3;
-    for (const u of [0.2, 0.8]) { x.beginPath(); x.moveTo(u * w, 0); x.lineTo(u * w, h); x.stroke(); }
+    // over the hoop, and from its ends down and forward to the door
+    x.beginPath(); x.moveTo(0.012 * w, 0.365 * h); x.quadraticCurveTo(0.09 * w, 0.4 * h, 0.17 * w, 0.44 * h); x.lineTo(0.83 * w, 0.44 * h); x.quadraticCurveTo(0.91 * w, 0.4 * h, 0.988 * w, 0.365 * h); x.stroke();
     if (windowRect) {
       const [u0, u1, v0, v1] = windowRect;
       x.fillStyle = '#0c0e10';
@@ -235,11 +245,22 @@ function upholsteryGrain() {
 }
 
 // Roof profiles: [s, z, y, halfWidth]
-const SOFT = { pts: table([[0, 0.0], [0.15, -0.19], [0.4, -0.5], [0.6, -0.78], [0.8, -1.12], [1, -1.465]]), ys: table([[0, 1.315], [0.15, 1.34], [0.4, 1.34], [0.6, 1.29], [0.8, 1.1], [1, 0.845]]) };
-// the hardtop comes down onto the rear deck behind the cockpit
-const HARD = { pts: table([[0, 0.0], [0.2, -0.23], [0.45, -0.55], [0.65, -0.86], [0.85, -1.16], [1, -1.465]]), ys: table([[0, 1.315], [0.2, 1.343], [0.45, 1.33], [0.65, 1.235], [0.85, 1.05], [1, 0.845]]) };
+// Both tops are domes, measured from a photograph taken square to the side. `mid`
+// is the centre line [s, y, z]; `rim` is the lower edge on one side [s, x, y, z]:
+// back along the door opening, down behind it, then round the deck to the rear.
+const knots = (rows, k) => table(rows.map((r) => [r[0], r[k]]));
+// where they meet the car their edge lies on the body itself: its height there
+const deck = (x, z) => { let y = 1.02; while (y > 0.8 && sdf(x, y - 0.052, z + 0.37) > 0) y -= 0.004; return y; };
+const seat = (rows) => { const r = [1, 2, 3].map((k) => knots(rows, k)), out = rows.filter((q) => q[0] < 0.6); for (let i = 0; i <= 10; i++) { const s = 0.6 + i * 0.04, x = r[0](s), z = r[2](s); out.push([s, x, Math.max(deck(x, z), deck(x - 0.012, z)) + 0.004, z]); } return out; };
+const top = (mid, edge, rim = seat(edge)) => ({ my: knots(mid, 1), mz: knots(mid, 2), ex: knots(rim, 1), ey: knots(rim, 2), ez: knots(rim, 3) });
+const OPENING = [[0, 0.592, 1.24, -0.085], [0.12, 0.6, 1.257, -0.2], [0.34, 0.612, 1.256, -0.5], [0.42, 0.622, 1.232, -0.61], [0.48, 0.64, 1.165, -0.672], [0.54, 0.672, 1.05, -0.695], [0.6, 0.716, 0.9, -0.705]];
+// the canvas is stretched over a hoop behind the seats and falls straight from it
+const SOFT = top([[0, 1.315, 0], [0.12, 1.35, -0.17], [0.34, 1.366, -0.5], [0.5, 1.356, -0.84], [0.57, 1.322, -1.02], [0.62, 1.265, -1.115], [0.7, 1.17, -1.19], [0.85, 1.015, -1.31], [1, 0.86, -1.45]],
+  [...OPENING, [0.72, 0.706, 0.9, -0.88], [0.84, 0.662, 0.898, -1.07], [0.93, 0.6, 0.892, -1.22], [1, 0.49, 0.885, -1.33]]);
+const HARD = top([[0, 1.318, 0], [0.12, 1.36, -0.17], [0.34, 1.382, -0.5], [0.48, 1.372, -0.76], [0.6, 1.332, -0.95], [0.7, 1.262, -1.07], [0.8, 1.155, -1.16], [0.9, 1.035, -1.24], [1, 0.875, -1.38]],
+  [...OPENING, [0.72, 0.71, 0.892, -0.88], [0.84, 0.668, 0.888, -1.07], [0.93, 0.605, 0.878, -1.21], [1, 0.5, 0.868, -1.3]]);
 
-function roofGeometry(P, NS = 28, NU = 36) {
+function roofGeometry(P, NS = 40, NU = 40) {
   const g = new THREE.BufferGeometry();
   const pos = new Float32Array((NS + 1) * (NU + 1) * 3);
   const uv = [], idx = [];
@@ -262,14 +283,12 @@ function shapeRoof(g, f, hard) {
   let k = 0;
   for (let i = 0; i <= NS; i++) {
     const s = i / NS;
-    const zc = P.pts(s), yc = P.ys(s);
-    const drop = lerp(0.07, Math.max(0.07, yc - 0.866), smooth(0.38, 0.62, s));
-    const hw = lerp(0.59, 0.744, smooth(0.05, 0.6, s));
+    const zc = P.mz(s), yc = P.my(s), xe = P.ex(s), ye = P.ey(s), ze = P.ez(s);
     for (let j = 0; j <= NU; j++) {
-      const u = (j / NU) * 2 - 1, au = Math.abs(u);
-      let x = u * hw;
-      let y = yc - smooth(0, 0.23, s) * drop * Math.pow(au, 5) - 0.02 * au * au;
-      let z = zc - 0.08 * Math.pow(au, 4) * (1 - s);
+      const u = (j / NU) * 2 - 1, turn = Math.abs(u) * Math.PI / 2, down = Math.pow(Math.cos(turn), 0.8);
+      let x = Math.sign(u) * xe * Math.pow(Math.sin(turn), 0.78);
+      let y = ye + (yc - ye) * (Math.abs(u) === 1 ? 0 : down);
+      let z = ze + (zc - ze) * (Math.abs(u) === 1 ? 0 : down);
       if (f > 0) {
         const dz = z - hz, dy = y - hy;
         const r = Math.hypot(dz, dy), a0 = Math.atan2(dy, dz);
@@ -304,10 +323,11 @@ export class Car {
       white: new THREE.MeshStandardMaterial({ color: 0xeeeadf, roughness: 0.55 }),
       leather: new THREE.MeshStandardMaterial({ color: 0x8e1c1c, roughness: 0.48 }),
       leatherDark: new THREE.MeshStandardMaterial({ color: 0x5e1212, roughness: 0.6 }),
+      bright: new THREE.MeshStandardMaterial({ color: 0xe6e6e2, metalness: 0.55, roughness: 0.22, envMapIntensity: 1.3 }), // polished fittings low in the cabin
       silver: new THREE.MeshStandardMaterial({ color: 0xdfe5e4, metalness: 1, roughness: 0.04 }),
       carpet: new THREE.MeshStandardMaterial({ color: 0x3a3a38, roughness: 1 }),
       ivory: new THREE.MeshPhysicalMaterial({ color: 0xede3c8, roughness: 0.25, clearcoat: 0.6 }),
-      glass: new THREE.MeshPhysicalMaterial({ color: 0x9fb5b8, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
+      glass: new THREE.MeshPhysicalMaterial({ color: 0x20292a, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 }),
       head: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.14, metalness: 0.62, map: lampTexture('head'), normalMap: fluteNormals(), normalScale: new THREE.Vector2(0.9, 0.9), emissive: 0xfff1d0, emissiveIntensity: 0 }),
       turn: new THREE.MeshStandardMaterial({ color: 0xd4d6d2, roughness: 0.16, metalness: 0.1, map: lampTexture('turn'), emissive: 0xffe2b0, emissiveIntensity: 0 }),
       clearLens: new THREE.MeshStandardMaterial({ color: 0x7f827f, roughness: 0.12, metalness: 0.4, map: ribTexture(), emissive: 0xffe2b0, emissiveIntensity: 0 }),
@@ -331,7 +351,7 @@ export class Car {
     this.mats.glass.onBeforeCompile = sh => {
       sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
         float grazing = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 4.0);
-        diffuseColor.a = mix(0.095, 0.82, grazing);
+        diffuseColor.a = mix(0.085, 0.82, grazing * sqrt(sqrt(grazing)));
         #include <opaque_fragment>`);
     };
     // lacquer, chrome, leather and tyres: see finish.js
@@ -339,6 +359,7 @@ export class Car {
     this.mats.paint.userData.mat = { value: new THREE.Color(0x3a3a38) };
     patchPaint(this.mats.paint, { front: AXLE_F, rear: AXLE_R, mouth: LAMP.grille.z, mouthY: LAMP.grille.y, mouthA: LAMP.grille.a, mouthB: LAMP.grille.b });
     patchChrome(this.mats.chrome);
+    this.mats.silver.userData.trim = this.mats.paint.userData.trim; patchSilver(this.mats.silver);
     patchLeather(this.mats.leather); patchLeather(this.mats.leatherDark);
     for (const k of ['paint', 'paintPlain', 'hard', 'chrome', 'brushed', 'darkChrome']) patchSurround(this.mats[k], k.startsWith('paint') || k === 'hard');
     patchLamp(this.mats.head, 3.6); patchLamp(this.mats.turn, 1.3); patchLamp(this.mats.clearLens, 1.5); patchLamp(this.mats.tail, 3.0);
@@ -877,7 +898,7 @@ export class Car {
     for (let i = 0; i < 1100; i++) {
       const u = dr() * 1.96 - 0.98, v = dr();
       // Leave two swept arcs clear.
-      if ([-0.19, 0.73].some(x => u < x && Math.hypot((u-x)*0.7, v*0.42) < 0.41 && v > 0.07)) continue;
+      if ([-0.32, 0.32].some(x => u > x && Math.hypot((u-x)*0.7, v*0.42) < 0.41 && v > 0.07)) continue;
       const p = wsPt(u, v);
       droplets.push(p.x, p.y, p.z+0.002);
     }
@@ -925,35 +946,40 @@ export class Car {
     // wipers
     this.wipers = [];
     this.wipeAxis = V(0, 0.24, 0.344).normalize();
-    for (const u of [-0.5, 0.42]) {
+    // both pivot right of their blades and rest to the car's left, up on the glass
+    for (const u of [-0.32, 0.32]) {
       const point = (du, v, offset) => wsPt(u + du, v).add(V(0, 0, offset));
-      const pivot = point(0.31, 0, 0.014);
+      const pivot = point(0, 0, 0.026);
       const arm = new THREE.Group();
       arm.position.copy(pivot);
       b.add(arm);
       this.wipers.push(arm);
-      const blade = Array.from({ length: 12 }, (_, i) => point(i / 20 - 0.275, 0.055 + i * 0.006, 0.006));
-      const back = blade.map(p => p.sub(pivot));
-      add(sweep(back, rrect(0.009, 0.009, 6)), m.rubber, arm, false);
-      add(sweep(back.slice(1, -1).map(p => V(p.x, p.y + 0.001, p.z + 0.006)), circle(0.0036, 6)), m.chrome, arm, false);
-      add(sweep([point(0.31, 0, 0.017), point(0.26, 0.04, 0.021), point(0, 0.09, 0.014)].map(p => p.sub(pivot)), circle(0.004, 8)), m.chrome, arm, false);
-      add(new THREE.SphereGeometry(0.012, 12, 8), m.chrome, b, false).position.copy(point(0.31, 0, 0.014));
+      const at = (k, lift) => point(0.2 + 0.36 * k, 0.15 + 0.14 * k, lift).sub(pivot);
+      const blade = Array.from({ length: 12 }, (_, i) => at(i / 11, 0.007));
+      add(sweep(blade, rrect(0.008, 0.012, 6)), m.rubber, arm, false);
+      add(sweep(blade.slice(1, -1).map(p => V(p.x, p.y + 0.002, p.z + 0.008)), circle(0.0034, 6)), m.chrome, arm, false);
+      add(taper([point(0, 0.01, 0.03), point(0.05, 0.06, 0.032), point(0.2, 0.16, 0.026), point(0.38, 0.225, 0.018)].map(p => p.sub(pivot)), [0.0075, 0.0058, 0.0035, 0.0032]), m.chrome, arm, false);
+      add(new THREE.CylinderGeometry(0.009, 0.012, 0.03, 16), m.chrome, b, false).position.copy(point(0, -0.03, 0.024));
     }
     // rear view mirror
     // on a chrome foot in the middle of the dash, steadied by a thin rod from the frame
     const barrel = (g, w) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * (1 - 0.27 * (p.getX(i) / w) ** 2)); g.computeVertexNormals(); return g; };
     const pill = (w, h, d) => { const g = new THREE.BoxGeometry(w, h, d, 24, 8, 4), p = g.attributes.position, r = 0.01; for (let i = 0; i < p.count; i++) { const q = [w, h, d].map((s, k) => { const v = p.getComponent(i, k); return clamp(v, r - s / 2, s / 2 - r); }), e = V(p.getX(i) - q[0], p.getY(i) - q[1], p.getZ(i) - q[2]); if (e.length()) e.setLength(r); p.setXYZ(i, q[0] + e.x, q[1] + e.y, q[2] + e.z); } return g; };
     const rv = add(barrel(pill(0.178, 0.074, 0.02), 0.091), m.chrome, b, false);
-    rv.position.set(0.03, 1.008, 0.092); rv.rotation.y = 0.12; // turned a little to the driver
-    const mirror = add(barrel(new THREE.PlaneGeometry(0.166, 0.064, 20, 1), 0.083), new THREE.MeshBasicMaterial({ color: 0xdde6e6 }), b, false);
-    mirror.position.copy(rv.position); mirror.position.x -= 0.0013; mirror.position.z -= 0.0106;
-    mirror.rotation.y = Math.PI + 0.12;
+    // turned to the driver, and tipped up a little: it shows the road behind
+    rv.position.set(0.045, 1.033, 0.092); rv.rotation.set(0.09, -0.34, 0, 'YXZ');
+    const mirror = add(barrel(new THREE.PlaneGeometry(0.162, 0.06, 20, 1), 0.081), new THREE.MeshBasicMaterial({ color: 0xdde6e6 }), b, false);
+    mirror.position.copy(V(0, 0, -0.0106).applyEuler(rv.rotation).add(rv.position));
+    mirror.rotation.set(-0.09, Math.PI - 0.34, 0, 'YXZ');
     mirror.visible = false;
     this.mirror = mirror;
     // silvered glass for every other view, just behind the live picture
     const silver = add(mirror.geometry, m.silver, b, false);
-    silver.position.copy(mirror.position); silver.position.z += 0.0004; silver.rotation.y = mirror.rotation.y;
-    add(sweep([V(0, 0.95, 0.225), V(0, 0.968, 0.212), V(0.012, 0.982, 0.16), V(0.028, 1.004, 0.102)], circle(0.0068, 12)), m.chrome, b, false);
+    silver.position.copy(mirror.position); silver.position.z += 0.0004; silver.rotation.copy(mirror.rotation);
+    { // the dark seam between the glass and its frame
+      const seam = add(barrel(new THREE.PlaneGeometry(0.1655, 0.0635, 20, 1), 0.083), m.rubber, b, false);
+      seam.position.copy(V(0, 0, -0.0101).applyEuler(rv.rotation).add(rv.position)); seam.rotation.copy(mirror.rotation); }
+    add(sweep([V(0, 0.95, 0.225), V(0, 0.968, 0.212), V(0.016, 0.99, 0.16), V(0.042, 1.027, 0.104)], circle(0.0068, 12)), m.chrome, b, false);
     add(new RoundedBoxGeometry(0.05, 0.012, 0.07, 3, 0.005), m.chrome, b, false).position.set(0, 0.958, 0.225);
     add(sweep([V(0, 0.965, 0.235), V(0, 1.13, 0.145), V(0, 1.313, 0.008)], circle(0.0025, 6)), m.chrome, b, false);
     for (const o of b.children.slice(screenFrom)) this.variant(o, (h) => !h.aero);
@@ -979,47 +1005,64 @@ export class Car {
       const dp = add(new RoundedBoxGeometry(0.04, 0.52, 0.99, 2, 0.015), m.leather, b, false);
       dp.position.set(s * 0.702, 0.65, -0.235); // clear of the shell, which would hide it
       // padded top, a welt round the panel, and the chrome that is touched
-      const cap = add(sweep([V(s * 0.692, 0.9, 0.17), V(s * 0.692, 0.922, 0.04), V(s * 0.694, 0.927, -0.3), V(s * 0.688, 0.918, -0.72)], rrect(0.05, 0.03, 12)), m.leather, b, false); cap.receiveShadow = true;
-      const welt = roundPoly([[0.13, 0.46], [0.13, 0.875], [-0.69, 0.895], [-0.69, 0.46]], 0.05, true);
-      add(sweep(welt.map(([z, y]) => V(s * 0.682, y, z)), circle(0.003, 6), true), m.leatherDark, b, false);
-      const plate = (y, z, r) => { const o = add(new THREE.SphereGeometry(r, 24, 14).scale(0.62, 1, 1), m.chrome, b, false); o.position.set(s * 0.681, y, z); };
-      plate(0.735, 0.05, 0.02); plate(0.585, 0.01, 0.021); plate(0.73, -0.045, 0.017);
-      add(sweep([V(s * 0.68, 0.735, 0.05), V(s * 0.664, 0.737, 0.04), V(s * 0.66, 0.74, -0.022)], rrect(0.011, 0.016, 10)), m.chrome, b, false);
-      add(sweep([V(s * 0.68, 0.585, 0.01), V(s * 0.66, 0.57, 0.004), V(s * 0.652, 0.495, -0.014)], rrect(0.011, 0.016, 10)), m.chrome, b, false);
-      const turn = add(new THREE.CylinderGeometry(0.008, 0.01, 0.03, 14), m.ivory, b, false); turn.rotation.z = Math.PI / 2; turn.position.set(s * 0.637, 0.492, -0.015);
-      const arm = add(new RoundedBoxGeometry(0.06, 0.05, 0.3, 2, 0.02), m.leather, b, false);
-      arm.position.set(s * 0.672, 0.578, -0.27);
-      add(sweep([V(s * 0.665, 0.585, -0.105), V(s * 0.64, 0.585, -0.13), V(s * 0.639, 0.585, -0.41)], rrect(0.004, 0.009, 8)), m.chrome, b, false);
+      const cap = add(sweep([V(s * 0.691, 0.868, 0.2), V(s * 0.69, 0.89, 0.13), V(s * 0.69, 0.899, 0.02), V(s * 0.692, 0.902, -0.3), V(s * 0.687, 0.893, -0.72)], rrect(0.056, 0.074, 20)), m.leather, b, false); cap.receiveShadow = true;
+      // piping round the edge of the panel, where it is tucked in
+      const welt = roundPoly([[0.252, 0.405], [0.252, 0.862], [-0.715, 0.862], [-0.715, 0.405]], 0.03, true);
+      add(sweep(welt.map(([z, y]) => V(s * 0.6815, y, z)), circle(0.0042, 8), true), m.leather, b, false);
+      const X = (d) => s * (0.682 - d);
+      // chrome that is touched: each on a stepped round plate, all as on the car
+      const plate = (y, z, r) => { const g = new THREE.LatheGeometry([[0, 0.017], [0.45, 0.0165], [0.62, 0.014], [0.66, 0.009], [0.86, 0.008], [0.97, 0.005], [1, 0]].map(([a, h]) => new THREE.Vector2(a * r, h)).reverse(), 32);
+        const o = add(g.rotateZ(s * Math.PI / 2), m.chrome, b, false); o.position.set(X(0), y, z); };
+      plate(0.708, 0.075, 0.022); plate(0.586, -0.004, 0.026); plate(0.728, -0.05, 0.022);
+      // the latch lever lies forward, slim in the middle and turned up at its end
+      add(taper([V(X(0.014), 0.708, 0.075), V(X(0.026), 0.706, 0.09), V(X(0.027), 0.704, 0.109), V(X(0.027), 0.707, 0.128), V(X(0.03), 0.714, 0.14)], [0.0085, 0.0075, 0.0052, 0.0062, 0.0045]), m.chrome, b, false);
+      // the lock: a ribbed bar across its plate
+      { const bar = add(new RoundedBoxGeometry(0.011, 0.011, 0.031, 2, 0.004), m.chrome, b, false); bar.position.set(X(0.019), 0.728, -0.05); }
+      // the window winder: a cranked arm, thick at its boss, with a turning knob
+      add(taper([V(X(0.012), 0.586, -0.004), V(X(0.031), 0.585, -0.004), V(X(0.035), 0.573, -0.014), V(X(0.028), 0.556, -0.032), V(X(0.027), 0.54, -0.053), V(X(0.033), 0.528, -0.069)], [0.014, 0.013, 0.0105, 0.0075, 0.0065, 0.0075]), m.chrome, b, false);
+      { const turn = add(new THREE.LatheGeometry([[0, 0], [0.006, 0], [0.0065, 0.008], [0.0095, 0.014], [0.0105, 0.024], [0.008, 0.03], [0, 0.031]].map(([r, y]) => new THREE.Vector2(r, y)), 20).rotateZ(s * Math.PI / 2), m.chrome, b, false); turn.position.set(X(0.033), 0.528, -0.069); }
+      { const screw = add(new THREE.SphereGeometry(0.005, 12, 8).scale(0.6, 1, 1), m.chrome, b, false); screw.position.set(X(0.02), 0.893, 0.115); }
+      // the arm rest: a padded shelf that runs out into the panel below, with a
+      // chrome strip round its edge
+      const rim = (d, z0, z1, y) => Array.from({ length: 29 }, (_, i) => { const t = i / 28, u = 0.5 - 0.5 * Math.cos(t * Math.PI), k = Math.pow(Math.max(0, 1 - Math.abs(2 * u - 1) ** 5), 0.5); return V(X(d * k - 0.002), y, z0 + (z1 - z0) * u); });
+      const levels = [rim(0.004, -0.17, -0.40, 0.43), rim(0.024, -0.15, -0.42, 0.475), rim(0.047, -0.13, -0.44, 0.52), rim(0.066, -0.115, -0.455, 0.555), rim(0.074, -0.11, -0.46, 0.575), rim(0.079, -0.107, -0.463, 0.59), rim(0.077, -0.108, -0.462, 0.603), rim(0.066, -0.115, -0.455, 0.612), rim(0.03, -0.14, -0.43, 0.616), rim(0.0, -0.17, -0.40, 0.616)];
+      { const pos = [], ix = [], n = 29; for (const L of levels) for (const p of L) pos.push(p.x, p.y, p.z);
+        for (let a = 1; a < levels.length; a++) for (let i = 1; i < n; i++) { const c = a * n + i, d = c - n; ix.push(...(s > 0 ? [d - 1, c - 1, d, d, c - 1, c] : [d - 1, d, c - 1, d, c, c - 1])); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals(); const arm = add(g, m.leather, b, false); arm.receiveShadow = true; }
+      add(sweep(rim(0.081, -0.105, -0.465, 0.578).slice(1, -1), circle(0.0048, 8)), m.chrome, b, false);
     }
     // seats with pleats
     this.seats = [];
     // One surface over the padding: seven soft rolls divided by sewn valleys,
     // following a side profile of [z, y] points.
     const pleats = (w, profile, flip) => {
-      const curve = new THREE.CatmullRomCurve3(profile.map(([z, y]) => V(0, y, z))).getPoints(22), n = 7, per = 8, pos = [], idx = [], W = n * per;
+      const curve = new THREE.CatmullRomCurve3(profile.map(([z, y]) => V(0, y, z))).getPoints(22), n = 7, per = 10, pos = [], idx = [], W = n * per, seams = Array.from({ length: n - 1 }, () => []);
       for (let j = 0; j < curve.length; j++) {
         const t = V().subVectors(curve[Math.min(curve.length - 1, j + 1)], curve[Math.max(0, j - 1)]).normalize(), out = flip ? V(0, t.z, -t.y) : V(0, -t.z, t.y);
         for (let i = 0; i <= W; i++) {
-          const u = i / W * 2 - 1, f = Math.abs(((i % per) / per) * 2 - 1), h = 0.007 * (1 - f ** 5) - 0.012 * u * u - 0.03 * u ** 12;
+          const w1 = Math.sin(((i % per) / per - 0.5) * Math.PI), u = (Math.floor(i / per) + 0.5 + w1 / 2) / n * 2 - 1, f = Math.abs(w1), h = (flip ? 0.0055 : 0.003) * (1 - f ** 9) - 0.012 * u * u - 0.03 * u ** 12;
+          if (i % per === 0 && i && i < W) seams[i / per - 1].push(V(u * w / 2, curve[j].y + out.y * (h + 0.0006), curve[j].z + out.z * (h + 0.0006)));
           pos.push(u * w / 2, curve[j].y + out.y * h, curve[j].z + out.z * h);
           if (i && j) { const c = j * (W + 1) + i, a = c - W - 1; idx.push(...(flip ? [a - 1, c - 1, a, a, c - 1, c] : [a - 1, a, c - 1, a, c, c - 1])); }
         }
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.userData.seams = seams; return g;
     };
+    // the thread that holds the pleats down
+    const stitch = (pad, to) => { for (const line of pad.geometry.userData.seams) add(sweep(line, circle(0.0011, 4)), m.leatherDark, to, false); };
     for (const s of [-1, 1]) {
       const seat = new THREE.Group();
       seat.position.set(s * 0.33, 0.32, -0.45); seat.scale.y = 0.92;
       b.add(seat);
       const cush = add(new RoundedBoxGeometry(0.56, 0.2, 0.6, 4, 0.05), m.leather, seat);
       cush.position.set(0, 0.112, 0.075); cush.rotation.x = -0.16;
-      add(pleats(0.46, [[-0.21, 0.175], [-0.1, 0.205], [0.05, 0.24], [0.2, 0.27], [0.3, 0.276], [0.352, 0.258], [0.386, 0.215], [0.395, 0.07]], true), m.leather, seat, false);
+      stitch(add(pleats(0.46, [[-0.21, 0.175], [-0.1, 0.205], [0.05, 0.24], [0.2, 0.27], [0.3, 0.276], [0.352, 0.258], [0.386, 0.215], [0.395, 0.07]], true), m.leather, seat, false), seat);
       const backrest = new THREE.Group();
       backrest.position.set(0, 0.14, -0.24); backrest.rotation.x = -0.22;
       seat.add(backrest);
       const br = add(new RoundedBoxGeometry(0.52, 0.565, 0.12, 4, 0.05), m.leather, backrest);
       br.position.set(0, 0.2825, 0);
-      add(pleats(0.44, [[0.055, 0.03], [0.067, 0.1], [0.072, 0.2], [0.071, 0.36], [0.066, 0.46], [0.056, 0.54], [0.034, 0.582], [-0.004, 0.597], [-0.042, 0.584], [-0.062, 0.54]], false), m.leather, backrest, false);
+      stitch(add(pleats(0.44, [[0.055, 0.03], [0.067, 0.1], [0.072, 0.2], [0.071, 0.36], [0.066, 0.46], [0.056, 0.54], [0.034, 0.582], [-0.004, 0.597], [-0.042, 0.584], [-0.062, 0.54]], false), m.leather, backrest, false), backrest);
       const piping = roundPoly([[-0.235, 0.02], [0.235, 0.02], [0.235, 0.565], [-0.235, 0.565]], 0.048, true);
       for (const z of [-0.05, 0.05]) {
         add(sweep(piping.map(([x, y]) => V(x, y, z)), circle(0.004, 6), true), m.leatherDark, backrest, false);
@@ -1042,11 +1085,14 @@ export class Car {
     const col = add(new THREE.CylinderGeometry(0.025, 0.03, 0.5), m.black, sw, false); col.rotation.x = Math.PI / 2; col.position.z = 0.25;
     // gear lever: a slim chrome rod with a flattened ivory knob on a chrome collar
     const lever = [V(0.01, 0.43, -0.01), V(0.006, 0.52, -0.02), V(0, 0.575, -0.034)];
-    add(sweep(lever, circle(0.0052, 10)), m.chrome, b, false);
-    const collar = add(new THREE.CylinderGeometry(0.0085, 0.006, 0.014, 16), m.chrome, b, false); collar.position.copy(lever[2]); collar.rotation.x = -0.42;
+    add(sweep(lever, circle(0.0046, 10)), m.bright, b, false);
+    const collar = add(new THREE.CylinderGeometry(0.0085, 0.006, 0.014, 16), m.ivory, b, false); collar.position.copy(lever[2]); collar.rotation.x = -0.42;
     const knob = add(new THREE.SphereGeometry(0.0195, 20, 14), m.ivory, b, false); knob.scale.y = 0.78; knob.rotation.x = -0.42; knob.position.set(0, 0.592, -0.04);
-    const boot = add(new THREE.CylinderGeometry(0.014, 0.034, 0.04, 20), m.rubber, b, false); boot.position.set(0.01, 0.455, -0.012); boot.rotation.x = -0.12;
-    const bootRing = add(new THREE.TorusGeometry(0.036, 0.0045, 8, 36), m.chrome, b, false); bootRing.position.set(0.01, 0.436, -0.01); bootRing.rotation.x = Math.PI / 2 - 0.05;
+    // where it leaves the tunnel: a shallow chrome dish in a rubber ring, with a
+    // second, raised ring round the rod
+    const dish = add(new THREE.LatheGeometry([[0, 0.018], [0.008, 0.018], [0.0105, 0.021], [0.0135, 0.021], [0.015, 0.015], [0.022, 0.0125], [0.034, 0.008], [0.041, 0.0]].map(([r, y]) => new THREE.Vector2(r, y)).reverse(), 44), m.bright, b, false);
+    dish.position.set(0.01, 0.438, -0.01); dish.rotation.x = -0.05;
+    const seat0 = add(new THREE.TorusGeometry(0.043, 0.005, 8, 40), m.rubber, b, false); seat0.position.set(0.01, 0.438, -0.01); seat0.rotation.x = Math.PI / 2 - 0.05;
 
     // ---------- driver ----------
     this.driver = this.buildDriver();
@@ -1102,22 +1148,39 @@ export class Car {
       const maps = rects.map((r) => ({ shell: mask('black', 'white', r), glass: mask('white', 'black', r) }));
       mat.alphaMap = maps[0].shell; mat.alphaTest = 0.5;
       const pane = m.glass.clone();
-      pane.onBeforeCompile = m.glass.onBeforeCompile;
+      pane.color.set(0x7e9099);
+      pane.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+        diffuseColor.a *= mix(0.9, 3.7, pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0));
+        #include <opaque_fragment>`); };
       pane.alphaMap = maps[0].glass; pane.alphaTest = 0.1;
       const glassMesh = add(geo, pane, parent, false);
       glassMesh.renderOrder = 2; glassMesh.userData.maps = maps;
       return glassMesh;
     };
-    const opening = [0.22, 0.78, 0.085, 0.34];
+    const opening = [0.3, 0.7, 0.1, 0.345];
     m.soft.map = canvasWeave(opening);
-    this.softTop = add(softGeo, m.soft);
+    m.soft.bumpMap = m.soft.roughnessMap = null; m.soft.roughness = 0.97; // taut cloth: no hide grain
+    this.softTop = add(softGeo, m.soft, b, false);
+    // a single sheet would shade itself in blotches: a copy just inside it casts
+    { const inner = add(softGeo, unseen, this.softTop); inner.scale.set(0.91, 1, 0.93); inner.position.set(0, -0.07, -0.05); inner.receiveShadow = false; inner.userData.caster = true; }
     this.softPane = fitRearGlass(softGeo, m.soft, this.softTop, opening);
+    { // the bound edge of the cloth, and the studs that hold it: only when it is up
+      shapeRoof(softGeo, 0, false);
+      const { NS, NU } = softGeo.userData, row = NU + 1, at = (i, j) => V().fromBufferAttribute(softGeo.attributes.position, i * row + j), hem = this.softHem = new THREE.Group(), to = Math.round(NS * 0.6);
+      cab.add(hem);
+      for (const j of [0, NU]) add(sweep(Array.from({ length: to + 1 }, (_, i) => at(i, j)), circle(0.011, 8)), m.soft, hem, false);
+      add(sweep(Array.from({ length: NU + 1 }, (_, j) => at(0, j).add(V(0, -0.002, 0.004))), circle(0.014, 8)), m.soft, hem, false);
+      add(sweep([...Array.from({ length: NS - to + 1 }, (_, i) => at(to + i, 0)), ...Array.from({ length: NU - 1 }, (_, j) => at(NS, j + 1)), ...Array.from({ length: NS - to + 1 }, (_, i) => at(NS - i, NU))], circle(0.007, 6)), m.soft, hem, false);
+      const stud = [];
+      for (const s of [0.63, 0.74, 0.87, 0.97]) for (const j of [0, NU]) { const i = Math.round(NS * s), p = at(i, j), q = at(i, j ? NU - 1 : 1); stud.push(p.lerp(q, 0.12).add(V(j ? 0.004 : -0.004, 0.004, -0.002))); }
+      for (const j of [14, 20, 26]) stud.push(at(NS, j).lerp(at(NS - 1, j), 0.6).add(V(0, 0.005, -0.004)));
+      add(mergeGeometries(stud.map((p) => new THREE.SphereGeometry(0.0065, 10, 8).translate(p.x, p.y, p.z))), m.chrome, hem, false); }
     const hardGeo = roofGeometry(HARD);
     shapeRoof(hardGeo, 0, true);
     this.hardTop = new THREE.Group();
     cab.add(this.hardTop);
     add(hardGeo, m.hard, this.hardTop);
-    this.hardPane = fitRearGlass(hardGeo, m.hard, this.hardTop, [0.29, 0.71, 0.1, 0.32], [0.17, 0.83, 0.075, 0.36]);
+    this.hardPane = fitRearGlass(hardGeo, m.hard, this.hardTop, [0.37, 0.63, 0.12, 0.31], [0.27, 0.73, 0.09, 0.36]);
     this.hardWindow = this.hardPane.userData.maps;
     const { NS, NU: roofColumns } = hardGeo.userData;
     for (const j of [0, roofColumns]) {
@@ -1250,7 +1313,7 @@ export class Car {
     this.mats.leatherDark.color.set(l.hex).multiplyScalar(0.6);
     const c = new THREE.Color(l.hex);
     // charcoal rubber mats and haircord, only a breath of the trim colour
-    this.mats.carpet.color.copy(c).multiplyScalar(0.4).lerp(new THREE.Color(0x3f3c36), 0.93);
+    this.mats.carpet.color.copy(c).multiplyScalar(0.4).lerp(new THREE.Color(0x4b4842), 0.86);
     this.mats.paint.userData.trim.value.copy(c); this.mats.paint.userData.mat.value.copy(this.mats.carpet.color);
   }
   setSoftTop(t) { this.mats.soft.color.set(t.hex); }
@@ -1272,7 +1335,7 @@ export class Car {
   applyRoof(force) {
     const s = this.state;
     shapeRoof(this.softTop.geometry, s.fold, false);
-    this.softTop.visible = s.fold < 0.995;
+    this.softTop.visible = s.fold < 0.995; this.softHem.visible = s.fold < 0.01;
     const bs = smooth(0.75, 1, s.fold);
     const bv = bs * smooth(0.3, 0.7, s.hard);
     this.well.visible = bv > 0.01;
@@ -1504,7 +1567,7 @@ export class Car {
 
     this.drops.visible = !!d.rain;
     this.wipeTime = d.rain ? (this.wipeTime || 0) + dt : 0;
-    for (const arm of this.wipers) arm.quaternion.setFromAxisAngle(this.wipeAxis, -0.52 * (1 - Math.cos(this.wipeTime * 5.4)));
+    for (const arm of this.wipers) arm.quaternion.setFromAxisAngle(this.wipeAxis, 0.5 * (1 - Math.cos(this.wipeTime * 5.4)));
 
     // wheels
     s.spin += (d.speed / DIM.wheelR) * dt;
